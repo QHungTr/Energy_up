@@ -18,3 +18,8 @@ android/.kotlin/
 # OS
 .DS_Store
 Thumbs.db
+
+# Backend (Node.js)
+backend/node_modules/
+backend/.env
+.env

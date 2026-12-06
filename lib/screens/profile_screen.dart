@@ -51,8 +51,16 @@ class ProfileScreen extends StatelessWidget {
                   child: const Center(child: Icon(Icons.spa_rounded, size: 36, color: Colors.white)),
                 ),
                 const SizedBox(height: 12),
-                Text(s.profileName, style: AppText.serif(size: 18, color: AppColors.text)),
-                Text(s.profileSince, style: AppText.sans(size: 13, color: AppColors.muted)),
+                Text(
+                  app.user?.name.isNotEmpty == true ? app.user!.name : s.profileName,
+                  style: AppText.serif(size: 18, color: AppColors.text),
+                ),
+                Text(
+                  app.user?.contactLabel.isNotEmpty == true
+                      ? app.user!.contactLabel
+                      : s.profileSince,
+                  style: AppText.sans(size: 13, color: AppColors.muted),
+                ),
               ],
             ),
             const SizedBox(height: 24),
@@ -109,6 +117,48 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
 
+                  if (app.isAuthenticated) ...[
+                    _section(vi ? 'Tài khoản & Đám mây' : 'Account & Cloud', [
+                      _Row(
+                        Icons.cloud_sync_outlined,
+                        vi ? 'Đồng bộ MongoDB Cloud' : 'Sync with MongoDB Cloud',
+                        app.syncing
+                            ? (vi ? 'Đang đồng bộ...' : 'Syncing...')
+                            : app.lastSyncError != null
+                                ? (vi ? 'Thử lại' : 'Retry')
+                                : (vi ? 'Đã bật' : 'Active'),
+                        AppColors.teal,
+                        onTap: app.syncing
+                            ? null
+                            : () async {
+                                final ok = await context.read<AppState>().syncWithCloud();
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      ok
+                                          ? (vi
+                                              ? 'Đã đồng bộ dữ liệu với MongoDB Cloud.'
+                                              : 'Synced with MongoDB Cloud.')
+                                          : (vi
+                                              ? 'Chưa thể đồng bộ. Kiểm tra lại kết nối máy chủ.'
+                                              : 'Sync failed. Please check server connection.'),
+                                    ),
+                                  ),
+                                );
+                              },
+                      ),
+                      _Row(
+                        Icons.logout_rounded,
+                        vi ? 'Đăng xuất' : 'Sign Out',
+                        '',
+                        AppColors.pink,
+                        onTap: () => _confirmLogout(context, vi),
+                      ),
+                    ]),
+                    const SizedBox(height: 16),
+                  ],
+
                   _section(s.profilePracticeSection, [
                     _Row(Icons.notifications_outlined, s.profileDailyReminder, '8:00 AM', AppColors.lavender,
                         onTap: () => _showProfileSheet(context,
@@ -160,8 +210,8 @@ class ProfileScreen extends StatelessWidget {
                             color: AppColors.teal,
                             title: s.profilePrivacy,
                             body: vi
-                                ? 'Toàn bộ ghi nhận và chiêm nghiệm của bạn được lưu ngay trên thiết bị này. EnergyUp không gửi dữ liệu của bạn đến bất kỳ máy chủ nào.'
-                                : 'All your check-ins and reflections are stored on this device. EnergyUp never sends your data to any server.')),
+                                ? 'Ghi nhận và chiêm nghiệm của bạn được lưu cục bộ và đồng bộ bảo mật qua tài khoản cá nhân trên MongoDB Cloud.'
+                                : 'Your check-ins and reflections are cached locally and synced securely to your personal account on MongoDB Cloud.')),
                   ]),
                   const SizedBox(height: 16),
 
@@ -337,4 +387,49 @@ void _showProfileSheet(
       ),
     ),
   );
+}
+
+Future<void> _confirmLogout(BuildContext context, bool vi) async {
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppColors.paper,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      title: Text(
+        vi ? 'Đăng xuất?' : 'Sign out?',
+        style: AppText.serif(size: 20, color: AppColors.text),
+      ),
+      content: Text(
+        vi
+            ? 'Dữ liệu của bạn vẫn được lưu an toàn trên MongoDB Cloud. Bạn có muốn đăng xuất khỏi thiết bị này không?'
+            : 'Your data remains safely saved on MongoDB Cloud. Do you want to sign out of this device?',
+        style: AppText.sans(size: 14, color: AppColors.textSoft, height: 1.55),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(false),
+          child: Text(
+            vi ? 'Hủy' : 'Cancel',
+            style: AppText.sans(size: 13.5, color: AppColors.muted),
+          ),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.pink),
+          onPressed: () => Navigator.of(ctx).pop(true),
+          child: Text(
+            vi ? 'Đăng xuất' : 'Sign Out',
+            style: AppText.sans(
+              size: 13.5,
+              weight: FontWeight.w600,
+              color: Colors.white,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  if (ok == true && context.mounted) {
+    await context.read<AppState>().logout();
+  }
 }

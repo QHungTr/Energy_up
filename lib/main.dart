@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import 'screens/auth_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'state/app_state.dart';
@@ -37,6 +38,7 @@ class AngelApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onboarded = context.select<AppState, bool>((a) => a.onboarded);
+    final authenticated = context.select<AppState, bool>((a) => a.isAuthenticated);
 
     return MaterialApp(
       title: 'EnergyUp',
@@ -51,7 +53,11 @@ class AngelApp extends StatelessWidget {
         splashColor: AppColors.lavender.withOpacity(0.08),
         highlightColor: Colors.transparent,
       ),
-      home: onboarded ? const HomeShell() : const OnboardingScreen(),
+      home: !onboarded
+          ? const OnboardingScreen()
+          : authenticated
+              ? const HomeShell()
+              : const AuthScreen(),
     );
   }
 }

@@ -1,18 +1,28 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config/api_config.dart';
 import '../i18n/strings.dart';
+import '../models/auth_user.dart';
 import '../models/check_in.dart';
+import '../services/api_service.dart';
 
-/// Central app store — holds user data and persists it with shared_preferences.
+/// Central app store — holds user data, persists locally with shared_preferences,
+/// and authenticates / syncs with MongoDB Cloud via the EnergyUp REST API.
 class AppState extends ChangeNotifier {
   static const _kCheckIns = 'angel.checkIns';
   static const _kLang = 'angel.lang';
   static const _kOnboarded = 'angel.onboarded';
   static const _kDailyReflections = 'angel.dailyReflections';
+  static const _kLegacyMigrated = 'angel.legacyMigrated';
+  static const _kAuthToken = 'angel.authToken';
+  static const _kAuthUser = 'angel.authUser';
+  static const _kApiBaseUrl = 'angel.apiBaseUrl';
 
   SharedPreferences? _prefs;
+  late final ApiService _api;
 
   Lang _lang = Lang.vi; // Vietnamese is the default; users can switch to English
   bool _onboarded = false;
@@ -20,9 +30,29 @@ class AppState extends ChangeNotifier {
   // date (YYYY-MM-DD) -> end-of-day reflection text
   final Map<String, String> _dailyReflections = {};
 
+  AuthUser? _user;
+  String? _token;
+  bool _syncing = false;
+  String? _lastSyncError;
+  DateTime? _lastSyncedAt;
+  String _apiBaseUrl = ApiConfig.defaultBaseUrl;
+
+  AppState({ApiService? apiService}) {
+    _api = apiService ?? ApiService(baseUrl: _apiBaseUrl);
+    _apiBaseUrl = _api.baseUrl;
+  }
+
   Lang get lang => _lang;
   Strings get s => stringsFor(_lang);
   bool get onboarded => _onboarded;
+
+  AuthUser? get user => _user;
+  String? get token => _token;
+  bool get isAuthenticated => _token != null && _token!.isNotEmpty && _user != null;
+  bool get syncing => _syncing;
+  String? get lastSyncError => _lastSyncError;
+  DateTime? get lastSyncedAt => _lastSyncedAt;
+  String get apiBaseUrl => _apiBaseUrl;
 
   /// All user check-ins, most recent first by date+time.
   List<CheckIn> get checkIns => List.unmodifiable(_checkIns);
@@ -76,38 +106,123 @@ class AppState extends ChangeNotifier {
 
   Map<String, String> get dailyReflections => Map.unmodifiable(_dailyReflections);
 
+  String get _checkInsStorageKey =>
+      _user != null ? '$_kCheckIns.${_user!.id}' : _kCheckIns;
+
+  String get _reflectionsStorageKey =>
+      _user != null ? '$_kDailyReflections.${_user!.id}' : _kDailyReflections;
+
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
     final prefs = _prefs!;
+
+    final savedUrl = prefs.getString(_kApiBaseUrl);
+    if (savedUrl != null && savedUrl.trim().isNotEmpty) {
+      _apiBaseUrl = ApiConfig.normalize(savedUrl);
+      _api.baseUrl = _apiBaseUrl;
+    }
 
     _onboarded = prefs.getBool(_kOnboarded) ?? false;
     // Default to Vietnamese; only switch to English if the user explicitly chose it.
     _lang = (prefs.getString(_kLang) == 'en') ? Lang.en : Lang.vi;
 
-    final raw = prefs.getString(_kCheckIns);
+    _token = prefs.getString(_kAuthToken);
+    final rawUser = prefs.getString(_kAuthUser);
+    if (rawUser != null && _token != null && _token!.isNotEmpty) {
+      try {
+        _user = AuthUser.fromJson(jsonDecode(rawUser) as Map<String, dynamic>);
+      } catch (_) {
+        _token = null;
+        _user = null;
+      }
+    }
+
+    _loadLocalDataForCurrentScope();
+    notifyListeners();
+
+    // Refresh profile & cloud data in the background without blocking startup.
+    if (isAuthenticated) {
+      unawaited(_refreshSessionAndSync());
+    }
+  }
+
+  void _loadLocalDataForCurrentScope() {
+    final prefs = _prefs;
+    if (prefs == null) return;
+
+    _checkIns.clear();
+    _dailyReflections.clear();
+
+    final raw = prefs.getString(_checkInsStorageKey);
     if (raw != null) {
-      final list = jsonDecode(raw) as List;
-      _checkIns
-        ..clear()
-        ..addAll(list.map((e) => CheckIn.fromJson(e as Map<String, dynamic>)));
+      try {
+        final list = jsonDecode(raw) as List;
+        _checkIns.addAll(
+          list.map((e) => CheckIn.fromJson(e as Map<String, dynamic>)),
+        );
+      } catch (_) {}
     }
 
-    final rawDaily = prefs.getString(_kDailyReflections);
+    final rawDaily = prefs.getString(_reflectionsStorageKey);
     if (rawDaily != null) {
-      final map = jsonDecode(rawDaily) as Map<String, dynamic>;
-      _dailyReflections
-        ..clear()
-        ..addAll(map.map((k, v) => MapEntry(k, v as String)));
+      try {
+        final map = jsonDecode(rawDaily) as Map<String, dynamic>;
+        _dailyReflections.addAll(map.map((k, v) => MapEntry(k, v.toString())));
+      } catch (_) {}
     }
 
+    // Preserve any pre-auth legacy data once for the first user who signs in.
+    if (_user != null && !(prefs.getBool(_kLegacyMigrated) ?? false)) {
+      final legacyRaw = prefs.getString(_kCheckIns);
+      if (legacyRaw != null) {
+        try {
+          final existingIds = _checkIns.map((c) => c.id).toSet();
+          final legacyList = (jsonDecode(legacyRaw) as List)
+              .map((e) => CheckIn.fromJson(e as Map<String, dynamic>));
+          for (final item in legacyList) {
+            if (existingIds.add(item.id)) {
+              _checkIns.add(item);
+            }
+          }
+        } catch (_) {}
+      }
+      final legacyDaily = prefs.getString(_kDailyReflections);
+      if (legacyDaily != null) {
+        try {
+          final map = jsonDecode(legacyDaily) as Map<String, dynamic>;
+          for (final entry in map.entries) {
+            _dailyReflections.putIfAbsent(entry.key, () => entry.value.toString());
+          }
+        } catch (_) {}
+      }
+    }
+  }
+
+  Future<void> setApiBaseUrl(String url) async {
+    final normalized = ApiConfig.normalize(url);
+    if (normalized.isEmpty) return;
+    _apiBaseUrl = normalized;
+    _api.baseUrl = normalized;
+    await _prefs?.setString(_kApiBaseUrl, normalized);
     notifyListeners();
   }
 
   Future<void> setLang(Lang lang) async {
     if (_lang == lang) return;
     _lang = lang;
-    await _prefs?.setString(_kLang, lang == Lang.vi ? 'vi' : 'en');
+    final code = lang == Lang.vi ? 'vi' : 'en';
+    await _prefs?.setString(_kLang, code);
+    if (_user != null) {
+      _user = _user!.copyWith(lang: code);
+      await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
+    }
     notifyListeners();
+
+    if (isAuthenticated) {
+      unawaited(
+        _api.updateProfile(_token!, lang: code).catchError((_) => _user!),
+      );
+    }
   }
 
   Future<void> completeOnboarding() async {
@@ -116,25 +231,227 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> login({
+    required String email,
+    required String password,
+  }) async {
+    final result = await _api.login(email: email.trim(), password: password);
+    await _applyAuthResult(result);
+  }
+
+  Future<EmailRegisterResult> register({
+    required String name,
+    required String email,
+    required String password,
+  }) async {
+    final result = await _api.register(
+      name: name.trim(),
+      email: email.trim(),
+      password: password,
+      lang: _lang == Lang.vi ? 'vi' : 'en',
+    );
+    if (!result.requiresEmailVerification && result.authResult != null) {
+      await _applyAuthResult(result.authResult!);
+    }
+    return result;
+  }
+
+  Future<EmailRegisterResult> resendVerificationEmail(String email) {
+    return _api.resendVerificationEmail(email: email.trim());
+  }
+
+  Future<void> verifyEmailByUrl(String url) {
+    return _api.verifyEmailByUrl(url);
+  }
+
+  Future<PhoneOtpRequestResult> requestPhoneOtp({
+    required String phone,
+    required bool isRegister,
+    String? name,
+  }) {
+    return _api.requestPhoneOtp(
+      phone: phone.trim(),
+      isRegister: isRegister,
+      name: name?.trim(),
+      lang: _lang == Lang.vi ? 'vi' : 'en',
+    );
+  }
+
+  Future<void> verifyPhoneOtp({
+    required String phone,
+    required String otp,
+  }) async {
+    final result = await _api.verifyPhoneOtp(
+      phone: phone.trim(),
+      otp: otp.trim(),
+    );
+    await _applyAuthResult(result);
+  }
+
+  Future<void> _applyAuthResult(AuthResult result) async {
+    _token = result.token;
+    _user = result.user;
+    _lastSyncError = null;
+
+    await _prefs?.setString(_kAuthToken, _token!);
+    await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
+
+    // Apply saved language preference from the user profile.
+    final userLang = result.user.lang == 'en' ? Lang.en : Lang.vi;
+    if (_lang != userLang) {
+      _lang = userLang;
+      await _prefs?.setString(_kLang, result.user.lang);
+    }
+
+    _loadLocalDataForCurrentScope();
+    notifyListeners();
+
+    // Sync local + cloud data from MongoDB Atlas right after sign-in.
+    await syncWithCloud();
+  }
+
+  Future<void> _refreshSessionAndSync() async {
+    if (!isAuthenticated) return;
+    try {
+      final freshUser = await _api.fetchMe(_token!);
+      _user = freshUser;
+      await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
+    } on ApiException catch (e) {
+      if (e.statusCode == 401) {
+        await logout();
+        return;
+      }
+      _lastSyncError = e.message;
+      notifyListeners();
+      return;
+    } catch (_) {
+      return;
+    }
+
+    await syncWithCloud();
+  }
+
+  /// Synchronizes local check-ins & daily reflections with MongoDB Cloud.
+  Future<bool> syncWithCloud() async {
+    if (!isAuthenticated || _syncing) return false;
+    _syncing = true;
+    _lastSyncError = null;
+    notifyListeners();
+
+    try {
+      final merged = await _api.syncCloudData(
+        _token!,
+        checkIns: _checkIns,
+        dailyReflections: _dailyReflections,
+      );
+
+      _checkIns
+        ..clear()
+        ..addAll(merged.checkIns);
+      _dailyReflections
+        ..clear()
+        ..addAll(merged.dailyReflections);
+
+      await _persistCheckIns();
+      await _persistDailyReflections();
+      await _prefs?.setBool(_kLegacyMigrated, true);
+
+      _lastSyncedAt = DateTime.now();
+      _syncing = false;
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      _syncing = false;
+      if (e.statusCode == 401) {
+        await logout();
+        return false;
+      }
+      _lastSyncError = e.message;
+      notifyListeners();
+      return false;
+    } catch (e) {
+      _syncing = false;
+      _lastSyncError = e.toString();
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<void> logout() async {
+    _token = null;
+    _user = null;
+    _syncing = false;
+    _lastSyncError = null;
+    _lastSyncedAt = null;
+    _checkIns.clear();
+    _dailyReflections.clear();
+
+    await _prefs?.remove(_kAuthToken);
+    await _prefs?.remove(_kAuthUser);
+    notifyListeners();
+  }
+
   Future<void> addCheckIn(CheckIn checkIn) async {
     _checkIns.add(checkIn);
     await _persistCheckIns();
     notifyListeners();
+
+    if (isAuthenticated) {
+      unawaited(_pushCheckInToCloud(checkIn));
+    }
+  }
+
+  Future<void> _pushCheckInToCloud(CheckIn checkIn) async {
+    try {
+      await _api.upsertCheckIn(_token!, checkIn);
+      _lastSyncedAt = DateTime.now();
+      _lastSyncError = null;
+      notifyListeners();
+    } on ApiException catch (e) {
+      _lastSyncError = e.message;
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<void> saveDailyReflection(String reflectionText) async {
-    if (reflectionText.trim().isNotEmpty) {
-      _dailyReflections[_today] = reflectionText;
-      await _prefs?.setString(_kDailyReflections, jsonEncode(_dailyReflections));
+    final trimmed = reflectionText.trim();
+    if (trimmed.isNotEmpty) {
+      final date = _today;
+      _dailyReflections[date] = reflectionText;
+      await _persistDailyReflections();
+      notifyListeners();
+
+      if (isAuthenticated) {
+        unawaited(_pushReflectionToCloud(date, reflectionText));
+      }
+      return;
     }
     notifyListeners();
   }
 
+  Future<void> _pushReflectionToCloud(String date, String text) async {
+    try {
+      await _api.saveDailyReflection(_token!, date: date, text: text);
+      _lastSyncedAt = DateTime.now();
+      _lastSyncError = null;
+      notifyListeners();
+    } on ApiException catch (e) {
+      _lastSyncError = e.message;
+      notifyListeners();
+    } catch (_) {}
+  }
+
   Future<void> _persistCheckIns() async {
     await _prefs?.setString(
-      _kCheckIns,
+      _checkInsStorageKey,
       jsonEncode(_checkIns.map((c) => c.toJson()).toList()),
     );
   }
 
+  Future<void> _persistDailyReflections() async {
+    await _prefs?.setString(
+      _reflectionsStorageKey,
+      jsonEncode(_dailyReflections),
+    );
+  }
 }

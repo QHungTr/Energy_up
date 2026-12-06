@@ -1,0 +1,30 @@
+import 'package:flutter/foundation.dart';
+
+/// API endpoint configuration for the EnergyUp Node.js + MongoDB Atlas backend.
+///
+/// Can be overridden at build time with:
+/// `flutter run --dart-define=API_BASE_URL=https://your-api.example.com`
+/// or changed at runtime from the Auth screen settings dialog.
+class ApiConfig {
+  static const String _envBaseUrl =
+      String.fromEnvironment('API_BASE_URL', defaultValue: '');
+
+  static String get defaultBaseUrl {
+    if (_envBaseUrl.trim().isNotEmpty) {
+      return normalize(_envBaseUrl);
+    }
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      // Android emulator routes 10.0.2.2 to the host machine's localhost.
+      return 'http://10.0.2.2:4000';
+    }
+    return 'http://localhost:4000';
+  }
+
+  static String normalize(String url) {
+    var cleaned = url.trim();
+    while (cleaned.endsWith('/')) {
+      cleaned = cleaned.substring(0, cleaned.length - 1);
+    }
+    return cleaned;
+  }
+}
