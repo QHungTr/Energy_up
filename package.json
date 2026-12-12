@@ -1,0 +1,9 @@
+{
+  "name": "energyup-netlify-functions",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@google/genai": "^1.0.0",
+    "openai": "^4.104.0"
+  }
+}

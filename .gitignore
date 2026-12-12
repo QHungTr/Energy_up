@@ -19,6 +19,7 @@ android/.kotlin/
 Thumbs.db
 
 # Node.js Backend & Secrets
+node_modules/
 backend/node_modules/
 backend/.env
 .env

@@ -14,10 +14,17 @@ class ApiConfig {
     'CLOUD_TTS_URL',
     defaultValue: 'https://energyup-doctor.netlify.app/.netlify/functions/tts',
   );
+  static const String _envCloudChatUrl = String.fromEnvironment(
+    'CLOUD_CHAT_URL',
+    defaultValue: 'https://energyup-doctor.netlify.app/.netlify/functions/chat',
+  );
 
   /// Public HTTPS female MP3 TTS endpoint (Netlify Function) used when local
   /// FastAPI is unreachable (e.g. GitHub Pages on iPhone/iPad Safari).
   static String get cloudTtsUrl => normalize(_envCloudTtsUrl);
+
+  /// Public HTTPS conversational AI companion endpoint (Netlify AI Gateway).
+  static String get cloudChatUrl => normalize(_envCloudChatUrl);
 
   static String get defaultBaseUrl {
     if (_envBaseUrl.trim().isNotEmpty) {

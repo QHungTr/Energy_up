@@ -340,6 +340,53 @@ class RagService {
     return RagAnswer.fromJson(decoded);
   }
 
+  /// Calls the public HTTPS Cloud Companion AI endpoint (Netlify Function +
+  /// Netlify AI Gateway) when the local FastAPI backend is not reachable.
+  Future<RagAnswer> askCloudCompanion(
+    String endpointUrl,
+    String question, {
+    String lang = 'vi',
+    String doctorName = '',
+    bool concise = true,
+    List<Map<String, String>> history = const [],
+  }) async {
+    http.Response res;
+    try {
+      res = await _client
+          .post(
+            Uri.parse(endpointUrl),
+            headers: const {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({
+              'question': question,
+              'lang': lang,
+              'doctor_name': doctorName,
+              'concise': concise,
+              'history': history,
+            }),
+          )
+          .timeout(const Duration(seconds: 22));
+    } catch (_) {
+      throw const RagException('cloud_companion_unavailable');
+    }
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw RagException('cloud_companion_http_${res.statusCode}');
+    }
+
+    final decoded = jsonDecode(utf8.decode(res.bodyBytes));
+    if (decoded is! Map<String, dynamic>) {
+      throw const RagException('cloud_companion_invalid_json');
+    }
+    final parsed = RagAnswer.fromJson(decoded);
+    if (parsed.answer.trim().isEmpty) {
+      throw const RagException('cloud_companion_empty');
+    }
+    return parsed;
+  }
+
   Future<SymptomCatalog> fetchSymptomCatalog({String lang = 'vi'}) async {
     http.Response res;
     try {

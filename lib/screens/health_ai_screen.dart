@@ -213,12 +213,28 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       conditionCount: 19,
       categories: [
         SymptomCategory(id: 'general', label: en ? 'General' : 'Toàn thân'),
+        SymptomCategory(id: 'musculo', label: en ? 'Joints & Nerves' : 'Cơ khớp & Thần kinh'),
         SymptomCategory(id: 'head_ent', label: en ? 'Head & ENT' : 'Đầu & TMH'),
         SymptomCategory(
             id: 'respiratory', label: en ? 'Respiratory' : 'Hô hấp'),
         SymptomCategory(id: 'digestive', label: en ? 'Digestive' : 'Tiêu hóa'),
       ],
       symptoms: [
+        SymptomItem(
+            id: 'knee_joint_ache',
+            category: 'musculo',
+            label: en ? 'Knee / joint ache' : 'Mỏi gối / đau khớp',
+            redFlag: false),
+        SymptomItem(
+            id: 'hand_numbness',
+            category: 'musculo',
+            label: en ? 'Hand / foot numbness' : 'Tê tay / tê chân',
+            redFlag: false),
+        SymptomItem(
+            id: 'neck_back_strain',
+            category: 'musculo',
+            label: en ? 'Neck / back strain' : 'Mỏi cổ vai gáy / lưng',
+            redFlag: false),
         SymptomItem(
             id: 'fever',
             category: 'general',
@@ -503,16 +519,16 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     final String reply;
     if (emote == 'dance') {
       reply = vi
-          ? 'Cố lên nhé! Nhớ uống đủ nước và giữ tinh thần thật thoải mái nha!'
-          : 'You got this! Remember to stay hydrated and take good care of yourself!';
+          ? 'Cố lên nha bạn đồng hành của mình! Nhớ uống chút nước ấm, thả lỏng vai rồi giữ tinh thần thật thoải mái nhé!'
+          : 'You got this, my friend! Remember to sip some water, relax your shoulders, and be kind to yourself today!';
     } else if (emote == 'check') {
       reply = vi
-          ? 'Hôm nay trong người bạn thấy thế nào? Có đau đầu hay mệt ở đâu không, kể mình nghe nhé.'
-          : 'How are you feeling today? Any headache or fatigue you want to share with me?';
+          ? 'Hôm nay trong người bạn thấy sao rồi? Có chỗ nào mỏi, tê hay khó chịu không, kể mình nghe để mình cùng gỡ rối nhé.'
+          : 'How is your body feeling today? Any aches, tension, or anything on your mind—tell me and we will figure it out together.';
     } else {
       reply = vi
-          ? 'Xin chào bạn! Mình là $docName. Hôm nay bạn muốn trò chuyện hay hỏi gì về sức khỏe nào?'
-          : 'Hello! I am $docName. How are you feeling, or what would you like to talk about today?';
+          ? 'Chào bạn nha! Mình là $docName, bạn đồng hành sức khỏe của bạn đây. Hôm nay bạn muốn tâm sự hay hỏi mình chuyện gì nào?'
+          : 'Hey there! I am $docName, your everyday health companion. How are you doing today, and what is on your mind?';
     }
     setState(() {
       _chibiHappyPulse = emote == 'wave' || emote == 'dance';
@@ -566,16 +582,39 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     });
 
     try {
-      if (!_canReachRagBackend) {
+      RagAnswer res;
+      if (_canReachRagBackend) {
+        try {
+          res = await _rag.ask(
+            q,
+            lang: vi ? 'vi' : 'en',
+            doctorName: docName,
+            concise: true,
+            history: historySnapshot,
+          );
+        } catch (_) {
+          if (ApiConfig.cloudChatUrl.isEmpty) rethrow;
+          res = await _rag.askCloudCompanion(
+            ApiConfig.cloudChatUrl,
+            q,
+            lang: vi ? 'vi' : 'en',
+            doctorName: docName,
+            concise: true,
+            history: historySnapshot,
+          );
+        }
+      } else if (ApiConfig.cloudChatUrl.isNotEmpty) {
+        res = await _rag.askCloudCompanion(
+          ApiConfig.cloudChatUrl,
+          q,
+          lang: vi ? 'vi' : 'en',
+          doctorName: docName,
+          concise: true,
+          history: historySnapshot,
+        );
+      } else {
         throw const RagException('offline_public_web');
       }
-      final res = await _rag.ask(
-        q,
-        lang: vi ? 'vi' : 'en',
-        doctorName: docName,
-        concise: true,
-        history: historySnapshot,
-      );
       if (!mounted) return;
       final spoken = res.voiceSummary.isNotEmpty ? res.voiceSummary : res.answer;
       final emote = res.emote;
@@ -610,6 +649,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     } catch (_) {
       if (!mounted) return;
       final local = _localDoctorFallback(q, vi: vi, docName: docName);
+      _recordDoctorTurn(q, local.answer);
       setState(() {
         _backendOnline = false;
         _chibiAlert = local.emote == 'alert';
@@ -649,87 +689,117 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     String ans;
     String emote = 'speak';
 
-    if (RegExp(r'(đau ngực|khó thở|ngất|co giật|cấp cứu|chest pain|shortness of breath|faint|seizure|emergency)')
+    if (RegExp(r'(đau ngực|khó thở|ngất|co giật|liệt mặt|yếu nửa người|nói ngọng|cấp cứu|chest pain|shortness of breath|faint|seizure|stroke|emergency)')
         .hasMatch(low)) {
       emote = 'alert';
       ans = vi
-          ? 'Dấu hiệu bạn nêu có thể cần xử trí y tế sớm. Hãy đến cơ sở y tế gần nhất hoặc gọi cấp cứu 115 để bác sĩ thăm khám trực tiếp ngay nhé.'
-          : 'The symptoms you mentioned may need urgent medical care. Please go to the nearest clinic or call emergency services right away.';
+          ? 'Mình lo cho bạn đấy, dấu hiệu bạn vừa kể cần được bác sĩ kiểm tra ngay cho yên tâm. Bạn hãy tới cơ sở y tế gần nhất hoặc gọi 115, đừng cố chịu một mình nhé.'
+          : 'I really care about your safety—the symptoms you mentioned should be checked right away. Please go to the nearest clinic or call emergency services and do not try to push through it alone.';
+    } else if (RegExp(r'(mỏi gối|đau gối|khớp gối|đầu gối|tê tay|tê chân|tê bì|tê ngón|kiến bò|chuột rút|đau khớp|mỏi khớp|đau lưng|mỏi lưng|vai gáy|mỏi cổ|đau cổ|cổ tay|knee|joint|numb|tingling|pins and needles|cramp|back pain|neck pain|shoulder pain)')
+        .hasMatch(low)) {
+      emote = 'check';
+      final hasKneeOrJoint = RegExp(r'(gối|khớp|lưng|vai|cổ|knee|joint|back|neck|shoulder)').hasMatch(low);
+      final hasNumb = RegExp(r'(tê|kiến bò|chuột rút|numb|tingling|cramp)').hasMatch(low);
+      if (hasKneeOrJoint && hasNumb) {
+        ans = vi
+            ? 'Nghe bạn bảo mỏi khớp kèm tê bì là thấy khó chịu lắm rồi nè. Tình trạng này thường gặp nhất khi mình ngồi hoặc đứng giữ một tư thế quá lâu, chèn ép nhẹ dây thần kinh hoặc tuần hoàn kém, đôi khi do thiếu nước điện giải hay vitamin nhóm B. Bạn thử đứng dậy đi lại nhẹ, xoay giãn cổ tay và khớp gối, chườm ấm rồi kể mình nghe bạn bị mấy hôm rồi và có hay ngồi máy lâu không nhé?'
+            : 'Knee or joint fatigue paired with hand numbness sounds really uncomfortable. Most often this comes from holding one posture too long, mild nerve or circulation compression, or low hydration and B vitamins. Try standing up to gently stretch your knees and wrists with a warm compress—how long has this been going on, and have you been sitting or typing a lot lately?';
+      } else if (hasNumb) {
+        ans = vi
+            ? 'Cảm giác tê tay chân kiểu châm chích khá khó chịu nhỉ, mình hiểu mà. Thường gặp nhất là do đè ép dây thần kinh khi tì tay, gõ máy nhiều, ngồi khoanh chân lâu hoặc thiếu máu nuôi tạm thời. Bạn thả lỏng, lắc nhẹ tay chân và xoay khớp vài phút cho máu lưu thông; nếu tê kéo dài nhiều ngày hoặc thấy cầm nắm yếu dần thì nhớ đi khám chuyên khoa thần kinh cho yên tâm nha.'
+            : 'Hand or foot numbness and tingling can feel really unsettling. Usually it happens from mild nerve compression while typing, leaning on your wrist, or sitting in one position too long. Shake out and gently stretch your hands and feet to boost circulation, and check in with a doctor if the numbness lingers for days or comes with weakness.';
+      } else {
+        ans = vi
+            ? 'Mỏi gối hay đau mỏi lưng, cổ vai gáy là chuyện rất nhiều người gặp khi vận động mạnh, đứng lâu hoặc ngồi sai tư thế. Bạn thử chườm ấm chỗ mỏi khoảng 15 phút, duỗi giãn nhẹ nhàng và hạn chế ngồi xổm hay mang vác nặng hôm nay nhé. Hôm qua bạn có đi bộ nhiều hay ngồi làm việc liên tục không?'
+            : 'Knee, back, or neck-and-shoulder aching is very common after long sitting, posture strain, or extra movement. Try a warm compress for 15 minutes, gentle stretching, and taking it easy on heavy loads today. Have you been on your feet or at a desk longer than usual?';
+      }
     } else if (RegExp(r'^(xin chào|chào|alo|hello|hi|hey)\b').hasMatch(low) &&
-        low.length <= 40) {
+        low.length <= 42) {
       emote = 'wave';
       final opts = vi
           ? [
-              'Xin chào bạn! Mình là $docName. Hôm nay trong người bạn thấy thế nào, kể mình nghe nhé?',
-              'Chào bạn nha! Hôm nay sức khỏe và tinh thần của bạn ổn chứ? Có gì muốn hỏi $docName không?',
+              'Chào bạn nha! Mình là $docName, bạn đồng hành của bạn đây. Hôm nay cơ thể và tinh thần bạn thế nào, kể mình nghe với?',
+              'Mình đây rồi! Hôm nay của bạn trôi qua ổn không, trong người có chỗ nào khó chịu hay muốn tâm sự gì với mình không nè?',
             ]
           : [
-              'Hello! I am $docName. How are you feeling today? Tell me anything on your mind.',
-              'Hi there! How is your energy and health today? Anything you want to talk about?',
+              'Hey there! I am $docName, right here beside you. How are your body and mood feeling today?',
+              'Hi my friend! How has your day been going—anything bothering you or anything you want to chat about?',
             ];
       ans = opts[pick % opts.length];
-    } else if (RegExp(r'(cảm ơn|cám ơn|thank|nhảy|dance|dễ thương|giỏi|vui quá)')
+    } else if (RegExp(r'(cảm ơn|cám ơn|thank|nhảy|dance|dễ thương|giỏi|vui quá|tuyệt vời)')
         .hasMatch(low)) {
       emote = 'dance';
       ans = vi
-          ? 'Cảm ơn bạn nhiều nha! Nhớ uống đủ nước, nghỉ mắt và giữ tinh thần thật thoải mái nhé!'
-          : 'Thank you so much! Remember to stay hydrated, rest your eyes, and take good care of yourself!';
-    } else if (RegExp(r'(chạy bộ|tập gym|tập thể dục|mỏi chân|đau cơ|bắp chân|vai gáy|đau lưng|workout|gym|running|sore)')
+          ? 'Không có chi đâu bạn đồng hành ơi! Lúc nào mệt hay cần ai lắng nghe cứ gọi mình nhé, nhớ uống đủ nước và thương bản thân mình nha!'
+          : 'Anytime, my friend! Whenever you feel tired or just want someone in your corner, I am right here—stay hydrated and take good care of yourself!';
+    } else if (RegExp(r'(chạy bộ|tập gym|tập thể dục|mỏi cơ|đau cơ|bắp chân|căng cơ|workout|gym|running|sore)')
         .hasMatch(low)) {
       emote = 'check';
       ans = vi
-          ? 'Mỏi cơ sau vận động là phản ứng bình thường khi cơ đang hồi phục. Bạn nên giãn cơ nhẹ nhàng, uống đủ nước điện giải và nghỉ ngơi; nếu sưng hoặc đau nhiều thì chườm mát khoảng 15 phút nhé.'
-          : 'Muscle soreness after exercise is completely normal while recovering. Try gentle stretching, drinking water with electrolytes, and resting; use a cool compress for 15 minutes if tender.';
+          ? 'Mỏi cơ sau lúc tập là dấu hiệu cơ bắp đang thích nghi và khỏe lên đấy, bạn đừng quá lo nhé. Bạn giãn cơ thật chậm, uống đủ nước kèm chút điện giải và ngủ sâu đêm nay cho cơ hồi phục; nếu vùng nào căng tức nhiều thì chườm mát 15 phút là dịu ngay.'
+          : 'Post-workout muscle soreness is a normal sign your body is adapting and getting stronger. Try slow stretching, water with electrolytes, and good sleep tonight; a 15-minute cool compress helps if one spot feels extra tender.';
     } else if (RegExp(r'(ăn gì|món gì|uống gì|dinh dưỡng|đói|bữa tối|bữa sáng|cà phê|trà|nước|eat|food|meal|coffee|water|diet)')
         .hasMatch(low)) {
       emote = 'speak';
       ans = vi
-          ? 'Để cơ thể khỏe và dễ tiêu hóa, bạn nên ưu tiên bữa ăn cân bằng có tinh bột vừa phải, chất đạm nạc như trứng, cá, thịt gà và nhiều rau xanh. Uống đủ nước lọc ấm và hạn chế đồ uống nhiều caffeine vào buổi tối nhé.'
-          : 'For steady energy, aim for a balanced meal with lean protein, whole grains, and fresh vegetables. Stay hydrated with water and avoid caffeine late in the evening.';
-    } else if (RegExp(r'(mắt|khô mắt|mỏi mắt|màn hình|thức khuya|eye|dry eyes|screen)')
+          ? 'Để giữ sức bền cả ngày mà không bị nặng bụng, bạn ưu tiên bữa ăn có đạm lành như trứng, cá, thịt gà cùng rau xanh và chút tinh bột vừa phải nhé. Nhớ nhấp từng ngụm nước lọc ấm đều trong ngày và bớt cà phê sau 3 giờ chiều để tối ngủ ngon hơn nha!'
+          : 'For steady energy without feeling sluggish, try a balanced meal with lean protein like eggs, fish, or chicken, plenty of greens, and moderate whole carbs. Sip water steadily and go easy on caffeine after mid-afternoon so you sleep well tonight!';
+    } else if (RegExp(r'(mắt|khô mắt|mỏi mắt|nhìn mờ|màn hình|eye|dry eyes|screen)')
         .hasMatch(low)) {
       emote = 'care';
       ans = vi
-          ? 'Mỏi và khô mắt rất hay gặp khi nhìn màn hình lâu hoặc thức khuya. Bạn áp dụng quy tắc 20-20-20 (mỗi 20 phút nhìn xa 6 mét trong 20 giây), chớp mắt đều và nhỏ nước mắt nhân tạo nếu cần nhé.'
-          : 'Dry, tired eyes are very common from screens or late nights. Try the 20-20-20 rule, blink often, and use gentle lubricating drops if needed.';
-    } else if (RegExp(r'(đau bụng|dạ dày|ợ chua|buồn nôn|tiêu hóa|ăn không tiêu|stomach|nausea|reflux|digestion)')
+          ? 'Nhìn màn hình lâu dễ làm mắt khô rát và mỏi lắm đó bạn ơi. Bây giờ bạn thử rời mắt nhìn ra xa khoảng 20 giây, chớp mắt chậm vài nhịp rồi nhỏ thêm nước mắt nhân tạo nếu có sẵn nhé. Tối nay nhớ cho mắt nghỉ sớm hơn một chút nha!'
+          : 'Staring at screens for hours really dries out and strains your eyes. Look away into the distance for 20 seconds right now, blink slowly a few times, and use gentle lubricating drops if you have them.';
+    } else if (RegExp(r'(đau bụng|dạ dày|ợ chua|đầy hơi|đầy bụng|buồn nôn|tiêu chảy|táo bón|tiêu hóa|ăn không tiêu|stomach|nausea|reflux|bloat|diarrhea|constipation)')
         .hasMatch(low)) {
       emote = 'check';
       ans = vi
-          ? 'Khó chịu dạ dày hay đầy bụng thường liên quan tới ăn muộn, đồ cay dầu mỡ hoặc căng thẳng. Bạn nên ăn nhẹ từng bữa nhỏ, uống nước ấm và tránh nằm ngay sau khi ăn khoảng 2 giờ nhé.'
-          : 'Stomach discomfort or bloating is commonly linked to late meals, rich food, or stress. Try smaller warm meals, sip warm water, and avoid lying down right after eating.';
-    } else if (RegExp(r'(đau đầu|chóng mặt|choáng|mệt|mỏi|nhức đầu|headache|dizzy|fatigue|tired)')
+          ? 'Bụng dạ khó chịu chắc khiến bạn mệt và ăn không ngon rồi. Thường hay do ăn thất thường, đồ nhiều dầu cay hoặc lúc căng thẳng dạ dày co bóp mạnh hơn; bạn thử uống từng ngụm nước ấm, ăn món nhẹ dễ tiêu như cháo hay súp và đừng nằm ngay sau ăn nhé. Bạn đang đau vùng trên rốn hay kèm buồn nôn không?'
+          : 'An upset stomach can drain your energy fast. It is often triggered by irregular meals, rich or spicy food, or stress—try small sips of warm water, light bland food, and staying upright after eating. Are you feeling pain higher up or any nausea?';
+    } else if (RegExp(r'(đau đầu|nhức đầu|chóng mặt|choáng|hoa mắt|headache|migraine|dizzy|lightheaded)')
         .hasMatch(low)) {
       emote = 'check';
       ans = vi
-          ? 'Đau đầu, choáng nhẹ hay mệt mỏi phổ biến nhất là do thiếu ngủ, ăn chưa đủ bữa, mất nước hoặc căng thẳng. Bạn hãy ngồi nghỉ, uống một ly nước ấm và ăn nhẹ; nếu kéo dài nhiều ngày thì nên đi khám.'
-          : 'Headache, lightheadedness, or fatigue is most often caused by poor sleep, dehydration, skipped meals, or stress. Rest, hydrate, and have a light snack; see a doctor if it persists.';
-    } else if (RegExp(r'(ho|sốt|đau họng|cảm|sổ mũi|nghẹt mũi|ớn lạnh|cough|fever|cold|sore throat)')
-        .hasMatch(low)) {
-      emote = 'check';
-      ans = vi
-          ? 'Ho, đau họng hay sốt nhẹ thường gặp nhất là cảm lạnh do siêu vi nhẹ. Hãy uống nhiều nước ấm, súc miệng nước muối, giữ ấm và nghỉ ngơi; đi khám nếu sốt cao trên 38,5 độ kéo dài quá 3 ngày.'
-          : 'A mild cough, sore throat, or low fever is most often a common viral cold. Drink warm fluids, gargle salt water, rest, and see a doctor if high fever lasts over 3 days.';
-    } else if (RegExp(r'(căng thẳng|stress|lo lắng|mất ngủ|khó ngủ|ngủ|buồn|áp lực|sleep|anxious|stressed|insomnia)')
+          ? 'Nghe bạn bị đau đầu hay choáng là thấy hơi oải rồi nè. Đa số các cơn đau đầu nhẹ hằng ngày hay bắt nguồn từ thiếu ngủ, uống ít nước, bỏ bữa hoặc căng thẳng kéo dài. Bạn tạm nghỉ mắt vài phút, uống một ly nước ấm và thả lỏng cổ vai nhé; hôm nay bạn có ngủ ít hay bỏ bữa nào không?'
+          : 'Dealing with a headache or dizziness is never fun. Everyday headaches most often come from dehydration, poor sleep, skipped meals, or tension. Take a quiet pause, drink a full glass of water, and relax your shoulders—have you had enough water and sleep today?';
+    } else if (RegExp(r'(mệt mỏi|mệt quá|uể oải|kiệt sức|oải|buồn ngủ|thiếu năng lượng|fatigue|tired|exhausted|drained)')
         .hasMatch(low)) {
       emote = 'care';
       ans = vi
-          ? 'Mình hiểu bạn đang hơi căng thẳng hoặc khó ngủ. Thử hít sâu 4 giây, thở chậm 6 giây vài lần, giảm ánh sáng màn hình trước khi ngủ 1 tiếng và cho bản thân nghỉ ngơi nhẹ nhàng nhé.'
-          : 'It sounds like you feel tense or low on rest. Try slow breathing (inhale 4s, exhale 6s), dim screens an hour before sleep, and give yourself a gentle pause.';
-    } else if (RegExp(r'(huyết áp|blood pressure|hypertension)').hasMatch(low)) {
+          ? 'Nghe giọng là biết bạn đang hơi đuối rồi, vất vả cho bạn quá. Những lúc uể oải thế này thường do cơ thể đang thiếu giấc ngủ sâu, thiếu nước hoặc quá tải áp lực; bạn cho mình nghỉ ngắn 10 phút, uống cốc nước mát và hít thở chậm vài nhịp nhé. Mấy hôm nay bạn có phải thức khuya nhiều không?'
+          : 'It sounds like your battery is running really low—you have been working hard. That heavy tiredness often comes from sleep debt, dehydration, or nonstop stress. Give yourself a real 10-minute breather with a glass of water—have you been staying up late lately?';
+    } else if (RegExp(r'(ho|sốt|đau họng|rát họng|cảm|sổ mũi|nghẹt mũi|ớn lạnh|cough|fever|cold|sore throat|runny nose)')
+        .hasMatch(low)) {
+      emote = 'check';
       ans = vi
-          ? 'Ngưỡng tăng huyết áp là từ 140/90 mmHg trở lên khi đo đúng cách ở hai ngày khác nhau. Bạn nên nghỉ yên 5 phút trước khi đo và ăn giảm muối mỗi ngày.'
-          : 'Hypertension is defined as blood pressure at or above 140/90 mmHg on two separate days. Rest quietly for 5 minutes before measuring and limit salt intake.';
+          ? 'Trời hay đổi gió nên bị ho, rát họng hay sốt nhẹ dễ mệt người lắm nè. Bạn uống thật nhiều nước ấm, súc họng bằng nước muối loãng, giữ ấm cổ và nghỉ ngơi sớm để cơ thể tự chống lại siêu vi nhẹ nha; nhớ theo dõi nhiệt độ và đi khám nếu sốt trên 38,5 độ kéo dài quá 3 ngày nhé.'
+          : 'A cough, sore throat, or low fever can really knock you down. Drink plenty of warm fluids, gargle warm salt water, keep warm, and let your body rest; check with a doctor if high fever lasts more than 3 days.';
+    } else if (RegExp(r'(ngứa|nổi mẩn|dị ứng|phát ban|mề đay|mụn|rash|itch|allergy|hives)')
+        .hasMatch(low)) {
+      emote = 'check';
+      ans = vi
+          ? 'Bị ngứa hay nổi mẩn khó chịu lắm nhỉ, bạn cố gắng đừng gãi mạnh kẻo trầy da nha. Thường hay do dị ứng thời tiết, thức ăn mới hoặc tiếp xúc xà phòng, bụi phấn; bạn có thể rửa nhẹ bằng nước mát và mặc đồ thoáng. Mẩn có lan nhanh hay kèm khó thở không bạn?'
+          : 'Itching or a sudden rash can be super irritating—try not to scratch so the skin stays calm. It is often linked to a new food, weather change, or detergent. Rinse gently with cool water and keep an eye out for rapid spreading or breathing trouble.';
+    } else if (RegExp(r'(căng thẳng|stress|lo lắng|mất ngủ|khó ngủ|ngủ|buồn|cô đơn|áp lực|chán|nản|sleep|anxious|stressed|insomnia|sad|lonely)')
+        .hasMatch(low)) {
+      emote = 'care';
+      ans = vi
+          ? 'Mình ở đây nghe bạn nè, có chuyện gì khiến bạn nặng lòng hay khó ngủ cứ trút bớt với mình nha. Ngay lúc này bạn thử hít chậm vào 4 giây, giữ nhẹ rồi thở dài ra 6 giây cùng mình vài nhịp để dịu nhịp tim xuống trước nhé.'
+          : 'I am right here with you—you do not have to carry everything alone. Let us take a slow breath together right now: inhale gently for 4 seconds and exhale softly for 6 seconds, then tell me what has been weighing on you.';
+    } else if (RegExp(r'(huyết áp|tim đập nhanh|blood pressure|hypertension|heart rate)').hasMatch(low)) {
+      ans = vi
+          ? 'Ngưỡng tăng huyết áp thường được tính từ 140/90 mmHg trở lên khi đo đúng cách ở hai ngày khác nhau. Trước khi đo bạn nhớ ngồi tựa lưng nghỉ yên 5 phút, thả lỏng tay ngang tim và ăn nhạt bớt muối hằng ngày cho tim mạch khỏe lâu dài nha.'
+          : 'Hypertension is generally defined as blood pressure at or above 140/90 mmHg measured properly on two different days. Rest quietly for 5 minutes before checking and keep daily sodium modest to support your heart.';
     } else {
       emote = 'check';
       final opts = vi
           ? [
-              'Mình đã nghe bạn chia sẻ về "$q". Để tư vấn sát nhất, bạn đang thấy khó chịu cụ thể ở vùng nào hoặc kéo dài bao lâu rồi?',
-              'Cảm ơn bạn đã kể cho $docName nghe về "$q". Bạn có kèm theo triệu chứng nào khác như mệt mỏi, mất ngủ hay ăn uống kém không?',
+              'Mình nghe bạn kể về "$q" rồi nè. Để mình đồng hành và góp ý sát nhất cho bạn, tình trạng này xuất hiện từ lúc nào và chỗ nào khiến bạn khó chịu nhất?',
+              'Cảm ơn bạn đã chia sẻ với mình về "$q" nha. Bạn kể thêm chút nữa được không—hiện tại bạn có thấy kèm theo cảm giác nào khác hay thay đổi sinh hoạt mấy hôm nay không?',
             ]
           : [
-              'I heard you mention "$q". To help you best, where are you feeling discomfort and how long has it been going on?',
-              'Thanks for sharing "$q" with $docName. Are you noticing any other signs like fatigue, poor sleep, or appetite changes?',
+              'I hear you on "$q", my friend. To help in the most relevant way, when did this start and what part is bothering you the most right now?',
+              'Thanks for opening up about "$q". Tell me a little more—have you noticed any other changes in how you feel or your routine over the past couple of days?',
             ];
       ans = opts[pick % opts.length];
     }
@@ -742,8 +812,8 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       emote: emote,
       sources: const [],
       safetyNotice: vi
-          ? 'Thông tin tham khảo sức khỏe, không thay thế chẩn đoán của bác sĩ.'
-          : 'Educational health reference only; not a medical diagnosis.',
+          ? 'Mình đồng hành chia sẻ thông tin tham khảo sức khỏe, không thay thế chẩn đoán trực tiếp của bác sĩ.'
+          : 'Friendly health reference companion; not a substitute for an in-person medical diagnosis.',
       latencyMs: 1,
       mode: 'offline_companion',
     );
@@ -756,14 +826,15 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   }) {
     final text = '${symptomIds.join(' ')} $freeText'.toLowerCase();
     final isResp = RegExp(r'(cough|fever|ho|sốt|họng|mũi|cảm)').hasMatch(text);
-    final isDigest = RegExp(r'(heartburn|ợ|bụng|tiêu hóa|nôn|stomach|nausea)').hasMatch(text);
+    final isDigest = RegExp(r'(heartburn|ợ|bụng|dạ dày|tiêu hóa|nôn|stomach|nausea)').hasMatch(text);
+    final isMusculoNerve = RegExp(r'(gối|tê|khớp|lưng|vai|cổ|chuột rút|cơ|knee|numb|tingling|joint|back|neck|muscle)').hasMatch(text);
 
-    final top = isResp
+    final top = isMusculoNerve
         ? ConditionAssessment(
-            id: 'common_cold',
+            id: 'musculo_posture_nerve',
             name: vi
-                ? 'Cảm lạnh thông thường / Viêm hô hấp trên nhẹ'
-                : 'Common Cold / Mild Upper Respiratory Virus',
+                ? 'Căng mỏi cơ khớp / Chèn ép thần kinh nhẹ do tư thế'
+                : 'Musculoskeletal Strain / Mild Posture-Related Nerve Compression',
             baseRate: vi ? 'Rất phổ biến' : 'Very common',
             likelihoodBand: 'high',
             likelihoodLabel: vi
@@ -771,46 +842,23 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                 : 'Strong match · Common primary-care cause',
             matchedSymptoms: symptomIds.isNotEmpty
                 ? symptomIds
-                : [vi ? 'Triệu chứng hô hấp nhẹ' : 'Mild respiratory symptoms'],
+                : [vi ? 'Mỏi khớp / Tê bì tay chân' : 'Joint fatigue / Limb numbness'],
             summary: vi
-                ? 'Nguyên nhân phổ biến nhất của ho nhẹ, đau họng, sổ mũi hoặc sốt nhẹ; đa số tự hồi phục sau 5–7 ngày.'
-                : 'Most frequent everyday cause of cough, sore throat, or low fever; usually resolves within 5–7 days.',
+                ? 'Thường gặp khi ngồi hoặc đứng lâu một tư thế, làm việc máy tính nhiều, vận động quá sức, tuần hoàn ngoại biên kém hoặc thiếu nước điện giải và vitamin nhóm B.'
+                : 'Commonly linked to prolonged sitting or standing, repetitive desk posture, muscle/joint overload, reduced peripheral circulation, or low hydration and B vitamins.',
             selfCare: vi
-                ? 'Uống nhiều nước ấm, nghỉ ngơi đủ giấc và súc miệng nước muối sinh lý.'
-                : 'Drink warm fluids, rest well, and gargle with warm salt water.',
+                ? 'Thay đổi tư thế mỗi 45 phút, giãn cơ nhẹ cổ tay và khớp gối, chườm ấm 15 phút và bổ sung đủ nước cùng thực phẩm giàu vitamin B.'
+                : 'Change posture every 45 minutes, gently stretch joints and wrists, apply a 15-minute warm compress, and stay well hydrated.',
             whenToSeeDoctor: vi
-                ? 'Đi khám nếu sốt cao trên 38,5°C kéo dài hơn 3 ngày hoặc có khó thở.'
-                : 'See a doctor if fever stays high over 3 days or breathing feels hard.',
+                ? 'Đi khám nếu tê bì kéo dài trên 1 tuần, yếu cơ cầm nắm, sưng nóng đỏ khớp hoặc tê lan nhanh một bên người.'
+                : 'See a doctor if numbness lasts over a week, causes grip weakness, joint swelling, or rapidly spreads on one side.',
           )
-        : isDigest
+        : isResp
             ? ConditionAssessment(
-                id: 'mild_gerd',
+                id: 'common_cold',
                 name: vi
-                    ? 'Trào ngược dạ dày / Rối loạn tiêu hóa nhẹ'
-                    : 'Mild Acid Reflux / Indigestion',
-                baseRate: vi ? 'Phổ biến' : 'Common',
-                likelihoodBand: 'high',
-                likelihoodLabel: vi
-                    ? 'Phù hợp cao · Nguyên nhân thường gặp'
-                    : 'Strong match · Common primary-care cause',
-                matchedSymptoms: symptomIds.isNotEmpty
-                    ? symptomIds
-                    : [vi ? 'Triệu chứng tiêu hóa nhẹ' : 'Mild digestive symptoms'],
-                summary: vi
-                    ? 'Thường liên quan tới ăn muộn, đồ cay dầu mỡ, cà phê hoặc căng thẳng.'
-                    : 'Commonly linked to late meals, spicy/fatty food, caffeine, or stress.',
-                selfCare: vi
-                    ? 'Chia nhỏ bữa ăn, tránh nằm ngay sau ăn 2–3 giờ và uống đủ nước.'
-                    : 'Eat smaller meals, avoid lying down for 2–3 hours after eating, and stay hydrated.',
-                whenToSeeDoctor: vi
-                    ? 'Đi khám nếu đau bụng dữ dội, nôn kéo dài hoặc không đỡ sau 1–2 tuần.'
-                    : 'See a doctor for severe abdominal pain or symptoms lasting over 1–2 weeks.',
-              )
-            : ConditionAssessment(
-                id: 'tension_fatigue',
-                name: vi
-                    ? 'Đau đầu căng thẳng / Mệt mỏi do thiếu ngủ & áp lực'
-                    : 'Tension Headache / Sleep & Stress-Related Fatigue',
+                    ? 'Cảm lạnh thông thường / Viêm hô hấp trên nhẹ'
+                    : 'Common Cold / Mild Upper Respiratory Virus',
                 baseRate: vi ? 'Rất phổ biến' : 'Very common',
                 likelihoodBand: 'high',
                 likelihoodLabel: vi
@@ -818,17 +866,64 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                     : 'Strong match · Common primary-care cause',
                 matchedSymptoms: symptomIds.isNotEmpty
                     ? symptomIds
-                    : [vi ? 'Đau đầu / Mệt mỏi' : 'Headache / Fatigue'],
+                    : [vi ? 'Triệu chứng hô hấp nhẹ' : 'Mild respiratory symptoms'],
                 summary: vi
-                    ? 'Nguyên nhân phổ biến nhất của đau đầu âm ỉ, mỏi vai gáy và uể oải hằng ngày.'
-                    : 'Most common everyday cause of dull headache, neck tension, and tiredness.',
+                    ? 'Nguyên nhân phổ biến nhất của ho nhẹ, đau họng, sổ mũi hoặc sốt nhẹ; đa số tự hồi phục sau 5–7 ngày.'
+                    : 'Most frequent everyday cause of cough, sore throat, or low fever; usually resolves within 5–7 days.',
                 selfCare: vi
-                    ? 'Ngủ đủ giấc, nghỉ mắt định kỳ, uống đủ nước và giãn cơ cổ vai.'
-                    : 'Prioritise sleep, take screen breaks, hydrate well, and stretch your neck/shoulders.',
+                    ? 'Uống nhiều nước ấm, nghỉ ngơi đủ giấc và súc miệng nước muối sinh lý.'
+                    : 'Drink warm fluids, rest well, and gargle with warm salt water.',
                 whenToSeeDoctor: vi
-                    ? 'Đi khám nếu đau đầu tăng dần nhiều tuần hoặc kèm sốt cao/nhìn mờ.'
-                    : 'See a doctor if headaches worsen over weeks or come with high fever/vision changes.',
-              );
+                    ? 'Đi khám nếu sốt cao trên 38,5°C kéo dài hơn 3 ngày hoặc có khó thở.'
+                    : 'See a doctor if fever stays high over 3 days or breathing feels hard.',
+              )
+            : isDigest
+                ? ConditionAssessment(
+                    id: 'mild_gerd',
+                    name: vi
+                        ? 'Trào ngược dạ dày / Rối loạn tiêu hóa nhẹ'
+                        : 'Mild Acid Reflux / Indigestion',
+                    baseRate: vi ? 'Phổ biến' : 'Common',
+                    likelihoodBand: 'high',
+                    likelihoodLabel: vi
+                        ? 'Phù hợp cao · Nguyên nhân thường gặp'
+                        : 'Strong match · Common primary-care cause',
+                    matchedSymptoms: symptomIds.isNotEmpty
+                        ? symptomIds
+                        : [vi ? 'Triệu chứng tiêu hóa nhẹ' : 'Mild digestive symptoms'],
+                    summary: vi
+                        ? 'Thường liên quan tới ăn muộn, đồ cay dầu mỡ, cà phê hoặc căng thẳng.'
+                        : 'Commonly linked to late meals, spicy/fatty food, caffeine, or stress.',
+                    selfCare: vi
+                        ? 'Chia nhỏ bữa ăn, tránh nằm ngay sau ăn 2–3 giờ và uống đủ nước.'
+                        : 'Eat smaller meals, avoid lying down for 2–3 hours after eating, and stay hydrated.',
+                    whenToSeeDoctor: vi
+                        ? 'Đi khám nếu đau bụng dữ dội, nôn kéo dài hoặc không đỡ sau 1–2 tuần.'
+                        : 'See a doctor for severe abdominal pain or symptoms lasting over 1–2 weeks.',
+                  )
+                : ConditionAssessment(
+                    id: 'tension_fatigue',
+                    name: vi
+                        ? 'Mệt mỏi / Căng thẳng sinh hoạt & thiếu ngủ'
+                        : 'Everyday Fatigue / Sleep & Stress Tension',
+                    baseRate: vi ? 'Rất phổ biến' : 'Very common',
+                    likelihoodBand: 'high',
+                    likelihoodLabel: vi
+                        ? 'Phù hợp cao · Nguyên nhân thường gặp'
+                        : 'Strong match · Common primary-care cause',
+                    matchedSymptoms: symptomIds.isNotEmpty
+                        ? symptomIds
+                        : [freeText.isNotEmpty ? freeText : (vi ? 'Mệt mỏi hằng ngày' : 'Everyday discomfort')],
+                    summary: vi
+                        ? 'Các biểu hiện nhẹ hằng ngày thường liên quan đến thiếu ngủ, mất nước, áp lực tinh thần hoặc sinh hoạt thất thường.'
+                        : 'Mild everyday symptoms are commonly tied to poor sleep, dehydration, stress, or irregular routines.',
+                    selfCare: vi
+                        ? 'Ngủ đủ giấc, nghỉ mắt định kỳ, uống đủ nước và giãn cơ nhẹ nhàng.'
+                        : 'Prioritise sleep, take breaks, hydrate well, and stretch gently.',
+                    whenToSeeDoctor: vi
+                        ? 'Đi khám nếu triệu chứng nặng dần, kéo dài trên 1–2 tuần hoặc kèm dấu hiệu bất thường.'
+                        : 'See a doctor if symptoms worsen, last over 1–2 weeks, or come with red flags.',
+                  );
 
     return SymptomAssessmentResult(
       status: 'assessed',
@@ -916,7 +1011,9 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     if (q.isEmpty || _sendingQa) return;
     if (preset == null) _qaCtrl.clear();
 
+    _voice.unlockAudio();
     FocusScope.of(context).unfocus();
+    final docName = context.read<AppState>().doctorDisplayName(isVi: vi);
     setState(() {
       _sendingQa = true;
       _voiceBanner = null;
@@ -925,10 +1022,31 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     _scrollToBottom();
 
     try {
-      if (!_canReachRagBackend) {
+      RagAnswer res;
+      if (_canReachRagBackend) {
+        try {
+          res = await _rag.ask(q, lang: vi ? 'vi' : 'en', doctorName: docName);
+        } catch (_) {
+          if (ApiConfig.cloudChatUrl.isEmpty) rethrow;
+          res = await _rag.askCloudCompanion(
+            ApiConfig.cloudChatUrl,
+            q,
+            lang: vi ? 'vi' : 'en',
+            doctorName: docName,
+            concise: false,
+          );
+        }
+      } else if (ApiConfig.cloudChatUrl.isNotEmpty) {
+        res = await _rag.askCloudCompanion(
+          ApiConfig.cloudChatUrl,
+          q,
+          lang: vi ? 'vi' : 'en',
+          doctorName: docName,
+          concise: false,
+        );
+      } else {
         throw const RagException('offline_public_web');
       }
-      final res = await _rag.ask(q, lang: vi ? 'vi' : 'en');
       if (!mounted) return;
       final idx = _exchanges.length - 1;
       setState(() {
@@ -942,13 +1060,15 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       }
     } catch (_) {
       if (!mounted) return;
-      final docName = context.read<AppState>().doctorDisplayName(isVi: vi);
       final local = _localDoctorFallback(q, vi: vi, docName: docName);
+      final idx = _exchanges.length - 1;
       setState(() {
         _backendOnline = false;
-        _exchanges[_exchanges.length - 1] =
-            _ChatExchange(question: q, response: local);
+        _exchanges[idx] = _ChatExchange(question: q, response: local);
       });
+      if (_autoSpeak && local.answer.isNotEmpty) {
+        _toggleSpeak('qa_$idx', local.answer, vi);
+      }
     } finally {
       if (mounted) setState(() => _sendingQa = false);
       _scrollToBottom();
