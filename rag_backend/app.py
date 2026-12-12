@@ -1,10 +1,11 @@
-"""FastAPI service for bilingual (VI/EN) Health Assistant, Objective Symptom Check & Neural TTS."""
+"""FastAPI service for bilingual (VI/EN) Health Assistant, Real LLM Doctor, Objective Symptom Check, STT & Neural TTS."""
 
 from __future__ import annotations
 
 import asyncio
 import re
 import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
@@ -12,6 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from llm_doctor import generate_doctor_reply, get_llm_status, warmup_llm
 from rag_engine import SAFETY_NOTICE, VietnameseRagEngine
 from stt_service import transcribe_wav_bytes
 from symptom_engine import ObjectiveSymptomEngine
@@ -24,10 +26,19 @@ SYMPTOMS_PATH = BASE_DIR / "data" / "symptoms_catalog.json"
 engine = VietnameseRagEngine(kb_path=KB_PATH, min_score=0.14)
 symptom_engine = ObjectiveSymptomEngine(catalog_path=SYMPTOMS_PATH)
 
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Pre-warm local Ollama gemma3:4b in the background so first voice turn replies in < 1s.
+    asyncio.create_task(warmup_llm())
+    yield
+
+
 app = FastAPI(
-    title="EnergyUp Health Assistant API (Bilingual RAG + Objective Symptom Checker + Neural TTS)",
-    version="0.5.0",
-    description="Strictly language-locked bilingual (VI/EN) Health Assistant with prevalence-weighted symptom triage and neural female TTS.",
+    title="EnergyUp Health Assistant API (Real LLM Doctor + Bilingual RAG + Objective Symptom Checker + STT/TTS)",
+    version="0.6.0",
+    description="Strictly language-locked bilingual (VI/EN) Health Assistant powered by real multi-turn LLM, prevalence-weighted symptom triage, STT and female TTS.",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -39,12 +50,18 @@ app.add_middleware(
 )
 
 
+class ChatTurn(BaseModel):
+    role: str = Field(..., pattern="^(user|assistant)$")
+    content: str = Field(..., max_length=1000)
+
+
 class AskRequest(BaseModel):
     question: str = Field(..., max_length=1000)
     top_k: int = Field(default=3, ge=1, le=5)
     lang: str | None = Field(default=None)
     doctor_name: str = Field(default="", max_length=60)
     concise: bool = Field(default=False)
+    history: list[ChatTurn] = Field(default_factory=list)
 
 
 class SymptomAssessRequest(BaseModel):
@@ -66,8 +83,7 @@ def _resolve_doctor_name(raw: str, lang: str) -> str:
     return "Bác sĩ của bạn" if lang == "vi" else "Your Doctor"
 
 
-def _shorten_spoken(text: str, max_chars: int = 230) -> str:
-    """Keep 3D Doctor spoken dialogue crisp, natural, and conversational (1–2 sentences)."""
+def _shorten_spoken(text: str, max_chars: int = 260) -> str:
     s = re.sub(r"\[\d+\]", "", text or "")
     s = re.sub(r"\s+", " ", s).strip()
     if len(s) <= max_chars:
@@ -87,112 +103,41 @@ def _shorten_spoken(text: str, max_chars: int = 230) -> str:
     return (cut[:sp] if sp > 80 else cut).rstrip(" ,;:") + "."
 
 
-def _match_friendly_chat(question: str, lang: str, doctor_name: str) -> dict | None:
-    """Handle natural interactive conversation strictly in the selected language."""
-    q = re.sub(r"\s+", " ", question.strip().lower())
-    t0 = time.perf_counter()
-    doc = _resolve_doctor_name(doctor_name, lang)
+def _build_clinical_context(question: str, lang: str, rag_res: dict, extracted_ids: list[str]) -> str:
+    parts: list[str] = []
+    if rag_res.get("status") == "answered" and rag_res.get("sources"):
+        for src in rag_res["sources"][:2]:
+            excerpt = (src.get("excerpt") or "").strip()
+            if excerpt:
+                parts.append(f"- {src.get('publisher', 'WHO')}: {excerpt}")
 
-    if (
-        re.search(
-            r"^(xin chào|chào bác sĩ|chào bạn|chào|alo|hello|hi|hey|good morning|good afternoon|good evening)\b",
-            q,
+    if extracted_ids:
+        sym_res = symptom_engine.assess(
+            symptom_ids=extracted_ids,
+            free_text=question,
+            lang=lang,
         )
-        and len(q) <= 50
-    ):
-        ans = (
-            f"Xin chào bạn! Mình là {doc}. Hôm nay trong người bạn thấy thế nào, kể cho mình nghe nhé?"
-            if lang == "vi"
-            else f"Hello! I'm {doc}. How are you feeling today? Tell me anything on your mind."
-        )
-        return {
-            "status": "answered",
-            "lang": lang,
-            "answer": ans,
-            "voice_summary": ans,
-            "emote": "wave",
-            "sources": [],
-            "safety_notice": "",
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
-            "mode": "companion_chat",
-        }
-
-    if re.search(
-        r"\b(bạn là ai|tên gì|tên bạn là gì|bạn làm được gì|who are you|your name|what can you do)\b",
-        q,
-    ):
-        ans = (
-            f"Mình là {doc}, luôn ở đây lắng nghe và hỗ trợ bạn theo dõi sức khỏe mỗi ngày. Bạn muốn hỏi triệu chứng hay trò chuyện thư giãn nào?"
-            if lang == "vi"
-            else f"I'm {doc}, here to listen and support your everyday health objectively. Would you like to talk about symptoms or wellness?"
-        )
-        return {
-            "status": "answered",
-            "lang": lang,
-            "answer": ans,
-            "voice_summary": ans,
-            "emote": "wave",
-            "sources": [],
-            "safety_notice": "",
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
-            "mode": "companion_chat",
-        }
-
-    if re.search(
-        r"\b(cảm ơn|cám ơn|thank|thanks|đáng yêu|dễ thương|xinh quá|giỏi quá|cute|awesome|good job|nhảy đi|nhảy|dance)\b",
-        q,
-    ):
-        ans = (
-            "Cảm ơn bạn nhiều nha! Nhớ uống đủ nước, nghỉ ngơi nhẹ nhàng và giữ tinh thần thoải mái nhé!"
-            if lang == "vi"
-            else "Thank you so much! Remember to stay hydrated, take a quick breather, and take good care of yourself!"
-        )
-        return {
-            "status": "answered",
-            "lang": lang,
-            "answer": ans,
-            "voice_summary": ans,
-            "emote": "dance",
-            "sources": [],
-            "safety_notice": "",
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
-            "mode": "companion_chat",
-        }
-
-    if (
-        re.search(
-            r"\b(stress|căng thẳng|áp lực|lo lắng|buồn quá|mệt quá|khó ngủ|anxious|stressed|overwhelmed|tired|can't sleep)\b",
-            q,
-        )
-        and not symptom_engine.extract_symptoms_from_text(q)
-    ):
-        ans = (
-            "Mình hiểu bạn đang hơi căng thẳng. Thử hít sâu bốn giây rồi thở ra thật chậm cùng mình, uống một ngụm nước ấm và thả lỏng vai nhé."
-            if lang == "vi"
-            else "I hear you're feeling a bit tense. Let's take one slow deep breath together, relax your shoulders, and grab a glass of water."
-        )
-        return {
-            "status": "answered",
-            "lang": lang,
-            "answer": ans,
-            "voice_summary": ans,
-            "emote": "care",
-            "sources": [],
-            "safety_notice": "",
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
-            "mode": "companion_chat",
-        }
-
-    return None
+        top_items = sym_res.get("assessments", [])[:2]
+        if top_items:
+            names = ", ".join(item["name"] for item in top_items)
+            care = top_items[0].get("self_care", "")
+            parts.append(
+                f"- Nguyên nhân phổ biến thường gặp trước: {names}. Chăm sóc gợi ý: {care}"
+                if lang == "vi"
+                else f"- Most common primary-care causes first: {names}. Self-care: {care}"
+            )
+    return "\n".join(parts)
 
 
 @app.get("/health")
-def health() -> dict:
+async def health() -> dict:
     topics = sorted({c.topic for c in engine.chunks})
+    llm = await get_llm_status()
     return {
         "ok": True,
         "languages": ["vi", "en"],
         "voices": VOICE_CONFIG,
+        "llm": llm,
         "chunks_indexed": len(engine.chunks),
         "topics": topics,
         "symptoms_count": len(symptom_engine.symptoms),
@@ -283,31 +228,65 @@ def list_sources(lang: str = Query(default="vi")) -> dict:
 
 
 @app.post("/api/rag/ask")
-def ask_question(payload: AskRequest) -> dict:
-    # Strictly respect user's selected UI language (VI -> Vietnamese only, EN -> English only).
+async def ask_question(payload: AskRequest) -> dict:
+    t0 = time.perf_counter()
     eff_lang = (
         payload.lang
         if payload.lang in ("vi", "en")
         else engine.resolve_lang(payload.question, payload.lang)
     )
+    doc = _resolve_doctor_name(payload.doctor_name, eff_lang)
 
-    # 1. Friendly interactive conversation
-    chat = _match_friendly_chat(payload.question, eff_lang, payload.doctor_name)
-    if chat is not None:
-        return chat
+    # 1. Deterministic emergency & clinical out-of-scope safety gate ALWAYS runs first.
+    safety = engine.check_safety(payload.question, eff_lang)
+    if safety is not None:
+        short_alert = (
+            _shorten_spoken(safety["answer"], 240) if payload.concise else safety["answer"]
+        )
+        return {
+            "status": "safety_redirect",
+            "lang": eff_lang,
+            "answer": short_alert,
+            "voice_summary": short_alert,
+            "emote": "alert",
+            "sources": [],
+            "safety_notice": SAFETY_NOTICE[eff_lang],
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            "mode": "safety_guardrail",
+        }
 
-    # 2. Check safety & RAG / objective symptoms
+    # 2. Retrieve RAG evidence + symptom context to ground the real LLM doctor.
+    rag_res = engine.ask(payload.question, top_k=payload.top_k, lang=eff_lang)
     extracted = symptom_engine.extract_symptoms_from_text(payload.question)
-    res = engine.ask(payload.question, top_k=payload.top_k, lang=eff_lang)
+    clinical_context = _build_clinical_context(payload.question, eff_lang, rag_res, extracted)
 
-    if res.get("status") == "safety_redirect":
-        short_alert = _shorten_spoken(res["answer"], 240) if payload.concise else res["answer"]
-        res["answer"] = short_alert
-        res["voice_summary"] = short_alert
-        res["emote"] = "alert"
-        return res
+    # 3. REAL GENERATIVE MULTI-TURN LLM (Ollama gemma3:4b on GPU / Gemini / OpenAI)!
+    # Understands ANY natural spoken question & remembers prior turns — NEVER scripted!
+    history_dicts = [{"role": h.role, "content": h.content} for h in payload.history]
+    llm_res = await generate_doctor_reply(
+        question=payload.question,
+        lang=eff_lang,
+        doctor_name=doc,
+        history=history_dicts,
+        concise=payload.concise,
+        clinical_context=clinical_context,
+    )
+    if llm_res is not None:
+        reply_text = llm_res["text"]
+        return {
+            "status": "answered",
+            "lang": eff_lang,
+            "answer": reply_text,
+            "voice_summary": reply_text,
+            "emote": llm_res["emote"],
+            "sources": rag_res.get("sources", []) if not payload.concise else [],
+            "safety_notice": "" if payload.concise else SAFETY_NOTICE[eff_lang],
+            "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+            "mode": f"llm_{llm_res['provider']}:{llm_res['model']}",
+        }
 
-    if extracted and (res.get("status") == "abstained" or len(extracted) >= 2):
+    # 4. Graceful offline fallback ONLY if no LLM engine (Ollama/Gemini/OpenAI) is running.
+    if extracted:
         sym_res = symptom_engine.assess(
             symptom_ids=extracted,
             free_text=payload.question,
@@ -315,68 +294,50 @@ def ask_question(payload: AskRequest) -> dict:
         )
         if sym_res.get("assessments"):
             top = sym_res["assessments"][0]
-            if payload.concise:
-                spoken = (
-                    f"Với triệu chứng bạn nêu, khả năng phổ biến nhất thường là {top['name'].lower()}. "
-                    f"{_shorten_spoken(top['self_care'], 140)}"
-                    if eff_lang == "vi"
-                    else f"Based on what you shared, the most common everyday cause is {top['name']}. "
-                    f"{_shorten_spoken(top['self_care'], 140)}"
-                )
-                return {
-                    "status": "answered",
-                    "lang": eff_lang,
-                    "answer": spoken,
-                    "voice_summary": spoken,
-                    "emote": "alert" if sym_res["urgency"] == "urgent_emergency" else "check",
-                    "sources": [],
-                    "safety_notice": "",
-                    "latency_ms": sym_res["latency_ms"],
-                    "mode": "objective_symptom_voice",
-                }
-
-            lines = [
-                f"{sym_res['urgency_label']} — {sym_res['objective_note']}",
-                "",
-            ]
-            for idx, item in enumerate(sym_res["assessments"][:3], start=1):
-                lines.append(
-                    f"{idx}. {item['name']} ({item['likelihood_label']}): "
-                    f"{item['summary']} {item['self_care']}"
-                )
+            spoken = (
+                f"Với triệu chứng bạn nêu, khả năng phổ biến nhất thường là {top['name'].lower()}. "
+                f"{_shorten_spoken(top['self_care'], 150)}"
+                if eff_lang == "vi"
+                else f"Based on what you shared, the most common everyday cause is {top['name']}. "
+                f"{_shorten_spoken(top['self_care'], 150)}"
+            )
             return {
                 "status": "answered",
                 "lang": eff_lang,
-                "answer": "\n".join(lines),
-                "voice_summary": sym_res["voice_summary"],
+                "answer": spoken,
+                "voice_summary": spoken,
                 "emote": "alert" if sym_res["urgency"] == "urgent_emergency" else "check",
                 "sources": [],
-                "safety_notice": SAFETY_NOTICE[eff_lang],
-                "latency_ms": sym_res["latency_ms"],
-                "mode": "objective_symptom_assistant",
+                "safety_notice": "" if payload.concise else SAFETY_NOTICE[eff_lang],
+                "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+                "mode": "objective_symptom_fallback",
             }
 
-    if res.get("status") == "answered" and res.get("sources"):
-        first_excerpt = res["sources"][0].get("excerpt", "")
-        short_reply = _shorten_spoken(first_excerpt or res["answer"], 230)
+    if rag_res.get("status") == "answered" and rag_res.get("sources"):
+        first_excerpt = rag_res["sources"][0].get("excerpt", "")
+        short_reply = _shorten_spoken(first_excerpt or rag_res["answer"], 240)
         if payload.concise:
-            res["answer"] = short_reply
-        res["voice_summary"] = short_reply
-        res["emote"] = "speak"
-    else:
-        if payload.concise:
-            fallback = (
-                "Mình đang lắng nghe bạn đây. Bạn có thể kể rõ hơn triệu chứng đang gặp như đau đầu, ho, sốt hay khó ngủ không?"
-                if eff_lang == "vi"
-                else "I'm listening closely. Could you tell me a bit more about what you're feeling, like a headache, cough, fatigue, or sleep trouble?"
-            )
-            res["answer"] = fallback
-            res["voice_summary"] = fallback
-            res["emote"] = "check"
-        else:
-            res["voice_summary"] = _shorten_spoken(res.get("answer", ""), 230)
-            res["emote"] = "idle"
-    return res
+            rag_res["answer"] = short_reply
+        rag_res["voice_summary"] = short_reply
+        rag_res["emote"] = "speak"
+        return rag_res
+
+    fallback = (
+        f"Mình là {doc}, mình đã nghe bạn nói '{payload.question}'. Bạn muốn mình hỗ trợ thêm về triệu chứng hay cách chăm sóc cụ thể nào không?"
+        if eff_lang == "vi"
+        else f"I'm {doc} and I heard you mention '{payload.question}'. Would you like tips on symptoms or daily self-care for that?"
+    )
+    return {
+        "status": "answered",
+        "lang": eff_lang,
+        "answer": fallback,
+        "voice_summary": fallback,
+        "emote": "check",
+        "sources": [],
+        "safety_notice": "",
+        "latency_ms": round((time.perf_counter() - t0) * 1000, 2),
+        "mode": "companion_fallback",
+    }
 
 
 @app.get("/api/symptoms/catalog")

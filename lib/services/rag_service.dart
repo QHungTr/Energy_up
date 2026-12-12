@@ -248,7 +248,7 @@ class SymptomAssessmentResult {
 
 /// REST client for the bilingual (VI/EN) Health AI Companion RAG & Symptom API.
 class RagService {
-  static const _timeout = Duration(seconds: 15);
+  static const _timeout = Duration(seconds: 30);
   final String baseUrl;
   final http.Client _client;
 
@@ -268,12 +268,33 @@ class RagService {
     }
   }
 
+  Future<String?> fetchLlmModel() async {
+    try {
+      final res = await _client
+          .get(Uri.parse('$baseUrl/health'))
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode != 200) return null;
+      final body = jsonDecode(utf8.decode(res.bodyBytes));
+      if (body is Map<String, dynamic> && body['ok'] == true) {
+        final llm = body['llm'];
+        if (llm is Map && llm['ready'] == true) {
+          final m = (llm['model'] ?? '').toString().trim();
+          return m.isNotEmpty ? m : null;
+        }
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<RagAnswer> ask(
     String question, {
     int topK = 3,
     String lang = 'vi',
     String doctorName = '',
     bool concise = false,
+    List<Map<String, String>> history = const [],
   }) async {
     http.Response res;
     try {
@@ -290,6 +311,7 @@ class RagService {
               'lang': lang,
               'doctor_name': doctorName,
               'concise': concise,
+              'history': history,
             }),
           )
           .timeout(_timeout);

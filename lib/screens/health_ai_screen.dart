@@ -59,7 +59,10 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
 
   // 3D Doctor companion state (voice-first: chat box reveals after speaking finishes)
   String _activeLangCode = '';
+  String _doctorLastUserMsg = '';
   String _doctorLastReply = '';
+  String? _llmModelName;
+  final List<Map<String, String>> _doctorHistory = [];
   bool _doctorChatUnlocked = false;
   bool _modalOpen = false;
   bool _chibiBusy = false;
@@ -151,8 +154,12 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
 
   Future<void> _probeHealth() async {
     final ok = await _rag.checkHealth();
+    final llm = ok ? await _rag.fetchLlmModel() : null;
     if (!mounted) return;
-    setState(() => _backendOnline = ok);
+    setState(() {
+      _backendOnline = ok;
+      _llmModelName = llm;
+    });
   }
 
   Future<void> _loadCatalog(String langCode) async {
@@ -566,6 +573,18 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     });
   }
 
+  void _recordDoctorTurn(String userText, String assistantText) {
+    if (userText.trim().isNotEmpty) {
+      _doctorHistory.add({'role': 'user', 'content': userText.trim()});
+    }
+    if (assistantText.trim().isNotEmpty) {
+      _doctorHistory.add({'role': 'assistant', 'content': assistantText.trim()});
+    }
+    while (_doctorHistory.length > 12) {
+      _doctorHistory.removeAt(0);
+    }
+  }
+
   Future<void> _askChibi3d(bool vi, [String? preset]) async {
     final q = (preset ?? _chibiCtrl.text).trim();
     if (q.isEmpty || _chibiBusy) return;
@@ -574,11 +593,13 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     _voice.unlockAudio();
     FocusScope.of(context).unfocus();
     final docName = context.read<AppState>().doctorDisplayName(isVi: vi);
+    final historySnapshot = List<Map<String, String>>.from(_doctorHistory);
 
     setState(() {
       _chibiBusy = true;
       _chibiAlert = false;
       _voiceBanner = null;
+      _doctorLastUserMsg = q;
     });
 
     try {
@@ -587,10 +608,12 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         lang: vi ? 'vi' : 'en',
         doctorName: docName,
         concise: true,
+        history: historySnapshot,
       );
       if (!mounted) return;
       final spoken = res.voiceSummary.isNotEmpty ? res.voiceSummary : res.answer;
       final emote = res.emote;
+      _recordDoctorTurn(q, spoken);
       setState(() {
         _backendOnline = true;
         _chibiAlert = res.status == 'safety_redirect' || emote == 'alert';
@@ -942,7 +965,9 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         _voice.stopListening(submit: false);
         setState(() {
           _activeLangCode = desiredLang;
+          _doctorLastUserMsg = '';
           _doctorLastReply = '';
+          _doctorHistory.clear();
           _voiceBanner = null;
         });
       });
@@ -1156,7 +1181,9 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            _backendOnline == true ? 'AI' : 'Off',
+                            _backendOnline == true
+                                ? (_llmModelName != null ? 'AI+' : 'AI')
+                                : 'Off',
                             style: AppText.sans(
                               size: 9.5,
                               weight: FontWeight.w600,
@@ -1412,8 +1439,8 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
           ),
           const SizedBox(height: 10),
 
-          // Compact live voice caption (only shown when there is a short reply)
-          if (_doctorLastReply.isNotEmpty) ...[
+          // Compact live voice caption (shows what user just said + natural AI doctor reply)
+          if (_doctorLastReply.isNotEmpty || _doctorLastUserMsg.isNotEmpty) ...[
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -1429,48 +1456,79 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
-                    child: Text(
-                      _doctorLastReply,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.sans(
-                        size: 12.2,
-                        height: 1.4,
-                        color: AppColors.text,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_doctorLastUserMsg.isNotEmpty) ...[
+                          Text(
+                            vi
+                                ? 'Bạn: $_doctorLastUserMsg'
+                                : 'You: $_doctorLastUserMsg',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.sans(
+                              size: 10.6,
+                              weight: FontWeight.w600,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                        ],
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxHeight: 82),
+                          child: SingleChildScrollView(
+                            child: Text(
+                              _chibiBusy && _doctorLastReply.isEmpty
+                                  ? (vi
+                                      ? '$doctorName đang suy nghĩ...'
+                                      : '$doctorName is thinking...')
+                                  : _doctorLastReply,
+                              style: AppText.sans(
+                                size: 12.2,
+                                height: 1.42,
+                                color: AppColors.text,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  GestureDetector(
-                    onTap: () => _toggleSpeak(
-                      'doctor_voice',
-                      _doctorLastReply,
-                      vi,
-                      onDone: () {
-                        if (mounted) {
-                          setState(() => _doctorChatUnlocked = true);
-                        }
-                      },
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: (_voice.isSpeaking
-                                ? AppColors.pink
-                                : AppColors.teal)
-                            .withOpacity(0.14),
-                        shape: BoxShape.circle,
+                  if (_doctorLastReply.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    GestureDetector(
+                      onTap: () => _toggleSpeak(
+                        'doctor_voice',
+                        _doctorLastReply,
+                        vi,
+                        onDone: () {
+                          if (mounted) {
+                            setState(() => _doctorChatUnlocked = true);
+                          }
+                        },
                       ),
-                      child: Icon(
-                        _voice.isSpeaking
-                            ? Icons.stop_rounded
-                            : Icons.volume_up_rounded,
-                        size: 16,
-                        color:
-                            _voice.isSpeaking ? AppColors.pink : AppColors.teal,
+                      child: Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: (_voice.isSpeaking
+                                  ? AppColors.pink
+                                  : AppColors.teal)
+                              .withOpacity(0.14),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          _voice.isSpeaking
+                              ? Icons.stop_rounded
+                              : Icons.volume_up_rounded,
+                          size: 16,
+                          color: _voice.isSpeaking
+                              ? AppColors.pink
+                              : AppColors.teal,
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
