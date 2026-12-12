@@ -230,6 +230,44 @@ class VoiceService {
       return;
     }
 
+    final base = ttsBaseUrl;
+    final useCloudNeural = _isUsableBackend(base);
+
+    // CRITICAL iOS SAFARI FIX: when speaking via native browser speechSynthesis
+    // (on public HTTPS GitHub Pages / Netlify without localhost backend),
+    // invoke WebSpeechBridge.speakNative() SYNCHRONOUSLY before ANY `await`
+    // so Safari keeps the user's tap gesture and plays at full loudspeaker volume!
+    if (!useCloudNeural && WebSpeechBridge.isSupported) {
+      _speakSeq++;
+      final seq = _speakSeq;
+      _neural.stop();
+
+      void finish() {
+        if (seq != _speakSeq) return;
+        _speaking = false;
+        onSpeakingStateChanged?.call();
+        onSpeakingFinished?.call();
+        onDone?.call();
+      }
+
+      final started = WebSpeechBridge.speakNative(
+        text: cleaned,
+        lang: isVi ? 'vi' : 'en',
+        onStart: () {
+          if (seq != _speakSeq) return;
+          _usingNeural = false;
+          _speaking = true;
+          onSpeakingStateChanged?.call();
+        },
+        onEnd: finish,
+        onError: finish,
+      );
+      if (!started && seq == _speakSeq) {
+        onDone?.call();
+      }
+      return;
+    }
+
     await stopSpeaking();
     final seq = ++_speakSeq;
 
@@ -241,8 +279,7 @@ class VoiceService {
       onDone?.call();
     }
 
-    final base = ttsBaseUrl;
-    if (_isUsableBackend(base)) {
+    if (useCloudNeural) {
       final clipped = _trimForNeural(cleaned);
       final lang = isVi ? 'vi' : 'en';
       final outcome = await _neural.playTts(
@@ -267,9 +304,6 @@ class VoiceService {
       }
     }
 
-    // On Web (especially iPhone Safari on GitHub Pages / Netlify!), use direct
-    // W3C window.speechSynthesis via EnergyUpVoice.speakNative with iOS speaker
-    // unlock, mic->speaker handoff delay, and strict Apple Linh/Samantha selection.
     if (WebSpeechBridge.isSupported) {
       final started = WebSpeechBridge.speakNative(
         text: cleaned,

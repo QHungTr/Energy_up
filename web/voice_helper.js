@@ -1,10 +1,8 @@
-/* Cross-browser & iOS Safari-safe Voice Recognizer + Native Speaker TTS for EnergyUp:
- * - Calls native W3C SpeechRecognition / webkitSpeechRecognition SYNCHRONOUSLY
- *   inside the user tap gesture (mandatory for iPhone/iPad Safari!).
- * - Unlocks iOS Safari window.speechSynthesis speaker audio on first touch/click,
- *   handles iOS mic-to-speaker audio route handoff delay (~320ms), and picks
- *   Apple's native Vietnamese Female (`Linh`) / English Female (`Samantha`) voices
- *   without ever falling back to Windows English Male (`Microsoft David`).
+/* Cross-browser & iOS Safari-safe Voice Recognizer + Synchronous Speaker TTS for EnergyUp:
+ * - Calls native SpeechRecognition / webkitSpeechRecognition SYNCHRONOUSLY inside user tap.
+ * - Calls native window.speechSynthesis.speak() SYNCHRONOUSLY (ZERO setTimeout, ZERO await)
+ *   so iPhone/iPad Safari plays aloud reliably at full loudspeaker volume!
+ * - Also supports local/HTTPS PCM WAV -> /api/stt/transcribe failover on desktop/WebViews.
  */
 (function () {
   if (window.EnergyUpVoice) return;
@@ -14,11 +12,10 @@
   let preferServerStt = false;
   let active = null;
   let lastMicEndedAt = 0;
-  let speakerUnlocked = false;
   let cachedVoices = [];
   let activeUtterance = null;
-  let speakDelayTimer = null;
   let speakResumeTimer = null;
+  let speakWatchdog = null;
 
   function isUsableSttBase(url) {
     if (!url) return false;
@@ -64,31 +61,6 @@
     }
   } catch (_) {}
 
-  // Unlock iOS Safari speaker audio on the user's very first touch/click anywhere
-  // so subsequent async doctor replies after mic input play cleanly through loudspeaker!
-  function unlockSpeaker(force) {
-    if (speakerUnlocked && !force) return;
-    if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') return;
-    // Do not interrupt active mic recording or active speech
-    if (active || window.speechSynthesis.speaking) return;
-    speakerUnlocked = true;
-    try {
-      refreshVoices();
-      const u = new SpeechSynthesisUtterance(' ');
-      u.volume = 0;
-      u.rate = 2;
-      window.speechSynthesis.speak(u);
-    } catch (_) {}
-  }
-
-  function onFirstUserTouch() {
-    unlockSpeaker(false);
-    window.removeEventListener('touchend', onFirstUserTouch, true);
-    window.removeEventListener('click', onFirstUserTouch, true);
-  }
-  window.addEventListener('touchend', onFirstUserTouch, { capture: true, passive: true });
-  window.addEventListener('click', onFirstUserTouch, { capture: true, passive: true });
-
   function pickStrictVoice(lang) {
     const voices = refreshVoices();
     const isVi = lang !== 'en';
@@ -116,8 +88,8 @@
 
   function stopNativeSpeech() {
     speakSeq++;
-    if (speakDelayTimer) { clearTimeout(speakDelayTimer); speakDelayTimer = null; }
     if (speakResumeTimer) { clearInterval(speakResumeTimer); speakResumeTimer = null; }
+    if (speakWatchdog) { clearTimeout(speakWatchdog); speakWatchdog = null; }
     activeUtterance = null;
     try {
       if (window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
@@ -133,50 +105,47 @@
     }
 
     const isVi = lang !== 'en';
-    const voice = pickStrictVoice(lang);
     const voices = refreshVoices();
+    const voice = pickStrictVoice(lang);
 
-    // Strict language lock: on Windows/desktop where voices are loaded and NO Vietnamese
-    // system voice exists, refuse to fall back to Windows English Male (Microsoft David).
-    // On Apple iOS/macOS Safari, iOS natively speaks 'vi-VN' (Linh) / 'en-US' (Samantha)
-    // even when getVoices() is still warming up.
-    if (!voice && !(isAppleBrowser() || voices.length === 0)) {
+    // On desktop Windows where voices are loaded and NO Vietnamese voice exists,
+    // strictly refuse to speak Vietnamese using Windows English Male (David).
+    // On Apple iOS/macOS, let iOS speak vi-VN / en-US natively even if voice list is warming.
+    if (!voice && !isAppleBrowser() && voices.length > 0) {
       if (onError) onError();
       return false;
     }
 
-    const wasSpeaking = window.speechSynthesis.speaking || window.speechSynthesis.pending;
     stopNativeSpeech();
     const token = ++speakSeq;
 
-    // Give iOS Safari ~320ms after mic closes to switch hardware route back to loudspeaker,
-    // and ~80ms after cancel() to avoid Safari's cancel-then-speak silent drop bug.
-    const msSinceMic = Date.now() - lastMicEndedAt;
-    const micHandoffWait = isIOSDevice() && msSinceMic < 600 ? 340 : 0;
-    const cancelWait = wasSpeaking ? 90 : 0;
-    const delay = Math.max(micHandoffWait, cancelWait, 20);
-
-    speakDelayTimer = setTimeout(() => {
+    function fireUtterance() {
       if (token !== speakSeq) return;
       try {
+        try { window.speechSynthesis.resume(); } catch (_) {}
+
         const u = new SpeechSynthesisUtterance(text);
-        u.lang = voice && voice.lang ? voice.lang : (isVi ? 'vi-VN' : 'en-US');
+        u.lang = (voice && voice.lang) ? voice.lang : (isVi ? 'vi-VN' : 'en-US');
         if (voice) u.voice = voice;
         u.volume = 1.0;
         u.rate = isIOSDevice() ? 0.98 : 1.0;
-        u.pitch = 1.04;
+        u.pitch = 1.02;
 
+        let started = false;
         let ended = false;
+
         function finishOk() {
           if (ended || token !== speakSeq) return;
           ended = true;
           if (speakResumeTimer) { clearInterval(speakResumeTimer); speakResumeTimer = null; }
+          if (speakWatchdog) { clearTimeout(speakWatchdog); speakWatchdog = null; }
           activeUtterance = null;
           if (onEnd) onEnd();
         }
 
         u.onstart = () => {
           if (token !== speakSeq) return;
+          started = true;
           if (onStart) onStart();
         };
         u.onend = finishOk;
@@ -184,16 +153,34 @@
           if (ended || token !== speakSeq) return;
           ended = true;
           if (speakResumeTimer) { clearInterval(speakResumeTimer); speakResumeTimer = null; }
+          if (speakWatchdog) { clearTimeout(speakWatchdog); speakWatchdog = null; }
           activeUtterance = null;
           if (onError) onError();
         };
 
-        // Keep strong JS reference so Safari GC never drops utterance mid-sentence!
+        // Keep strong reference so iOS Safari GC never collects the utterance mid-speech!
         activeUtterance = u;
         if (onStart) onStart();
+
+        // SYNCHRONOUS speak call — critical for iPhone Safari!
         window.speechSynthesis.speak(u);
 
-        // Safari keep-alive resume tick + safety completion fallback
+        // If mic JUST closed on iOS and Safari dropped the very first attempt during audio
+        // route switch, retry cleanly once after 380ms.
+        const msSinceMic = Date.now() - lastMicEndedAt;
+        if (isIOSDevice() && msSinceMic < 800) {
+          speakWatchdog = setTimeout(() => {
+            if (token !== speakSeq || ended || started) return;
+            if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
+              try {
+                window.speechSynthesis.resume();
+                window.speechSynthesis.speak(u);
+              } catch (_) {}
+            }
+          }, 380);
+        }
+
+        // Keep Safari awake on longer replies & guarantee completion
         let ticks = 0;
         speakResumeTimer = setInterval(() => {
           if (ended || token !== speakSeq) {
@@ -205,15 +192,16 @@
           try {
             if (window.speechSynthesis.paused) window.speechSynthesis.resume();
           } catch (_) {}
-          if (ticks > 3 && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
+          if (ticks >= 4 && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
             finishOk();
           }
         }, 500);
       } catch (_) {
         if (token === speakSeq && onError) onError();
       }
-    }, delay);
+    }
 
+    fireUtterance();
     return true;
   }
 
@@ -573,7 +561,8 @@
 
   window.EnergyUpVoice = {
     unlockSpeaker: function () {
-      unlockSpeaker(true);
+      // Only refresh voice catalog cleanly — NEVER queue a blank utterance right before speak!
+      refreshVoices();
     },
     speakNative: function (text, lang, onStart, onEnd, onError) {
       return speakNative(text, lang, onStart, onEnd, onError);
