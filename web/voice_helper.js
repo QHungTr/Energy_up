@@ -1,7 +1,10 @@
-/* Dual-engine browser Voice Recognizer for EnergyUp:
- * 1. Primary: Native W3C SpeechRecognition (exact BCP-47 'vi-VN' / 'en-US')
- * 2. Automatic seamless failover: 16kHz mono PCM WAV recorder -> POST /api/stt/transcribe
- *    (ensures mic works even in embedded WebViews, Firefox, or browsers without Google STT key).
+/* Cross-browser & iOS Safari-safe Voice Recognizer for EnergyUp:
+ * - Calls native W3C SpeechRecognition / webkitSpeechRecognition SYNCHRONOUSLY
+ *   inside the user tap gesture (mandatory for iPhone/iPad Safari!).
+ * - Strict BCP-47 locale ('vi-VN' / 'en-US').
+ * - On local/configured HTTPS backends, automatically fails over to 16kHz PCM WAV
+ *   -> POST /api/stt/transcribe when browser lacks cloud STT (e.g. Firefox/embedded WebView).
+ * - Never attempts unreachable http://localhost requests from public https:// pages.
  */
 (function () {
   if (window.EnergyUpVoice) return;
@@ -9,6 +12,28 @@
   let seq = 0;
   let preferServerStt = false;
   let active = null;
+
+  function isUsableSttBase(url) {
+    if (!url) return false;
+    const low = String(url).trim().toLowerCase();
+    if (!low) return false;
+    const onPublicHttps =
+      window.location.protocol === 'https:' &&
+      window.location.hostname !== 'localhost' &&
+      window.location.hostname !== '127.0.0.1';
+    if (
+      onPublicHttps &&
+      (low.startsWith('http://localhost') || low.startsWith('http://127.0.0.1'))
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  function isIOSDevice() {
+    const ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
 
   function encodeWav16k(floatChunks, inputSampleRate) {
     let totalLen = 0;
@@ -40,8 +65,8 @@
     writeStr(8, 'WAVE');
     writeStr(12, 'fmt ');
     view.setUint32(16, 16, true);
-    view.setUint16(20, 1, true); // PCM
-    view.setUint16(22, 1, true); // Mono
+    view.setUint16(20, 1, true);
+    view.setUint16(22, 1, true);
     view.setUint32(24, targetRate, true);
     view.setUint32(28, targetRate * 2, true);
     view.setUint16(32, 2, true);
@@ -54,13 +79,19 @@
     return { blob: new Blob([buffer], { type: 'audio/wav' }), durationSec: outLen / targetRate };
   }
 
-  function cleanupActive() {
+  function cleanupActive(gracefulStop) {
     const cur = active;
     active = null;
     if (!cur) return;
     if (cur.timer) clearTimeout(cur.timer);
     if (cur.rec) {
-      try { cur.rec.onresult = null; cur.rec.onerror = null; cur.rec.onend = null; cur.rec.abort(); } catch (_) {}
+      try {
+        cur.rec.onresult = null;
+        cur.rec.onerror = null;
+        cur.rec.onend = null;
+        if (gracefulStop) cur.rec.stop();
+        else cur.rec.abort();
+      } catch (_) {}
     }
     if (cur.processor) {
       try { cur.processor.disconnect(); } catch (_) {}
@@ -116,7 +147,7 @@
             if (finishing || token !== seq) return;
             finishing = true;
             const rate = audioCtx.sampleRate || 48000;
-            cleanupActive();
+            cleanupActive(false);
             if (!submit) return;
 
             const encoded = encodeWav16k(chunks, rate);
@@ -141,11 +172,8 @@
               .then((data) => {
                 if (token !== seq) return;
                 const txt = (data && typeof data.text === 'string') ? data.text.trim() : '';
-                if (txt.length > 0) {
-                  opts.onFinal(txt);
-                } else {
-                  opts.onError('no-speech');
-                }
+                if (txt.length > 0) opts.onFinal(txt);
+                else opts.onError('no-speech');
               })
               .catch(() => {
                 if (token !== seq) return;
@@ -163,15 +191,13 @@
           let sum = 0;
           for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
           const rms = Math.sqrt(sum / input.length);
-          const level = Math.min(1, rms * 10);
-          opts.onLevel(level);
+          opts.onLevel(Math.min(1, rms * 10));
 
           const now = Date.now();
           if (rms > 0.015) {
             heardVoice = true;
             lastVoiceAt = now;
           }
-          // Auto-finish 1.6s after user pauses speaking, or at 16s max
           if ((heardVoice && now - lastVoiceAt > 1600 && now - startedAt > 1200) || now - startedAt > 16000) {
             session.finish(true);
           }
@@ -199,8 +225,12 @@
   function startNativeSpeech(token, opts) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      preferServerStt = true;
-      startWavRecorder(token, opts);
+      if (opts.sttBaseUrl) {
+        preferServerStt = true;
+        startWavRecorder(token, opts);
+      } else {
+        opts.onError(isIOSDevice() ? 'ios-safari-unsupported' : 'unsupported');
+      }
       return;
     }
 
@@ -212,22 +242,38 @@
 
     let latestTranscript = '';
     let finished = false;
+    let stopRequested = false;
     const startedAt = Date.now();
+
+    function deliverFinal(text) {
+      if (finished || token !== seq) return;
+      finished = true;
+      cleanupActive(true);
+      if (text.length > 0) opts.onFinal(text);
+      else opts.onError('no-speech');
+    }
 
     const session = {
       mode: 'native',
       rec,
       finish: (submit) => {
         if (finished || token !== seq) return;
-        finished = true;
-        const text = latestTranscript.trim();
-        cleanupActive();
-        if (!submit) return;
-        if (text.length > 0) {
-          opts.onFinal(text);
-        } else {
-          opts.onError('no-speech');
+        if (!submit) {
+          finished = true;
+          cleanupActive(false);
+          return;
         }
+        const text = latestTranscript.trim();
+        if (text.length > 0) {
+          deliverFinal(text);
+          return;
+        }
+        // On iOS Safari, calling rec.stop() (not abort) flushes the final buffered words!
+        stopRequested = true;
+        try { rec.stop(); } catch (_) {}
+        session.timer = setTimeout(() => {
+          deliverFinal(latestTranscript.trim());
+        }, 700);
       },
     };
     active = session;
@@ -243,9 +289,7 @@
       let sawFinal = false;
       for (let i = 0; i < event.results.length; i++) {
         const r = event.results[i];
-        if (r && r[0] && r[0].transcript) {
-          combined += r[0].transcript;
-        }
+        if (r && r[0] && r[0].transcript) combined += r[0].transcript;
         if (r && r.isFinal) sawFinal = true;
       }
       latestTranscript = combined.trim();
@@ -253,8 +297,8 @@
         opts.onPartial(latestTranscript);
         opts.onLevel(0.65);
       }
-      if (sawFinal && latestTranscript.length > 0) {
-        session.finish(true);
+      if ((sawFinal || stopRequested) && latestTranscript.length > 0) {
+        deliverFinal(latestTranscript);
       }
     };
 
@@ -263,36 +307,47 @@
       const code = String(event && event.error ? event.error : 'unknown').toLowerCase();
       if (code === 'not-allowed') {
         finished = true;
-        cleanupActive();
-        opts.onError('denied');
+        cleanupActive(false);
+        opts.onError(isIOSDevice() ? 'ios-denied' : 'denied');
         return;
       }
-      // Seamless automatic failover to PCM WAV recorder -> /api/stt/transcribe!
-      if (
-        code === 'network' ||
-        code === 'service-not-allowed' ||
-        code === 'audio-capture' ||
-        code === 'aborted' ||
-        code === 'language-not-supported'
-      ) {
+      if (code === 'service-not-allowed') {
         finished = true;
-        cleanupActive();
+        cleanupActive(false);
         if (opts.sttBaseUrl) {
           preferServerStt = true;
           startWavRecorder(token, opts);
         } else {
-          opts.onError('network');
+          opts.onError(isIOSDevice() ? 'ios-dictation' : 'denied');
+        }
+        return;
+      }
+      if (
+        code === 'network' ||
+        code === 'audio-capture' ||
+        code === 'aborted' ||
+        code === 'language-not-supported'
+      ) {
+        if (opts.sttBaseUrl) {
+          finished = true;
+          cleanupActive(false);
+          preferServerStt = true;
+          startWavRecorder(token, opts);
+        } else {
+          finished = true;
+          cleanupActive(false);
+          opts.onError(code === 'aborted' ? 'no-speech' : code);
         }
         return;
       }
       if (code === 'no-speech') {
         finished = true;
-        cleanupActive();
+        cleanupActive(false);
         opts.onError('no-speech');
         return;
       }
       finished = true;
-      cleanupActive();
+      cleanupActive(false);
       opts.onError(code);
     };
 
@@ -300,43 +355,56 @@
       if (token !== seq || finished) return;
       const text = latestTranscript.trim();
       if (text.length > 0) {
-        session.finish(true);
+        deliverFinal(text);
         return;
       }
-      // If WebSpeech silently died quickly (< 1.2s), switch straight to WAV recorder!
-      if (Date.now() - startedAt < 1200 && opts.sttBaseUrl) {
+      if (!isIOSDevice() && Date.now() - startedAt < 1200 && opts.sttBaseUrl) {
         finished = true;
-        cleanupActive();
+        cleanupActive(false);
         preferServerStt = true;
         startWavRecorder(token, opts);
         return;
       }
       finished = true;
-      cleanupActive();
+      cleanupActive(false);
       opts.onError('no-speech');
     };
 
     try {
+      // CRITICAL: synchronous call inside user tap for iOS Safari!
       rec.start();
-    } catch (_) {
+    } catch (e) {
       finished = true;
-      cleanupActive();
+      cleanupActive(false);
       if (opts.sttBaseUrl) {
         preferServerStt = true;
         startWavRecorder(token, opts);
       } else {
-        opts.onError('unsupported');
+        const msg = String(e || '').toLowerCase();
+        opts.onError(
+          msg.includes('notallowed')
+            ? (isIOSDevice() ? 'ios-denied' : 'denied')
+            : (isIOSDevice() ? 'ios-dictation' : 'unsupported')
+        );
       }
     }
   }
 
   window.EnergyUpVoice = {
+    isPublicHttps: function () {
+      return (
+        window.location.protocol === 'https:' &&
+        window.location.hostname !== 'localhost' &&
+        window.location.hostname !== '127.0.0.1'
+      );
+    },
     start: function (lang, sttBaseUrl, onReady, onPartial, onLevel, onProcessing, onFinal, onError) {
-      cleanupActive();
+      cleanupActive(false);
       const token = ++seq;
+      const validStt = isUsableSttBase(sttBaseUrl) ? sttBaseUrl : '';
       const opts = {
         lang: lang === 'en' ? 'en' : 'vi',
-        sttBaseUrl: sttBaseUrl || '',
+        sttBaseUrl: validStt,
         onReady: onReady || function () {},
         onPartial: onPartial || function () {},
         onLevel: onLevel || function () {},
@@ -344,7 +412,7 @@
         onFinal: onFinal || function () {},
         onError: onError || function () {},
       };
-      if (preferServerStt && opts.sttBaseUrl) {
+      if (preferServerStt && validStt) {
         startWavRecorder(token, opts);
       } else {
         startNativeSpeech(token, opts);
@@ -357,7 +425,7 @@
     },
     cancel: function () {
       seq++;
-      cleanupActive();
+      cleanupActive(false);
     },
   };
 })();

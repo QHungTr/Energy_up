@@ -1,5 +1,6 @@
 class WebSpeechBridge {
   static bool get isSupported => false;
+  static bool get isPublicHttps => false;
 
   static void start({
     required String lang,

@@ -205,6 +205,17 @@ class VoiceService {
     }
   }
 
+  bool _isUsableBackend(String? base) {
+    if (base == null || base.trim().isEmpty) return false;
+    final low = base.trim().toLowerCase();
+    if (WebSpeechBridge.isPublicHttps &&
+        (low.startsWith('http://localhost') ||
+            low.startsWith('http://127.0.0.1'))) {
+      return false;
+    }
+    return true;
+  }
+
   Future<void> speak(
     String text, {
     required bool isVi,
@@ -228,11 +239,11 @@ class VoiceService {
     }
 
     final base = ttsBaseUrl;
-    if (base != null && base.isNotEmpty) {
+    if (_isUsableBackend(base)) {
       final clipped = _trimForNeural(cleaned);
       final lang = isVi ? 'vi' : 'en';
       final outcome = await _neural.playTts(
-        baseUrl: base,
+        baseUrl: base!,
         text: clipped,
         lang: lang,
         onStart: () {
@@ -285,6 +296,21 @@ class VoiceService {
 
   String _formatMicError(String code, bool isVi) {
     final c = code.toLowerCase();
+    if (c == 'ios-denied') {
+      return isVi
+          ? 'Trên iPhone Safari: bấm biểu tượng aA ở thanh địa chỉ → Cài đặt trang web → Micro → Cho phép, rồi thử bấm nói lại nhé!'
+          : 'On iPhone Safari: tap aA in the address bar → Website Settings → Microphone → Allow, then tap again.';
+    }
+    if (c == 'ios-dictation') {
+      return isVi
+          ? 'Trên iPhone: hãy vào Cài đặt → Cài đặt chung → Bàn phím → bật Đọc chính tả (Enable Dictation) và Cho phép Micro cho Safari rồi thử lại nhé!'
+          : 'On iPhone: enable Settings → General → Keyboard → Enable Dictation and allow Safari Microphone access, then try again.';
+    }
+    if (c == 'ios-safari-unsupported') {
+      return isVi
+          ? 'Phiên bản Safari này chưa hỗ trợ nhận giọng nói trực tiếp — bạn có thể bấm biểu tượng micro trên bàn phím iPhone để đọc thẳng vào khung chat nhé!'
+          : 'This Safari version does not expose Web Speech API — you can tap the iPhone keyboard mic to dictate straight into the chat box!';
+    }
     if (c == 'denied' || c == 'not-allowed') {
       return isVi
           ? 'Bạn đã từ chối quyền Micro. Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ → Cho phép Micro rồi thử lại.'
@@ -302,12 +328,24 @@ class VoiceService {
     }
     if (c == 'network' || c == 'no-backend') {
       return isVi
-          ? 'Trình duyệt hiện tại chưa kết nối được dịch vụ nhận giọng nói. Bạn có thể gõ câu hỏi vào khung chat hoặc mở bằng Chrome/Safari.'
-          : 'Voice recognition service is currently unavailable in this view. You can type in the chat box or open in Chrome/Safari.';
+          ? 'Trình duyệt hiện tại chưa kết nối được dịch vụ nhận giọng nói. Bạn có thể gõ hoặc dùng micro bàn phím trong khung chat nhé.'
+          : 'Voice recognition service is unavailable in this browser. You can type or use keyboard dictation in the chat box.';
     }
     return isVi
-        ? 'Không thể khởi động Micro trên trình duyệt này ($code). Hãy mở bằng Google Chrome hoặc Safari để nói trực tiếp.'
-        : 'Could not start the microphone in this browser ($code). Open in Chrome or Safari for live voice input.';
+        ? 'Không thể khởi động Micro trên trình duyệt này ($code). Bạn có thể dùng khung chat hoặc thử lại trên Chrome/Safari.'
+        : 'Could not start the microphone ($code). You can use the chat box or try again in Chrome/Safari.';
+  }
+
+  /// Synchronously stops any active speech/listening without awaiting, preserving
+  /// iOS Safari's strict user-gesture chain when starting the microphone!
+  void _stopSyncForMic() {
+    _speakSeq++;
+    _neural.stop();
+    if (_speaking) {
+      _speaking = false;
+      onSpeakingStateChanged?.call();
+    }
+    _tts?.stop();
   }
 
   Future<bool> startListening({
@@ -316,24 +354,22 @@ class VoiceService {
     required ValueChanged<String> onFinal,
     required ValueChanged<String> onError,
   }) async {
-    unlockAudio();
-    await stopSpeaking();
-    await stopListening(submit: false);
-
-    final token = ++_listenSeq;
-    _liveTranscript = '';
-    _inputLevel = 0.0;
-    _processingSpeech = false;
-
-    // 1. WEB PATH: Direct W3C SpeechRecognition (exact 'vi-VN'/'en-US') + automatic
-    //    seamless failover to 16kHz PCM WAV recording -> POST /api/stt/transcribe!
+    // 1. WEB PATH: MUST invoke WebSpeechBridge.start() SYNCHRONOUSLY inside
+    //    the user tap (ZERO awaits beforehand!) so iPhone Safari grants mic access!
     if (WebSpeechBridge.isSupported) {
+      _stopSyncForMic();
+      final token = ++_listenSeq;
+      _liveTranscript = '';
+      _inputLevel = 0.0;
+      _processingSpeech = false;
       _listening = true;
       onListeningStateChanged?.call();
 
+      final sttUrl = _isUsableBackend(ttsBaseUrl) ? (ttsBaseUrl ?? '') : '';
+
       WebSpeechBridge.start(
         lang: isVi ? 'vi' : 'en',
-        sttBaseUrl: ttsBaseUrl ?? '',
+        sttBaseUrl: sttUrl,
         onReady: (_) {
           if (token != _listenSeq) return;
           if (!_micPermissionGranted) {
@@ -386,7 +422,15 @@ class VoiceService {
       return true;
     }
 
-    // 2. MOBILE / NATIVE PATH: Flutter SpeechToText with fresh instance callbacks
+    // 2. MOBILE NATIVE PATH
+    unlockAudio();
+    await stopSpeaking();
+    await stopListening(submit: false);
+
+    final token = ++_listenSeq;
+    _liveTranscript = '';
+    _inputLevel = 0.0;
+    _processingSpeech = false;
     if (!_micPermissionGranted) {
       final permErr = await requestMicAccess(isVi: isVi);
       if (permErr != null) {

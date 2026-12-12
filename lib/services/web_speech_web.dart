@@ -18,11 +18,23 @@ external void _jsStopAndSubmit();
 @JS('EnergyUpVoice.cancel')
 external void _jsCancel();
 
+@JS('EnergyUpVoice.isPublicHttps')
+external JSBoolean _jsIsPublicHttps();
+
 @JS('EnergyUpVoice')
 external JSAny? get _jsVoiceObj;
 
 class WebSpeechBridge {
   static bool get isSupported => _jsVoiceObj != null;
+
+  static bool get isPublicHttps {
+    if (_jsVoiceObj == null) return false;
+    try {
+      return _jsIsPublicHttps().toDart;
+    } catch (_) {
+      return false;
+    }
+  }
 
   static void start({
     required String lang,

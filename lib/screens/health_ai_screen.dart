@@ -5,6 +5,7 @@ import '../config/api_config.dart';
 import '../i18n/strings.dart';
 import '../services/rag_service.dart';
 import '../services/voice_service.dart';
+import '../services/web_speech.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/chibi_3d_view.dart';
@@ -56,6 +57,17 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   bool _micDialogConfirmed = false;
   String? _voiceBanner;
   String? _speakingId;
+  int _offlineTurn = 0;
+
+  bool get _canReachRagBackend {
+    final low = ApiConfig.defaultRagBaseUrl.toLowerCase();
+    if (WebSpeechBridge.isPublicHttps &&
+        (low.startsWith('http://localhost') ||
+            low.startsWith('http://127.0.0.1'))) {
+      return false;
+    }
+    return true;
+  }
 
   // 3D Doctor companion state (voice-first: chat box reveals after speaking finishes)
   String _activeLangCode = '';
@@ -153,6 +165,10 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   }
 
   Future<void> _probeHealth() async {
+    if (!_canReachRagBackend) {
+      if (mounted) setState(() => _backendOnline = false);
+      return;
+    }
     final ok = await _rag.checkHealth();
     final llm = ok ? await _rag.fetchLlmModel() : null;
     if (!mounted) return;
@@ -167,6 +183,14 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       _loadingCatalog = true;
       _catalogLang = langCode;
     });
+    if (!_canReachRagBackend) {
+      if (!mounted) return;
+      setState(() {
+        _catalog = _fallbackCatalog(langCode);
+        _loadingCatalog = false;
+      });
+      return;
+    }
     try {
       final cat = await _rag.fetchSymptomCatalog(lang: langCode);
       if (!mounted) return;
@@ -225,10 +249,11 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   }
 
   /// Explicitly prompts the user for permission to connect the device microphone,
-  /// then triggers the real browser/OS microphone permission dialog.
+  /// triggering getUserMedia SYNCHRONOUSLY inside the tap so iPhone Safari allows it!
   Future<bool> _ensureMicPermissionWithDialog(bool vi) async {
     if (_voice.micConnected) return true;
 
+    Future<String?>? pendingReq;
     if (!_micDialogConfirmed) {
       setState(() => _modalOpen = true);
       final allow = await showDialog<bool>(
@@ -275,7 +300,11 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
               ),
             ),
             ElevatedButton.icon(
-              onPressed: () => Navigator.of(ctx).pop(true),
+              onPressed: () {
+                // Start getUserMedia SYNCHRONOUSLY inside user tap for iOS Safari!
+                pendingReq = _voice.requestMicAccess(isVi: vi);
+                Navigator.of(ctx).pop(true);
+              },
               icon: const Icon(Icons.check_rounded, size: 17),
               label: Text(
                 vi ? 'Cho phép Micro' : 'Allow Mic',
@@ -297,7 +326,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       _micDialogConfirmed = true;
     }
 
-    final err = await _voice.requestMicAccess(isVi: vi);
+    final err = await (pendingReq ?? _voice.requestMicAccess(isVi: vi));
     if (!mounted) return false;
     if (err != null) {
       setState(() => _voiceBanner = err);
@@ -311,83 +340,14 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     return true;
   }
 
+  /// Starts or submits voice recognition synchronously inside the tap gesture
+  /// (critical for iPhone/iPad Safari webkitSpeechRecognition!).
   Future<void> _toggleVoiceInput(bool vi) async {
-    _voice.unlockAudio();
     if (_voice.isListening) {
-      // Stop and immediately submit whatever the user just spoke!
       await _voice.stopListening(submit: true);
       return;
     }
     if (_voice.isProcessingSpeech) return;
-
-    // Show our clear in-app permission prompt once before opening the mic.
-    if (!_voice.micConnected && !_micDialogConfirmed) {
-      setState(() => _modalOpen = true);
-      final allow = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          backgroundColor: AppColors.paper,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppColors.teal.withOpacity(0.14),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(Icons.mic_rounded,
-                    color: AppColors.teal, size: 22),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  vi
-                      ? 'Cho phép kết nối Micro?'
-                      : 'Allow Microphone Access?',
-                  style: AppText.serif(size: 17, weight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          content: Text(
-            vi
-                ? 'Trợ lý Sức khỏe cần quyền truy cập Micro của thiết bị để nghe trực tiếp câu hỏi của bạn bằng Tiếng Việt hoặc Tiếng Anh.\n\nSau khi bấm "Cho phép", hãy xác nhận hộp thoại quyền Micro của trình duyệt nếu hiện ra.'
-                : 'Health Assistant needs access to your device microphone to listen to your questions in English or Vietnamese.\n\nAfter tapping "Allow", confirm the browser microphone prompt if it appears.',
-            style: AppText.sans(
-                size: 12.5, height: 1.5, color: AppColors.textSoft),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: Text(
-                vi ? 'Để sau' : 'Not now',
-                style: AppText.sans(size: 12.5, color: AppColors.muted),
-              ),
-            ),
-            ElevatedButton.icon(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              icon: const Icon(Icons.check_rounded, size: 17),
-              label: Text(
-                vi ? 'Cho phép Micro' : 'Allow Mic',
-                style: AppText.sans(
-                    size: 12.5, weight: FontWeight.w600, color: Colors.white),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.teal,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-          ],
-        ),
-      );
-      if (mounted) setState(() => _modalOpen = false);
-      if (allow != true || !mounted) return;
-      _micDialogConfirmed = true;
-    }
 
     final targetCtrl = _mode == _AiMode.symptoms
         ? _symptomCtrl
@@ -395,9 +355,8 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
             ? _chibiCtrl
             : _qaCtrl;
 
-    setState(() => _voiceBanner = null);
-
-    await _voice.startListening(
+    // Invoke startListening SYNCHRONOUSLY before any await so iOS Safari keeps user activation!
+    final listenFuture = _voice.startListening(
       isVi: vi,
       onResult: (words) {
         if (!mounted) return;
@@ -433,6 +392,10 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         });
       },
     );
+    if (mounted && _voiceBanner != null) {
+      setState(() => _voiceBanner = null);
+    }
+    await listenFuture;
   }
 
   Future<void> _showRenameDoctorDialog(bool vi) async {
@@ -603,6 +566,9 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     });
 
     try {
+      if (!_canReachRagBackend) {
+        throw const RagException('offline_public_web');
+      }
       final res = await _rag.ask(
         q,
         lang: vi ? 'vi' : 'en',
@@ -679,6 +645,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     required String docName,
   }) {
     final low = q.toLowerCase();
+    final pick = _offlineTurn++;
     String ans;
     String emote = 'speak';
 
@@ -687,41 +654,84 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       emote = 'alert';
       ans = vi
           ? 'Dấu hiệu bạn nêu có thể cần xử trí y tế sớm. Hãy đến cơ sở y tế gần nhất hoặc gọi cấp cứu 115 để bác sĩ thăm khám trực tiếp ngay nhé.'
-          : 'The symptoms you mentioned may need urgent medical care. Please go to the nearest clinic/hospital or call emergency services right away.';
-    } else if (RegExp(r'^(xin chào|chào|alo|hello|hi|hey)\b').hasMatch(low)) {
+          : 'The symptoms you mentioned may need urgent medical care. Please go to the nearest clinic or call emergency services right away.';
+    } else if (RegExp(r'^(xin chào|chào|alo|hello|hi|hey)\b').hasMatch(low) &&
+        low.length <= 40) {
       emote = 'wave';
-      ans = vi
-          ? 'Xin chào bạn! Mình là $docName. Hôm nay trong người bạn thấy thế nào, kể cho mình nghe nhé?'
-          : 'Hello! I am $docName. How are you feeling today? Tell me anything on your mind.';
-    } else if (RegExp(r'(cảm ơn|cám ơn|thank|nhảy|dance|dễ thương|giỏi)').hasMatch(low)) {
+      final opts = vi
+          ? [
+              'Xin chào bạn! Mình là $docName. Hôm nay trong người bạn thấy thế nào, kể mình nghe nhé?',
+              'Chào bạn nha! Hôm nay sức khỏe và tinh thần của bạn ổn chứ? Có gì muốn hỏi $docName không?',
+            ]
+          : [
+              'Hello! I am $docName. How are you feeling today? Tell me anything on your mind.',
+              'Hi there! How is your energy and health today? Anything you want to talk about?',
+            ];
+      ans = opts[pick % opts.length];
+    } else if (RegExp(r'(cảm ơn|cám ơn|thank|nhảy|dance|dễ thương|giỏi|vui quá)')
+        .hasMatch(low)) {
       emote = 'dance';
       ans = vi
-          ? 'Cảm ơn bạn nhiều nha! Nhớ uống đủ nước, nghỉ mắt và giữ tinh thần thoải mái mỗi ngày nhé!'
-          : 'Thank you so much! Remember to stay hydrated, rest your eyes, and take gentle care of yourself today!';
-    } else if (RegExp(r'(đau đầu|mệt|mỏi|nhức đầu|headache|fatigue|tired)').hasMatch(low)) {
+          ? 'Cảm ơn bạn nhiều nha! Nhớ uống đủ nước, nghỉ mắt và giữ tinh thần thật thoải mái nhé!'
+          : 'Thank you so much! Remember to stay hydrated, rest your eyes, and take good care of yourself!';
+    } else if (RegExp(r'(chạy bộ|tập gym|tập thể dục|mỏi chân|đau cơ|bắp chân|vai gáy|đau lưng|workout|gym|running|sore)')
+        .hasMatch(low)) {
       emote = 'check';
       ans = vi
-          ? 'Đau đầu và mệt mỏi thường gặp nhất là do thiếu ngủ, căng thẳng hoặc nhìn màn hình lâu. Bạn hãy uống đủ nước, nghỉ mắt và ngủ đủ giấc; nếu kéo dài nhiều ngày thì nên đi khám.'
-          : 'Headache and fatigue are most commonly linked to poor sleep, stress, or screen strain. Try resting, hydrating, and stretching; see a doctor if it persists.';
-    } else if (RegExp(r'(ho|sốt|đau họng|cảm|sổ mũi|cough|fever|cold|sore throat)').hasMatch(low)) {
-      emote = 'check';
+          ? 'Mỏi cơ sau vận động là phản ứng bình thường khi cơ đang hồi phục. Bạn nên giãn cơ nhẹ nhàng, uống đủ nước điện giải và nghỉ ngơi; nếu sưng hoặc đau nhiều thì chườm mát khoảng 15 phút nhé.'
+          : 'Muscle soreness after exercise is completely normal while recovering. Try gentle stretching, drinking water with electrolytes, and resting; use a cool compress for 15 minutes if tender.';
+    } else if (RegExp(r'(ăn gì|món gì|uống gì|dinh dưỡng|đói|bữa tối|bữa sáng|cà phê|trà|nước|eat|food|meal|coffee|water|diet)')
+        .hasMatch(low)) {
+      emote = 'speak';
       ans = vi
-          ? 'Triệu chứng ho, đau họng hoặc sốt nhẹ phổ biến nhất là cảm lạnh do siêu vi nhẹ. Hãy uống nước ấm, súc miệng nước muối, nghỉ ngơi và đi khám nếu sốt cao kéo dài hơn 3 ngày.'
-          : 'A mild cough, sore throat, or low fever is most often a common viral cold. Rest, drink warm fluids, and see a doctor if a high fever lasts over 3 days.';
-    } else if (RegExp(r'(căng thẳng|stress|lo lắng|mất ngủ|ngủ|sleep|anxious|stressed)').hasMatch(low)) {
+          ? 'Để cơ thể khỏe và dễ tiêu hóa, bạn nên ưu tiên bữa ăn cân bằng có tinh bột vừa phải, chất đạm nạc như trứng, cá, thịt gà và nhiều rau xanh. Uống đủ nước lọc ấm và hạn chế đồ uống nhiều caffeine vào buổi tối nhé.'
+          : 'For steady energy, aim for a balanced meal with lean protein, whole grains, and fresh vegetables. Stay hydrated with water and avoid caffeine late in the evening.';
+    } else if (RegExp(r'(mắt|khô mắt|mỏi mắt|màn hình|thức khuya|eye|dry eyes|screen)')
+        .hasMatch(low)) {
       emote = 'care';
       ans = vi
-          ? 'Mình nghe thấy bạn đang hơi căng thẳng. Thử hít sâu 4 giây, thở ra chậm 6 giây vài lần, hạn chế màn hình trước khi ngủ 1 tiếng và uống một ngụm nước ấm nhé.'
-          : 'It sounds like things feel stressful. Try slow breathing (inhale 4s, exhale 6s), dim screens an hour before bed, and sip some warm water.';
+          ? 'Mỏi và khô mắt rất hay gặp khi nhìn màn hình lâu hoặc thức khuya. Bạn áp dụng quy tắc 20-20-20 (mỗi 20 phút nhìn xa 6 mét trong 20 giây), chớp mắt đều và nhỏ nước mắt nhân tạo nếu cần nhé.'
+          : 'Dry, tired eyes are very common from screens or late nights. Try the 20-20-20 rule, blink often, and use gentle lubricating drops if needed.';
+    } else if (RegExp(r'(đau bụng|dạ dày|ợ chua|buồn nôn|tiêu hóa|ăn không tiêu|stomach|nausea|reflux|digestion)')
+        .hasMatch(low)) {
+      emote = 'check';
+      ans = vi
+          ? 'Khó chịu dạ dày hay đầy bụng thường liên quan tới ăn muộn, đồ cay dầu mỡ hoặc căng thẳng. Bạn nên ăn nhẹ từng bữa nhỏ, uống nước ấm và tránh nằm ngay sau khi ăn khoảng 2 giờ nhé.'
+          : 'Stomach discomfort or bloating is commonly linked to late meals, rich food, or stress. Try smaller warm meals, sip warm water, and avoid lying down right after eating.';
+    } else if (RegExp(r'(đau đầu|chóng mặt|choáng|mệt|mỏi|nhức đầu|headache|dizzy|fatigue|tired)')
+        .hasMatch(low)) {
+      emote = 'check';
+      ans = vi
+          ? 'Đau đầu, choáng nhẹ hay mệt mỏi phổ biến nhất là do thiếu ngủ, ăn chưa đủ bữa, mất nước hoặc căng thẳng. Bạn hãy ngồi nghỉ, uống một ly nước ấm và ăn nhẹ; nếu kéo dài nhiều ngày thì nên đi khám.'
+          : 'Headache, lightheadedness, or fatigue is most often caused by poor sleep, dehydration, skipped meals, or stress. Rest, hydrate, and have a light snack; see a doctor if it persists.';
+    } else if (RegExp(r'(ho|sốt|đau họng|cảm|sổ mũi|nghẹt mũi|ớn lạnh|cough|fever|cold|sore throat)')
+        .hasMatch(low)) {
+      emote = 'check';
+      ans = vi
+          ? 'Ho, đau họng hay sốt nhẹ thường gặp nhất là cảm lạnh do siêu vi nhẹ. Hãy uống nhiều nước ấm, súc miệng nước muối, giữ ấm và nghỉ ngơi; đi khám nếu sốt cao trên 38,5 độ kéo dài quá 3 ngày.'
+          : 'A mild cough, sore throat, or low fever is most often a common viral cold. Drink warm fluids, gargle salt water, rest, and see a doctor if high fever lasts over 3 days.';
+    } else if (RegExp(r'(căng thẳng|stress|lo lắng|mất ngủ|khó ngủ|ngủ|buồn|áp lực|sleep|anxious|stressed|insomnia)')
+        .hasMatch(low)) {
+      emote = 'care';
+      ans = vi
+          ? 'Mình hiểu bạn đang hơi căng thẳng hoặc khó ngủ. Thử hít sâu 4 giây, thở chậm 6 giây vài lần, giảm ánh sáng màn hình trước khi ngủ 1 tiếng và cho bản thân nghỉ ngơi nhẹ nhàng nhé.'
+          : 'It sounds like you feel tense or low on rest. Try slow breathing (inhale 4s, exhale 6s), dim screens an hour before sleep, and give yourself a gentle pause.';
     } else if (RegExp(r'(huyết áp|blood pressure|hypertension)').hasMatch(low)) {
       ans = vi
           ? 'Ngưỡng tăng huyết áp là từ 140/90 mmHg trở lên khi đo đúng cách ở hai ngày khác nhau. Bạn nên nghỉ yên 5 phút trước khi đo và ăn giảm muối mỗi ngày.'
           : 'Hypertension is defined as blood pressure at or above 140/90 mmHg on two separate days. Rest quietly for 5 minutes before measuring and limit salt intake.';
     } else {
       emote = 'check';
-      ans = vi
-          ? 'Mình là $docName và luôn sẵn sàng lắng nghe bạn. Bạn có thể kể cụ thể triệu chứng như đau đầu, ho, sốt, mất ngủ hay hỏi về chăm sóc sức khỏe hằng ngày nhé.'
-          : 'I am $docName and I am here to help. Tell me any everyday symptoms like headache, cough, fever, or sleep trouble for an objective overview.';
+      final opts = vi
+          ? [
+              'Mình đã nghe bạn chia sẻ về "$q". Để tư vấn sát nhất, bạn đang thấy khó chịu cụ thể ở vùng nào hoặc kéo dài bao lâu rồi?',
+              'Cảm ơn bạn đã kể cho $docName nghe về "$q". Bạn có kèm theo triệu chứng nào khác như mệt mỏi, mất ngủ hay ăn uống kém không?',
+            ]
+          : [
+              'I heard you mention "$q". To help you best, where are you feeling discomfort and how long has it been going on?',
+              'Thanks for sharing "$q" with $docName. Are you noticing any other signs like fatigue, poor sleep, or appetite changes?',
+            ];
+      ans = opts[pick % opts.length];
     }
 
     return RagAnswer(
@@ -864,6 +874,9 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     });
 
     try {
+      if (!_canReachRagBackend) {
+        throw const RagException('offline_public_web');
+      }
       final res = await _rag.assessSymptoms(
         symptomIds: _selectedSymptomIds.toList(),
         freeText: freeText,
@@ -912,6 +925,9 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     _scrollToBottom();
 
     try {
+      if (!_canReachRagBackend) {
+        throw const RagException('offline_public_web');
+      }
       final res = await _rag.ask(q, lang: vi ? 'vi' : 'en');
       if (!mounted) return;
       final idx = _exchanges.length - 1;
