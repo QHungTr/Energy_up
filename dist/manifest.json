@@ -1,0 +1,35 @@
+{
+    "name": "EnergyUp — Trợ lý Sức khỏe",
+    "short_name": "EnergyUp",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#FAF1E5",
+    "theme_color": "#4E8B63",
+    "description": "Ứng dụng theo dõi năng lượng và trợ lý sức khỏe giọng nói song ngữ Việt/Anh với bác sĩ 3D tương tác.",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

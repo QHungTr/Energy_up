@@ -1,6 +1,6 @@
 [build]
-  publish = "build/web"
-  command = "flutter build web --release --no-tree-shake-icons --no-wasm-dry-run"
+  publish = "dist"
+  command = ""
 
 [[headers]]
   for = "/*"

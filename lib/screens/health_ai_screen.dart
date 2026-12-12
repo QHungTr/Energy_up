@@ -1010,11 +1010,6 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
 
   Widget _buildHeader(bool vi, String doctorName) {
     final micOk = _voice.micConnected;
-    final statusColor = _backendOnline == true
-        ? AppColors.teal
-        : _backendOnline == false
-            ? AppColors.pink
-            : AppColors.muted;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 9, 14, 5),
@@ -1124,7 +1119,6 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 7, vertical: 2),
-                      margin: const EdgeInsets.only(right: 5),
                       decoration: BoxDecoration(
                         color: (micOk ? AppColors.teal : AppColors.lavender)
                             .withOpacity(0.14),
@@ -1152,42 +1146,6 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                               weight: FontWeight.w600,
                               color:
                                   micOk ? AppColors.teal : AppColors.lavender,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: _probeHealth,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 7, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: statusColor.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: statusColor.withOpacity(0.35)),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 5.5,
-                            height: 5.5,
-                            decoration: BoxDecoration(
-                              color: statusColor,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            _backendOnline == true
-                                ? (_llmModelName != null ? 'AI+' : 'AI')
-                                : 'Off',
-                            style: AppText.sans(
-                              size: 9.5,
-                              weight: FontWeight.w600,
-                              color: statusColor,
                             ),
                           ),
                         ],
@@ -1400,7 +1358,6 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         _voice.isListening ||
         _voice.isProcessingSpeech;
     final showChatBox = _doctorChatUnlocked && !isTalkingOrBusy;
-    final voiceLabel = _voice.activeVoiceLabel(isVi: vi);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
@@ -1699,14 +1656,6 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        vi
-                            ? 'Giọng $voiceLabel · Nói xong sẽ mở khung chat'
-                            : 'Voice: $voiceLabel · Chat opens after speaking',
-                        style:
-                            AppText.sans(size: 10.2, color: AppColors.muted),
                       ),
                     ],
                   ),

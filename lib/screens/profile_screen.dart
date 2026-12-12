@@ -140,7 +140,7 @@ class ProfileScreen extends StatelessWidget {
                     _section(vi ? 'Tài khoản & Đám mây' : 'Account & Cloud', [
                       _Row(
                         Icons.cloud_sync_outlined,
-                        vi ? 'Đồng bộ MongoDB Cloud' : 'Sync with MongoDB Cloud',
+                        vi ? 'Đồng bộ đám mây' : 'Cloud Sync',
                         app.syncing
                             ? (vi ? 'Đang đồng bộ...' : 'Syncing...')
                             : app.lastSyncError != null
@@ -157,8 +157,8 @@ class ProfileScreen extends StatelessWidget {
                                     content: Text(
                                       ok
                                           ? (vi
-                                              ? 'Đã đồng bộ dữ liệu với MongoDB Cloud.'
-                                              : 'Synced with MongoDB Cloud.')
+                                              ? 'Đã đồng bộ dữ liệu đám mây.'
+                                              : 'Synced with Cloud.')
                                           : (vi
                                               ? 'Chưa thể đồng bộ. Kiểm tra lại kết nối máy chủ.'
                                               : 'Sync failed. Please check server connection.'),
@@ -229,8 +229,8 @@ class ProfileScreen extends StatelessWidget {
                             color: AppColors.teal,
                             title: s.profilePrivacy,
                             body: vi
-                                ? 'Ghi nhận và chiêm nghiệm của bạn được lưu cục bộ và đồng bộ bảo mật qua tài khoản cá nhân trên MongoDB Cloud.'
-                                : 'Your check-ins and reflections are cached locally and synced securely to your personal account on MongoDB Cloud.')),
+                                ? 'Ghi nhận và chiêm nghiệm của bạn được lưu cục bộ và đồng bộ bảo mật qua tài khoản cá nhân.'
+                                : 'Your check-ins and reflections are cached locally and synced securely to your personal account.')),
                   ]),
                   const SizedBox(height: 16),
 
@@ -420,8 +420,8 @@ Future<void> _confirmLogout(BuildContext context, bool vi) async {
       ),
       content: Text(
         vi
-            ? 'Dữ liệu của bạn vẫn được lưu an toàn trên MongoDB Cloud. Bạn có muốn đăng xuất khỏi thiết bị này không?'
-            : 'Your data remains safely saved on MongoDB Cloud. Do you want to sign out of this device?',
+            ? 'Dữ liệu của bạn vẫn được lưu an toàn trên tài khoản. Bạn có muốn đăng xuất khỏi thiết bị này không?'
+            : 'Your data remains safely saved to your account. Do you want to sign out of this device?',
         style: AppText.sans(size: 14, color: AppColors.textSoft, height: 1.55),
       ),
       actions: [

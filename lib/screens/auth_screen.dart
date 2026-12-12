@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../config/api_config.dart';
 import '../i18n/strings.dart';
 import '../services/api_service.dart';
 import '../state/app_state.dart';
@@ -151,8 +150,8 @@ class _AuthScreenState extends State<AuthScreen> {
     }
     if (lower.contains('unable to reach server') || lower.contains('timed out')) {
       return vi
-          ? 'Không thể kết nối máy chủ MongoDB API. Kiểm tra lại server hoặc địa chỉ API bên dưới.'
-          : 'Unable to connect to the API server. Check that the backend is running or update the API URL below.';
+          ? 'Chưa thể kết nối máy chủ. Bạn có thể bấm "Vào trải nghiệm nhanh (Khách)" bên dưới để dùng ngay.'
+          : 'Unable to reach the server right now. Tap "Continue as Guest" below to try the app immediately.';
     }
     return msg;
   }
@@ -330,74 +329,6 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  Future<void> _showServerDialog() async {
-    final app = context.read<AppState>();
-    final vi = app.lang == Lang.vi;
-    final ctrl = TextEditingController(text: app.apiBaseUrl);
-
-    final updated = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.paper,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: Text(
-          vi ? 'Địa chỉ máy chủ API' : 'API Server URL',
-          style: AppText.serif(size: 20, color: AppColors.text),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              vi
-                  ? 'Nhập URL của EnergyUp Backend nối với MongoDB Atlas (mặc định: ${ApiConfig.defaultBaseUrl}).'
-                  : 'Enter your EnergyUp Backend URL connected to MongoDB Atlas (default: ${ApiConfig.defaultBaseUrl}).',
-              style: AppText.sans(size: 13, color: AppColors.textSoft, height: 1.5),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: ctrl,
-              keyboardType: TextInputType.url,
-              decoration: _fieldDecoration(
-                hint: 'http://10.0.2.2:4000',
-                icon: Icons.dns_outlined,
-              ),
-              style: AppText.sans(size: 14, color: AppColors.text),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(ApiConfig.defaultBaseUrl),
-            child: Text(
-              vi ? 'Mặc định' : 'Reset',
-              style: AppText.sans(size: 13, color: AppColors.muted),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(
-              vi ? 'Hủy' : 'Cancel',
-              style: AppText.sans(size: 13, color: AppColors.muted),
-            ),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppColors.lavender),
-            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-            child: Text(
-              vi ? 'Lưu' : 'Save',
-              style: AppText.sans(size: 13, weight: FontWeight.w600, color: Colors.white),
-            ),
-          ),
-        ],
-      ),
-    );
-
-    if (updated != null && updated.isNotEmpty) {
-      await app.setApiBaseUrl(updated);
-    }
-  }
-
   InputDecoration _fieldDecoration({
     required String hint,
     required IconData icon,
@@ -469,8 +400,8 @@ class _AuthScreenState extends State<AuthScreen> {
                     const SizedBox(height: 4),
                     Text(
                       vi
-                          ? 'Xác thực bằng Email (link) hoặc Số điện thoại (OTP) • MongoDB Cloud'
-                          : 'Verify via Email link or Phone SMS OTP • MongoDB Cloud',
+                          ? 'Đăng nhập bằng Email hoặc Số điện thoại'
+                          : 'Sign in with Email or Phone',
                       textAlign: TextAlign.center,
                       style: AppText.sans(
                         size: 13,
@@ -566,25 +497,6 @@ class _AuthScreenState extends State<AuthScreen> {
                         padding: const EdgeInsets.symmetric(vertical: 13),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-
-                    Center(
-                      child: TextButton.icon(
-                        onPressed: _showServerDialog,
-                        icon: const Icon(
-                          Icons.cloud_outlined,
-                          size: 16,
-                          color: AppColors.muted,
-                        ),
-                        label: Text(
-                          vi
-                              ? 'Máy chủ API: ${app.apiBaseUrl}'
-                              : 'API Server: ${app.apiBaseUrl}',
-                          style: AppText.sans(size: 12, color: AppColors.muted),
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ),

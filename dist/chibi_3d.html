@@ -1,0 +1,1070 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>EnergyUp — Bác sĩ của bạn</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 30%, #FFFDF8 0%, #EAF5EE 58%, #D3EAD9 100%);
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+      touch-action: none;
+      user-select: none;
+    }
+    #stage {
+      width: 100%;
+      height: 100%;
+      position: relative;
+      cursor: grab;
+    }
+    #stage.dragging { cursor: grabbing; }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    .status-pill {
+      position: absolute;
+      top: 8px;
+      left: 10px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(255, 252, 246, 0.92);
+      border: 1px solid rgba(94, 158, 114, 0.34);
+      color: #255A37;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      pointer-events: none;
+      box-shadow: 0 2px 10px rgba(46, 107, 66, 0.08);
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #48A868;
+      animation: pulse 1.5s infinite;
+    }
+    .dot.listening { background: #E06B58; }
+    .dot.speaking { background: #3CA374; }
+    .dot.thinking { background: #D08A2E; }
+    .dot.dance, .dot.happy { background: #EC7FA9; }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.5); opacity: 0.5; }
+    }
+
+    .emote-bar {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 6px;
+      z-index: 5;
+    }
+    .emote-btn {
+      background: rgba(255, 252, 246, 0.92);
+      border: 1px solid rgba(94, 158, 114, 0.34);
+      color: #3B3028;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    .emote-btn:hover { background: #FFFFFF; transform: translateY(-1px); }
+    .emote-btn:active { transform: scale(0.95); }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div class="status-pill" id="statusPill">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">Bác sĩ của bạn · Sẵn sàng</span>
+    </div>
+    <div class="emote-bar">
+      <button class="emote-btn" id="btnWave" type="button">👋 Chào</button>
+      <button class="emote-btn" id="btnDance" type="button">✨ Nhảy</button>
+      <button class="emote-btn" id="btnCheck" type="button">🩺 Hỏi thăm</button>
+      <button class="emote-btn" id="btnReset" type="button">🔄 360°</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from './three/three.module.min.js';
+
+    const stage = document.getElementById('stage');
+    const statusText = document.getElementById('statusText');
+    const statusDot = document.getElementById('statusDot');
+    const btnWave = document.getElementById('btnWave');
+    const btnDance = document.getElementById('btnDance');
+    const btnCheck = document.getElementById('btnCheck');
+    const btnReset = document.getElementById('btnReset');
+
+    let mood = 'idle'; // idle | listening | thinking | speaking | happy | dance | care | check | alert
+    let lang = 'vi';
+    let doctorName = '';
+    let waveTimer = 0;
+    let danceTimer = 0;
+    let checkTimer = 0;
+    let hopTimer = 0;
+
+    // ---- SCENE & TFT STUDIO RENDERER ----
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(31, stage.clientWidth / Math.max(stage.clientHeight, 1), 0.1, 100);
+    camera.position.set(0, 1.56, 5.15);
+    camera.lookAt(0, 1.18, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(stage.clientWidth, stage.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.10;
+    stage.appendChild(renderer.domElement);
+
+    // Soft anime/TFT studio 4-point lighting (bright clean face, gentle pastel rim)
+    scene.add(new THREE.HemisphereLight(0xFFFFFF, 0xCFE8D8, 1.18));
+
+    const keyLight = new THREE.DirectionalLight(0xFFF9F0, 1.15);
+    keyLight.position.set(2.2, 4.2, 4.2);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.bias = -0.0005;
+    scene.add(keyLight);
+
+    const frontFill = new THREE.DirectionalLight(0xFFF3EA, 0.58);
+    frontFill.position.set(-1.6, 2.0, 3.8);
+    scene.add(frontFill);
+
+    const rimLight = new THREE.DirectionalLight(0xA6E5C3, 0.85);
+    rimLight.position.set(-2.5, 2.8, -3.2);
+    scene.add(rimLight);
+
+    // ---- HIGH-RES CANVAS-PAINTED TFT ANIME FACE TEXTURES ----
+    function createFaceTexture(expr) {
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+
+      // Warm luminous peach skin base with soft forehead tint
+      const bg = ctx.createLinearGradient(0, 0, 0, 512);
+      bg.addColorStop(0.0, '#FCE0CE');
+      bg.addColorStop(0.35, '#FFE8D8');
+      bg.addColorStop(0.75, '#FFE4D2');
+      bg.addColorStop(1.0, '#F8D4BE');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 1024, 512);
+
+      // Front of Three.js SphereGeometry (+Z) maps to U = 0.25 (x = 256) when rotated -PI/2,
+      // or we align sphere rotation.y = -Math.PI/2 so U = 0.50 (x = 512) sits dead-center front!
+      const cx = 512;
+      const eyeY = 266;
+      const eyeDX = 84;
+
+      // Soft rosy anime cheeks (with cute pastel glow)
+      for (const side of [-1, 1]) {
+        const bx = cx + side * 114;
+        const by = 308;
+        const rg = ctx.createRadialGradient(bx, by, 6, bx, by, 44);
+        rg.addColorStop(0, expr === 'happy' || expr === 'dance' ? 'rgba(247, 134, 146, 0.72)' : 'rgba(248, 152, 156, 0.58)');
+        rg.addColorStop(1, 'rgba(248, 152, 156, 0)');
+        ctx.fillStyle = rg;
+        ctx.beginPath();
+        ctx.ellipse(bx, by, 46, 26, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Cute anime blush diagonal ticks
+        ctx.strokeStyle = 'rgba(235, 118, 128, 0.45)';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        for (const ox of [-10, 0, 10]) {
+          ctx.beginPath();
+          ctx.moveTo(bx + ox - 3, by + 6);
+          ctx.lineTo(bx + ox + 4, by - 5);
+          ctx.stroke();
+        }
+      }
+
+      // Expressive Eyebrows
+      ctx.strokeStyle = '#363D52';
+      ctx.lineWidth = 6.5;
+      ctx.lineCap = 'round';
+      for (const side of [-1, 1]) {
+        const ex = cx + side * eyeDX;
+        const lift = (expr === 'happy' || expr === 'dance') ? -10 : expr === 'thinking' && side === 1 ? -7 : 0;
+        ctx.beginPath();
+        ctx.moveTo(ex - 26, 200 + lift);
+        ctx.quadraticCurveTo(ex, 189 + lift, ex + 26, 201 + lift);
+        ctx.stroke();
+      }
+
+      // Eyes per expression
+      for (const side of [-1, 1]) {
+        const ex = cx + side * eyeDX;
+        if (expr === 'blink') {
+          ctx.strokeStyle = '#242938';
+          ctx.lineWidth = 8;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(ex - 34, eyeY + 4);
+          ctx.quadraticCurveTo(ex, eyeY + 20, ex + 34, eyeY + 4);
+          ctx.stroke();
+        } else if (expr === 'happy' || expr === 'dance') {
+          // Joyful TFT ^ ^ curved smiling eyes
+          ctx.strokeStyle = '#242938';
+          ctx.lineWidth = 9;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(ex - 34, eyeY + 12);
+          ctx.quadraticCurveTo(ex, eyeY - 22, ex + 34, eyeY + 12);
+          ctx.stroke();
+        } else {
+          // Big luminous TFT anime eyes!
+          // Soft white sclera
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.ellipse(ex, eyeY, 41, 46, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Deep sapphire-navy anime iris gradient
+          const ig = ctx.createLinearGradient(ex, eyeY - 40, ex, eyeY + 42);
+          ig.addColorStop(0.0, '#161C2E');
+          ig.addColorStop(0.45, '#253354');
+          ig.addColorStop(0.80, '#4E75B2');
+          ig.addColorStop(1.0, '#8BC6F5');
+          ctx.fillStyle = ig;
+          ctx.beginPath();
+          ctx.ellipse(ex, eyeY + 2, 35, 40, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Dark pupil center
+          ctx.fillStyle = '#101420';
+          ctx.beginPath();
+          ctx.ellipse(ex, eyeY + 1, 18, 21, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Glowing bottom iris crescent (signature TFT/anime sparkle!)
+          ctx.fillStyle = 'rgba(186, 232, 255, 0.78)';
+          ctx.beginPath();
+          ctx.ellipse(ex, eyeY + 24, 20, 9, 0, 0, Math.PI);
+          ctx.fill();
+
+          // Big crisp upper-left starlight catchlight
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.ellipse(ex - 14, eyeY - 15, 13, 14.5, -0.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Secondary lower-right sparkle dot
+          ctx.beginPath();
+          ctx.arc(ex + 14, eyeY + 15, 6, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Thick curved upper lash + cute outer wing
+          ctx.strokeStyle = '#1A1F2E';
+          ctx.lineWidth = 10;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(ex, eyeY + 4, 41, Math.PI * 1.12, Math.PI * 1.88);
+          ctx.stroke();
+
+          // Outer cute lash flick
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(ex + side * 38, eyeY - 12);
+          ctx.lineTo(ex + side * 49, eyeY - 21);
+          ctx.stroke();
+        }
+      }
+
+      // Tiny soft nose dot
+      ctx.fillStyle = 'rgba(210, 145, 120, 0.45)';
+      ctx.beginPath();
+      ctx.arc(cx, 294, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Expressive mouth
+      if (expr === 'speak1' || expr === 'happy' || expr === 'dance') {
+        // Cheerful open anime mouth
+        ctx.fillStyle = '#E06B74';
+        ctx.beginPath();
+        ctx.ellipse(cx, 328, expr === 'speak1' ? 16 : 20, expr === 'speak1' ? 14 : 15, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FFABB2';
+        ctx.beginPath();
+        ctx.ellipse(cx, 334, 10, 6, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (expr === 'speak2') {
+        // Medium open mouth for lip-sync variety
+        ctx.fillStyle = '#D9646D';
+        ctx.beginPath();
+        ctx.ellipse(cx, 326, 12, 8.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Sweet gentle chibi smile
+        ctx.strokeStyle = '#C96A6B';
+        ctx.lineWidth = 5.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - 18, 320);
+        ctx.quadraticCurveTo(cx, 334, cx + 18, 320);
+        ctx.stroke();
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    const faceTextures = {
+      normal: createFaceTexture('normal'),
+      blink: createFaceTexture('blink'),
+      happy: createFaceTexture('happy'),
+      speak1: createFaceTexture('speak1'),
+      speak2: createFaceTexture('speak2'),
+      thinking: createFaceTexture('thinking'),
+    };
+
+    // TFT Arena Pedestal Texture (delicate jade rune ring)
+    function createPedestalTexture() {
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.clearRect(0, 0, 512, 512);
+      const rg = ctx.createRadialGradient(256, 256, 40, 256, 256, 248);
+      rg.addColorStop(0, 'rgba(255, 252, 245, 0.96)');
+      rg.addColorStop(0.76, 'rgba(232, 245, 236, 0.96)');
+      rg.addColorStop(0.92, 'rgba(94, 158, 114, 0.45)');
+      rg.addColorStop(1, 'rgba(94, 158, 114, 0)');
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.arc(256, 256, 246, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Decorative TFT-style ring ticks
+      ctx.strokeStyle = 'rgba(94, 158, 114, 0.55)';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(256, 256, 214, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(218, 175, 115, 0.65)';
+      ctx.setLineDash([14, 14]);
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(256, 256, 192, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createBadgeTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#3E5770';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 112, 112);
+      ctx.fillStyle = '#2E455C';
+      ctx.font = 'bold 76px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('F', 64, 68);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // ---- TFT GLOWING ARENA PEDESTAL ----
+    const pedestalGroup = new THREE.Group();
+    scene.add(pedestalGroup);
+
+    const baseDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.92, 0.98, 0.08, 48),
+      new THREE.MeshStandardMaterial({ color: 0xF7FBF8, roughness: 0.35, metalness: 0.08 })
+    );
+    baseDisc.position.y = -0.04;
+    baseDisc.receiveShadow = true;
+    pedestalGroup.add(baseDisc);
+
+    const baseRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.93, 0.022, 12, 64),
+      new THREE.MeshStandardMaterial({ color: 0xE2C18B, roughness: 0.28, metalness: 0.55 })
+    );
+    baseRim.rotation.x = Math.PI / 2;
+    baseRim.position.y = 0.0;
+    pedestalGroup.add(baseRim);
+
+    const runePad = new THREE.Mesh(
+      new THREE.CircleGeometry(0.88, 48),
+      new THREE.MeshBasicMaterial({ map: createPedestalTexture(), transparent: true })
+    );
+    runePad.rotation.x = -Math.PI / 2;
+    runePad.position.y = 0.005;
+    pedestalGroup.add(runePad);
+
+    const pulseRingMat = new THREE.MeshBasicMaterial({
+      color: 0x5E9E72, transparent: true, opacity: 0.0, side: THREE.DoubleSide
+    });
+    const pulseRing = new THREE.Mesh(new THREE.RingGeometry(0.84, 0.92, 48), pulseRingMat);
+    pulseRing.rotation.x = -Math.PI / 2;
+    pulseRing.position.y = 0.015;
+    scene.add(pulseRing);
+
+    // ---- MATERIALS ----
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xFFE4D2, roughness: 0.52, metalness: 0.02 });
+    const faceMat = new THREE.MeshStandardMaterial({ map: faceTextures.normal, roughness: 0.45, metalness: 0.02 });
+    const hairMat = new THREE.MeshStandardMaterial({
+      color: 0x303852,
+      emissive: 0x13192C,
+      emissiveIntensity: 0.34,
+      roughness: 0.32,
+      metalness: 0.12,
+      side: THREE.DoubleSide,
+    });
+    const hairShineMat = new THREE.MeshBasicMaterial({ color: 0xF0F7FF, transparent: true, opacity: 0.85 });
+    const coatMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.40, metalness: 0.02, side: THREE.DoubleSide });
+    const coatTrimMat = new THREE.MeshStandardMaterial({ color: 0xD8E7F0, roughness: 0.45 });
+    const vestMat = new THREE.MeshStandardMaterial({ color: 0x455E7B, roughness: 0.48, metalness: 0.08 });
+    const buttonMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.20, metalness: 0.15 });
+    const mintMat = new THREE.MeshStandardMaterial({ color: 0x5E9E72, roughness: 0.32, metalness: 0.12 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xF0C987, roughness: 0.25, metalness: 0.65 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.38 });
+    const stethMat = new THREE.MeshStandardMaterial({ color: 0x33475B, roughness: 0.30, metalness: 0.25 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0xE2E8F0, roughness: 0.16, metalness: 0.88 });
+
+    // ---- ROOT TFT CHIBI CHARACTER ----
+    const root = new THREE.Group();
+    scene.add(root);
+
+    const bodyGroup = new THREE.Group();
+    root.add(bodyGroup);
+
+    // Cute chunky chibi legs & sneakers with mint trim
+    function makeLeg(xSign) {
+      const leg = new THREE.Group();
+      leg.position.set(xSign * 0.155, 0.36, 0);
+      const pant = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.10, 0.44, 24), vestMat);
+      pant.position.y = -0.04;
+      pant.castShadow = true;
+      leg.add(pant);
+
+      const shoe = new THREE.Mesh(new THREE.SphereGeometry(0.125, 24, 18), shoeMat);
+      shoe.scale.set(0.95, 0.62, 1.38);
+      shoe.position.set(0, -0.27, 0.045);
+      shoe.castShadow = true;
+      leg.add(shoe);
+
+      const sole = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.12, 0.042, 24), mintMat);
+      sole.scale.set(0.96, 1, 1.36);
+      sole.position.set(0, -0.33, 0.045);
+      leg.add(sole);
+      return leg;
+    }
+    const leftLeg = makeLeg(-1);
+    const rightLeg = makeLeg(1);
+    bodyGroup.add(leftLeg);
+    bodyGroup.add(rightLeg);
+
+    // ---- TORSO: POLISHED TFT DOCTOR COAT + VEST + STETHOSCOPE ----
+    const torso = new THREE.Group();
+    torso.position.set(0, 0.86, 0);
+    bodyGroup.add(torso);
+
+    const vest = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.31, 0.64, 32), vestMat);
+    vest.scale.set(1.02, 1.0, 0.80);
+    vest.castShadow = true;
+    torso.add(vest);
+
+    // Crisp collared inner shirt V
+    const shirt = new THREE.Mesh(new THREE.ConeGeometry(0.145, 0.27, 20), coatTrimMat);
+    shirt.rotation.x = Math.PI;
+    shirt.position.set(0, 0.21, 0.175);
+    shirt.scale.set(1.0, 1.0, 0.45);
+    torso.add(shirt);
+
+    // Cute mint-teal doctor bow tie accent at collar
+    const bowCenter = new THREE.Mesh(new THREE.SphereGeometry(0.032, 14, 14), mintMat);
+    bowCenter.position.set(0, 0.25, 0.23);
+    torso.add(bowCenter);
+    for (const s of [-1, 1]) {
+      const wing = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.07, 12), mintMat);
+      wing.rotation.z = s * Math.PI / 2;
+      wing.position.set(s * 0.042, 0.25, 0.23);
+      torso.add(wing);
+    }
+
+    // Two crisp white vest buttons (matching user photo)
+    for (const by of [0.06, -0.09]) {
+      const btn = new THREE.Mesh(new THREE.SphereGeometry(0.026, 14, 14), buttonMat);
+      btn.position.set(0, by, 0.242);
+      torso.add(btn);
+    }
+
+    // Smooth flared white lab coat strictly open in front!
+    // In CylinderGeometry: theta=0 is +Z (front), theta=PI is -Z (back).
+    // So thetaStart=0.28*PI, thetaLength=1.44*PI covers right -> back -> left and leaves the center vest WIDE OPEN!
+    const coatBack = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.44, 0.78, 36, 1, true, Math.PI * 0.28, Math.PI * 1.44),
+      coatMat
+    );
+    coatBack.scale.set(1.04, 1.0, 0.88);
+    coatBack.position.set(0, -0.05, -0.01);
+    coatBack.castShadow = true;
+    torso.add(coatBack);
+
+    // Symmetrical open left & right coat front panels, lapels & pockets
+    for (const side of [-1, 1]) {
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.76, 0.075), coatMat);
+      flap.position.set(side * 0.245, -0.05, 0.165);
+      flap.rotation.y = side * 0.32;
+      flap.rotation.z = side * 0.10;
+      flap.castShadow = true;
+      torso.add(flap);
+
+      const lapel = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.27, 0.028), coatTrimMat);
+      lapel.position.set(side * 0.185, 0.17, 0.215);
+      lapel.rotation.z = side * 0.18;
+      lapel.rotation.y = side * 0.24;
+      torso.add(lapel);
+
+      const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.12, 0.022), coatTrimMat);
+      pocket.position.set(side * 0.26, -0.21, 0.215);
+      pocket.rotation.y = side * 0.32;
+      torso.add(pocket);
+    }
+
+    // Crisp "F" pocket badge clearly visible on left chest panel (viewer's right, matches user photo)
+    const badge = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.115, 0.125),
+      new THREE.MeshBasicMaterial({ map: createBadgeTexture() })
+    );
+    badge.position.set(0.235, 0.03, 0.235);
+    badge.rotation.y = 0.28;
+    torso.add(badge);
+
+    // 3D Stethoscope draped around collar with gleaming silver chestpiece
+    const stethCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.20, 0.05, 0.272),
+      new THREE.Vector3(-0.18, 0.24, 0.21),
+      new THREE.Vector3(-0.13, 0.34, 0.04),
+      new THREE.Vector3(0.0, 0.35, -0.17),
+      new THREE.Vector3(0.13, 0.34, 0.04),
+      new THREE.Vector3(0.19, 0.24, 0.22),
+      new THREE.Vector3(0.22, 0.12, 0.275),
+      new THREE.Vector3(0.14, 0.03, 0.278),
+    ]);
+    torso.add(new THREE.Mesh(new THREE.TubeGeometry(stethCurve, 44, 0.022, 12, false), stethMat));
+
+    const chestPiece = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.028, 24), metalMat);
+    chestPiece.rotation.x = Math.PI / 2;
+    chestPiece.position.set(-0.20, 0.03, 0.276);
+    torso.add(chestPiece);
+    const chestRing = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.012, 12, 24), stethMat);
+    chestRing.position.set(-0.20, 0.03, 0.288);
+    torso.add(chestRing);
+
+    // ---- ARTICULATED CHIBI ARMS ----
+    function makeArm(xSign) {
+      const pivot = new THREE.Group();
+      pivot.position.set(xSign * 0.32, 1.12, 0.02);
+      const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.115, 0.42, 20), coatMat);
+      sleeve.position.y = -0.19;
+      sleeve.castShadow = true;
+      pivot.add(sleeve);
+
+      const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.014, 10, 20), coatTrimMat);
+      cuff.rotation.x = Math.PI / 2;
+      cuff.position.y = -0.39;
+      pivot.add(cuff);
+
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.082, 18, 18), skinMat);
+      hand.position.y = -0.44;
+      hand.scale.set(0.92, 1.0, 0.85);
+      pivot.add(hand);
+
+      pivot.rotation.z = xSign * 0.28;
+      return pivot;
+    }
+    const leftArm = makeArm(-1);
+    const rightArm = makeArm(1);
+    bodyGroup.add(leftArm);
+    bodyGroup.add(rightArm);
+
+    // ---- NECK & TFT-PROPORTION CHIBI HEAD ----
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.095, 0.14, 18), skinMat);
+    neck.position.set(0, 1.24, 0);
+    bodyGroup.add(neck);
+
+    const headGroup = new THREE.Group();
+    headGroup.position.set(0, 1.70, 0);
+    bodyGroup.add(headGroup);
+
+    // Plump smooth chibi head with UV-mapped TFT anime face rotated so U=0.5 faces +Z!
+    const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.55, 48, 40), faceMat);
+    headMesh.scale.set(1.05, 0.96, 0.97);
+    headMesh.rotation.y = -Math.PI / 2; // Aligns U=0.5 (canvas center x=512) dead-center to +Z!
+    headMesh.castShadow = true;
+    headGroup.add(headMesh);
+
+    // Cute soft ears
+    for (const side of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.092, 18, 18), skinMat);
+      ear.position.set(side * 0.56, -0.05, -0.03);
+      ear.scale.set(0.72, 1.0, 0.65);
+      headGroup.add(ear);
+    }
+
+    // ---- SLEEK SCULPTED TFT ANIME BOB HAIR (ONE SMOOTH SILHOUETTE, ZERO LUMPS!) ----
+    const hairGroup = new THREE.Group();
+    headGroup.add(hairGroup);
+
+    // 1. Sculpted continuous A-line bob shell wrapping crown, sides & back cleanly
+    const bobGeo = new THREE.SphereGeometry(0.615, 56, 44, Math.PI * 0.76, Math.PI * 1.48, Math.PI * 0.04, Math.PI * 0.84);
+    const pos = bobGeo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i);
+      let y = pos.getY(i);
+      let z = pos.getZ(i);
+      // Smooth bell-shaped bob flare along lower half, tapering softly inward at very bottom tips
+      if (y < 0.05) {
+        const t = Math.min(1, (0.05 - y) / 0.62);
+        const bell = 1.0 + Math.sin(t * Math.PI * 0.82) * 0.16 - Math.pow(t, 2.4) * 0.14;
+        x *= bell;
+        z *= (1.0 + Math.sin(t * Math.PI * 0.8) * 0.10);
+        y -= t * 0.09; // Slightly longer sleek bob framing chin
+      }
+      pos.setXYZ(i, x, y, z);
+    }
+    bobGeo.computeVertexNormals();
+    const hairBob = new THREE.Mesh(bobGeo, hairMat);
+    hairBob.scale.set(1.04, 1.0, 1.02);
+    hairBob.position.set(0, 0.03, -0.02);
+    hairBob.castShadow = true;
+    hairGroup.add(hairBob);
+
+    // 2. Seamless top hair crown cap matching bob radius (leaves forehead center-part cleanly open!)
+    const hairCrown = new THREE.Mesh(
+      new THREE.SphereGeometry(0.608, 48, 32, 0, Math.PI * 2, 0, Math.PI * 0.40),
+      hairMat
+    );
+    hairCrown.scale.set(1.04, 1.0, 1.02);
+    hairCrown.position.set(0, 0.04, -0.02);
+    hairCrown.rotation.x = -0.22;
+    hairCrown.castShadow = true;
+    hairGroup.add(hairCrown);
+
+    // 3. Smooth center-parted curtain bangs curving seamlessly from crown down beside each cheek!
+    function makeSweptBang(side) {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.02, 0.50, 0.36),
+        new THREE.Vector3(side * 0.24, 0.42, 0.43),
+        new THREE.Vector3(side * 0.47, 0.20, 0.32),
+        new THREE.Vector3(side * 0.57, -0.14, 0.16),
+        new THREE.Vector3(side * 0.46, -0.44, 0.15),
+      ]);
+      const tubeGeo = new THREE.TubeGeometry(curve, 36, 0.105, 16, false);
+      // Taper tip gently and flatten front-to-back so bangs hug head like silky anime hair
+      const p = tubeGeo.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const vy = p.getY(i);
+        if (vy < -0.25) {
+          const tip = Math.min(1, (-0.25 - vy) / 0.28);
+          p.setX(i, p.getX(i) * (1 - tip * 0.08));
+        }
+      }
+      tubeGeo.computeVertexNormals();
+      const mesh = new THREE.Mesh(tubeGeo, hairMat);
+      mesh.castShadow = true;
+      return mesh;
+    }
+    hairGroup.add(makeSweptBang(-1));
+    hairGroup.add(makeSweptBang(1));
+
+    // Secondary soft inner side-strands for layered TFT polish
+    for (const side of [-1, 1]) {
+      const innerCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.06, 0.47, 0.39),
+        new THREE.Vector3(side * 0.32, 0.33, 0.42),
+        new THREE.Vector3(side * 0.51, 0.04, 0.27),
+        new THREE.Vector3(side * 0.50, -0.34, 0.18),
+      ]);
+      const innerMesh = new THREE.Mesh(new THREE.TubeGeometry(innerCurve, 28, 0.068, 12, false), hairMat);
+      hairGroup.add(innerMesh);
+    }
+
+    // 4. Cute bouncy TFT Ahoge hair curl on top!
+    const ahogePivot = new THREE.Group();
+    ahogePivot.position.set(0.01, 0.62, 0.03);
+    const ahogeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0.05, 0.13, 0.02),
+      new THREE.Vector3(0.15, 0.16, 0.04),
+      new THREE.Vector3(0.20, 0.08, 0.05),
+    ]);
+    ahogePivot.add(new THREE.Mesh(new THREE.TubeGeometry(ahogeCurve, 18, 0.024, 10, false), hairMat));
+    hairGroup.add(ahogePivot);
+
+    // 5. Signature crisp anime hair-sheen highlight strokes on upper bob (matches chibi_doctor.png!)
+    for (const [hx, hy, hz, rz, len] of [
+      [-0.31, 0.43, 0.34, 0.52, 0.085],
+      [-0.21, 0.48, 0.34, 0.34, 0.055],
+      [0.27, 0.45, 0.35, -0.45, 0.075],
+      [0.36, 0.38, 0.32, -0.62, 0.045],
+    ]) {
+      const shine = new THREE.Mesh(new THREE.CapsuleGeometry(0.020, len, 8, 12), hairShineMat);
+      shine.position.set(hx, hy, hz);
+      shine.rotation.z = rz;
+      shine.rotation.x = -0.35;
+      hairGroup.add(shine);
+    }
+
+    // ---- FLOATING TFT MAGICAL MEDICAL COMPANION CHARM ----
+    const charmGroup = new THREE.Group();
+    scene.add(charmGroup);
+    const charmCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.10, 20, 20),
+      new THREE.MeshStandardMaterial({ color: 0xFFFBF4, emissive: 0x5E9E72, emissiveIntensity: 0.35, roughness: 0.2 })
+    );
+    charmGroup.add(charmCore);
+    // Tiny mint medical cross inside/on the charm
+    const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.11, 0.032), mintMat);
+    crossV.position.z = 0.088;
+    const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.032, 0.032), mintMat);
+    crossH.position.z = 0.088;
+    charmGroup.add(crossV, crossH);
+    const charmHalo = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.012, 10, 28), goldMat);
+    charmHalo.rotation.x = Math.PI / 2.6;
+    charmGroup.add(charmHalo);
+
+    // Floating hearts / sparkles for emotes
+    const sparkles = [];
+    for (let i = 0; i < 8; i++) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: i % 2 === 0 ? 0xF599B2 : 0xF4CA83,
+        transparent: true,
+        opacity: 0,
+      });
+      const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), mat);
+      scene.add(sp);
+      sparkles.push(sp);
+    }
+
+    // ---- INTERACTION: 360° DRAG ORBIT + HOVER LOOK-AT + EMOTE BUTTONS ----
+    let targetRotY = 0;
+    let currentRotY = 0;
+    let targetPitch = 0;
+    let lookX = 0;
+    let lookY = 0;
+    let dragging = false;
+    let movedDist = 0;
+    let lastX = 0;
+    let lastY = 0;
+    let autoSpin = false;
+
+    function fireEmote(name, notifyParent = true) {
+      if (name === 'wave') {
+        waveTimer = 1.9;
+        hopTimer = 0.55;
+      } else if (name === 'dance') {
+        danceTimer = 2.8;
+        hopTimer = 0.6;
+      } else if (name === 'check') {
+        checkTimer = 2.0;
+      } else if (name === 'reset') {
+        autoSpin = !autoSpin;
+        if (!autoSpin) { targetRotY = 0; targetPitch = 0; }
+        return;
+      }
+      if (notifyParent) {
+        window.parent?.postMessage({ type: 'chibi_emote', emote: name }, '*');
+      }
+    }
+
+    btnWave.addEventListener('click', (e) => { e.stopPropagation(); fireEmote('wave', true); });
+    btnDance.addEventListener('click', (e) => { e.stopPropagation(); fireEmote('dance', true); });
+    btnCheck.addEventListener('click', (e) => { e.stopPropagation(); fireEmote('check', true); });
+    btnReset.addEventListener('click', (e) => { e.stopPropagation(); fireEmote('reset', false); });
+
+    stage.addEventListener('pointerdown', (e) => {
+      if (e.target.closest?.('.emote-bar')) return;
+      dragging = true;
+      autoSpin = false;
+      movedDist = 0;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      stage.classList.add('dragging');
+      stage.setPointerCapture?.(e.pointerId);
+    });
+
+    stage.addEventListener('pointermove', (e) => {
+      const rect = stage.getBoundingClientRect();
+      lookX = ((e.clientX - rect.left) / Math.max(rect.width, 1) - 0.5) * 2;
+      lookY = ((e.clientY - rect.top) / Math.max(rect.height, 1) - 0.5) * 2;
+      if (!dragging) return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      movedDist += Math.hypot(dx, dy);
+      targetRotY += dx * 0.013;
+      targetPitch = Math.max(-0.24, Math.min(0.24, targetPitch + dy * 0.004));
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+
+    function endDrag() {
+      if (!dragging) return;
+      dragging = false;
+      stage.classList.remove('dragging');
+      if (movedDist < 8) {
+        fireEmote('wave', true);
+      }
+    }
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
+
+    function updateStatusUI() {
+      statusDot.className = 'dot ' + mood;
+      const doc = (doctorName && doctorName.trim())
+        ? doctorName.trim()
+        : (lang === 'en' ? 'Your Doctor' : 'Bác sĩ của bạn');
+      const labels = {
+        vi: {
+          idle: `${doc} · Sẵn sàng`,
+          listening: `${doc} đang lắng nghe...`,
+          thinking: `${doc} đang suy nghĩ...`,
+          speaking: `${doc} đang nói...`,
+          happy: `${doc} chào bạn!`,
+          dance: `${doc} cổ vũ bạn!`,
+          care: `Thở chậm cùng ${doc}`,
+          check: `${doc} hỏi thăm bạn`,
+          alert: 'Lưu ý dấu hiệu cần đi khám',
+        },
+        en: {
+          idle: `${doc} · Ready`,
+          listening: `${doc} is listening...`,
+          thinking: `${doc} is thinking...`,
+          speaking: `${doc} is speaking...`,
+          happy: `${doc} says hi!`,
+          dance: `${doc} cheers you on!`,
+          care: `Breathe with ${doc}`,
+          check: `${doc} checks in`,
+          alert: 'Important health notice',
+        },
+      };
+      statusText.textContent = (labels[lang] || labels.vi)[mood] || labels.vi.idle;
+      btnWave.textContent = lang === 'en' ? '👋 Hi' : '👋 Chào';
+      btnDance.textContent = lang === 'en' ? '✨ Dance' : '✨ Nhảy';
+      btnCheck.textContent = lang === 'en' ? '🩺 Check-in' : '🩺 Hỏi thăm';
+      btnReset.textContent = '🔄 360°';
+
+      const ringColors = {
+        idle: 0x5E9E72,
+        listening: 0xE06B58,
+        thinking: 0xD08A2E,
+        speaking: 0x3CA374,
+        happy: 0xEC7FA9,
+        dance: 0xEC7FA9,
+        care: 0x5E9E72,
+        check: 0x5E9E72,
+        alert: 0xE06B58,
+      };
+      pulseRingMat.color.setHex(ringColors[mood] ?? 0x5E9E72);
+    }
+    updateStatusUI();
+
+    window.addEventListener('message', (event) => {
+      const data = event.data;
+      if (!data || typeof data !== 'object') return;
+      if (data.type === 'state') {
+        if (data.lang === 'en' || data.lang === 'vi') lang = data.lang;
+        if (typeof data.doctorName === 'string') doctorName = data.doctorName;
+        if (typeof data.mood === 'string') {
+          mood = data.mood;
+          if (mood === 'happy' || mood === 'wave') fireEmote('wave', false);
+          if (mood === 'dance') fireEmote('dance', false);
+          if (mood === 'check') fireEmote('check', false);
+        }
+        updateStatusUI();
+      } else if (data.type === 'emote' && typeof data.emote === 'string') {
+        fireEmote(data.emote, false);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      const w = stage.clientWidth;
+      const h = Math.max(stage.clientHeight, 1);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+
+    // ---- ANIMATION LOOP ----
+    const clock = new THREE.Clock();
+    let blinkCooldown = 2.6;
+    let activeFaceKey = 'normal';
+
+    function setFace(key) {
+      if (activeFaceKey === key) return;
+      activeFaceKey = key;
+      faceMat.map = faceTextures[key] || faceTextures.normal;
+      faceMat.needsUpdate = true;
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const t = clock.getElapsedTime();
+
+      if (autoSpin) targetRotY += dt * 0.9;
+
+      // TFT victory spin dance!
+      let danceSpinOffset = 0;
+      let danceSway = 0;
+      let danceBounce = 0;
+      if (danceTimer > 0) {
+        danceTimer = Math.max(0, danceTimer - dt);
+        const p = 1 - danceTimer / 2.8;
+        danceSpinOffset = Math.sin(p * Math.PI) * Math.PI * 2;
+        danceSway = Math.sin(t * 10) * 0.14;
+        danceBounce = Math.abs(Math.sin(t * 8)) * 0.13;
+      }
+
+      currentRotY += (targetRotY - currentRotY) * Math.min(1, dt * 10);
+      root.rotation.y = currentRotY + danceSpinOffset;
+
+      let hopY = 0;
+      if (hopTimer > 0) {
+        hopTimer = Math.max(0, hopTimer - dt);
+        hopY = Math.sin((hopTimer / 0.55) * Math.PI) * 0.17;
+      }
+
+      const breathSpeed = mood === 'speaking' ? 5.0 : mood === 'listening' ? 3.2 : 2.1;
+      bodyGroup.position.y = Math.sin(t * breathSpeed) * 0.025 + hopY + danceBounce;
+      bodyGroup.rotation.z = danceSway;
+
+      // Pedestal gentle magical rotation
+      runePad.rotation.z = t * 0.25;
+
+      // Floating medical charm orbit
+      charmGroup.position.set(
+        0.74 + Math.cos(t * 1.4) * 0.08,
+        1.52 + Math.sin(t * 2.4) * 0.10,
+        0.22 + Math.sin(t * 1.4) * 0.10
+      );
+      charmGroup.rotation.y = t * 1.5;
+      charmHalo.rotation.z = t * 2.2;
+
+      // Bouncy ahoge hair strand
+      ahogePivot.rotation.z = Math.sin(t * 4.2) * 0.12 + danceSway * 1.4;
+
+      // Head tracking & mood posture
+      let headY = lookX * 0.16;
+      let headX = targetPitch + lookY * 0.08;
+      let headZ = Math.sin(t * 1.2) * 0.035;
+      if (checkTimer > 0) {
+        checkTimer = Math.max(0, checkTimer - dt);
+        headX = 0.14;
+        headZ = 0.10;
+      } else if (mood === 'listening') {
+        headX = 0.10 + Math.sin(t * 3.8) * 0.04;
+        headZ = 0.08;
+      } else if (mood === 'thinking') {
+        headZ = Math.sin(t * 2.6) * 0.13;
+      } else if (mood === 'speaking') {
+        headX = Math.sin(t * 5.2) * 0.04;
+        headZ = Math.sin(t * 3.0) * 0.06;
+      }
+      headGroup.rotation.y += (headY - headGroup.rotation.y) * Math.min(1, dt * 7);
+      headGroup.rotation.x += (headX - headGroup.rotation.x) * Math.min(1, dt * 7);
+      headGroup.rotation.z += (headZ - headGroup.rotation.z) * Math.min(1, dt * 7);
+
+      // Facial expressions & natural blinking & talking lip-sync
+      blinkCooldown -= dt;
+      let isBlinking = false;
+      if (blinkCooldown <= 0) {
+        if (blinkCooldown > -0.14) isBlinking = true;
+        else blinkCooldown = 2.4 + Math.random() * 2.4;
+      }
+
+      if (danceTimer > 0 || waveTimer > 0 || mood === 'happy') {
+        setFace('happy');
+      } else if (mood === 'speaking') {
+        const frame = Math.floor(t * 7.5) % 3;
+        setFace(frame === 0 ? 'speak1' : frame === 1 ? 'speak2' : 'normal');
+      } else if (isBlinking) {
+        setFace('blink');
+      } else if (mood === 'thinking') {
+        setFace('thinking');
+      } else {
+        setFace('normal');
+      }
+
+      // Expressive arm animations
+      if (danceTimer > 0) {
+        rightArm.rotation.z = 2.25 + Math.sin(t * 11) * 0.45;
+        leftArm.rotation.z = -2.25 + Math.cos(t * 11) * 0.45;
+        leftLeg.rotation.x = Math.sin(t * 10) * 0.22;
+        rightLeg.rotation.x = -Math.sin(t * 10) * 0.22;
+      } else if (waveTimer > 0) {
+        waveTimer = Math.max(0, waveTimer - dt);
+        rightArm.rotation.z = 2.50 + Math.sin(t * 16) * 0.30;
+        leftArm.rotation.z = -0.34;
+        leftLeg.rotation.x *= 0.85;
+        rightLeg.rotation.x *= 0.85;
+      } else if (mood === 'speaking') {
+        rightArm.rotation.z = 0.55 + Math.sin(t * 5.0) * 0.20;
+        leftArm.rotation.z = -0.55 - Math.cos(t * 4.5) * 0.18;
+        leftLeg.rotation.x *= 0.85;
+        rightLeg.rotation.x *= 0.85;
+      } else {
+        rightArm.rotation.z += (0.28 + Math.sin(t * 1.8) * 0.04 - rightArm.rotation.z) * Math.min(1, dt * 8);
+        leftArm.rotation.z += (-0.28 - Math.sin(t * 1.8) * 0.04 - leftArm.rotation.z) * Math.min(1, dt * 8);
+        leftLeg.rotation.x *= 0.85;
+        rightLeg.rotation.x *= 0.85;
+      }
+
+      // Acoustic floor pulse ring
+      if (mood === 'listening' || mood === 'speaking' || danceTimer > 0) {
+        const phase = (t * 1.25) % 1;
+        const s = 0.9 + phase * 0.65;
+        pulseRing.scale.set(s, s, 1);
+        pulseRingMat.opacity = (1 - phase) * 0.52;
+      } else {
+        pulseRingMat.opacity *= 0.88;
+      }
+
+      // Orbiting sparkles/hearts on emotes & speaking
+      const showSparkles = waveTimer > 0 || danceTimer > 0 || mood === 'thinking' || mood === 'happy';
+      sparkles.forEach((sp, i) => {
+        const angle = t * 2.0 + (i * Math.PI * 2) / sparkles.length;
+        const r = 0.84 + Math.sin(t * 2.4 + i) * 0.1;
+        sp.position.set(
+          Math.cos(angle) * r,
+          1.25 + Math.sin(t * 2.8 + i * 1.2) * 0.45,
+          Math.sin(angle) * r
+        );
+        sp.rotation.y = t * 3;
+        sp.material.opacity += ((showSparkles ? 0.88 : 0.0) - sp.material.opacity) * Math.min(1, dt * 6);
+      });
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
