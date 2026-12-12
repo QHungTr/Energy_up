@@ -1,17 +1,24 @@
-/* Cross-browser & iOS Safari-safe Voice Recognizer for EnergyUp:
+/* Cross-browser & iOS Safari-safe Voice Recognizer + Native Speaker TTS for EnergyUp:
  * - Calls native W3C SpeechRecognition / webkitSpeechRecognition SYNCHRONOUSLY
  *   inside the user tap gesture (mandatory for iPhone/iPad Safari!).
- * - Strict BCP-47 locale ('vi-VN' / 'en-US').
- * - On local/configured HTTPS backends, automatically fails over to 16kHz PCM WAV
- *   -> POST /api/stt/transcribe when browser lacks cloud STT (e.g. Firefox/embedded WebView).
- * - Never attempts unreachable http://localhost requests from public https:// pages.
+ * - Unlocks iOS Safari window.speechSynthesis speaker audio on first touch/click,
+ *   handles iOS mic-to-speaker audio route handoff delay (~320ms), and picks
+ *   Apple's native Vietnamese Female (`Linh`) / English Female (`Samantha`) voices
+ *   without ever falling back to Windows English Male (`Microsoft David`).
  */
 (function () {
   if (window.EnergyUpVoice) return;
 
   let seq = 0;
+  let speakSeq = 0;
   let preferServerStt = false;
   let active = null;
+  let lastMicEndedAt = 0;
+  let speakerUnlocked = false;
+  let cachedVoices = [];
+  let activeUtterance = null;
+  let speakDelayTimer = null;
+  let speakResumeTimer = null;
 
   function isUsableSttBase(url) {
     if (!url) return false;
@@ -33,6 +40,181 @@
   function isIOSDevice() {
     const ua = navigator.userAgent || '';
     return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  function isAppleBrowser() {
+    const ua = navigator.userAgent || '';
+    return isIOSDevice() || (/Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua));
+  }
+
+  function refreshVoices() {
+    try {
+      if (window.speechSynthesis && typeof window.speechSynthesis.getVoices === 'function') {
+        const list = window.speechSynthesis.getVoices();
+        if (list && list.length > 0) cachedVoices = list;
+      }
+    } catch (_) {}
+    return cachedVoices;
+  }
+
+  try {
+    if (window.speechSynthesis) {
+      refreshVoices();
+      window.speechSynthesis.onvoiceschanged = refreshVoices;
+    }
+  } catch (_) {}
+
+  // Unlock iOS Safari speaker audio on the user's very first touch/click anywhere
+  // so subsequent async doctor replies after mic input play cleanly through loudspeaker!
+  function unlockSpeaker(force) {
+    if (speakerUnlocked && !force) return;
+    if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') return;
+    // Do not interrupt active mic recording or active speech
+    if (active || window.speechSynthesis.speaking) return;
+    speakerUnlocked = true;
+    try {
+      refreshVoices();
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      u.rate = 2;
+      window.speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+
+  function onFirstUserTouch() {
+    unlockSpeaker(false);
+    window.removeEventListener('touchend', onFirstUserTouch, true);
+    window.removeEventListener('click', onFirstUserTouch, true);
+  }
+  window.addEventListener('touchend', onFirstUserTouch, { capture: true, passive: true });
+  window.addEventListener('click', onFirstUserTouch, { capture: true, passive: true });
+
+  function pickStrictVoice(lang) {
+    const voices = refreshVoices();
+    const isVi = lang !== 'en';
+    const maleBlock = ['david', 'mark', 'george', 'daniel', 'alex', 'fred', 'guy', 'namminh', 'male'];
+    const femaleHints = isVi
+      ? ['linh', 'hoaimy', 'an', 'mai', 'google', 'female']
+      : ['samantha', 'jenny', 'aria', 'zira', 'karen', 'victoria', 'moira', 'tessa', 'nicky', 'google us english', 'female'];
+
+    const candidates = [];
+    for (let i = 0; i < voices.length; i++) {
+      const v = voices[i];
+      const vLang = String(v.lang || '').toLowerCase().replace('_', '-');
+      const vName = String(v.name || '').toLowerCase();
+      if (isVi ? !vLang.startsWith('vi') : !vLang.startsWith('en')) continue;
+      if (maleBlock.some((m) => vName.includes(m))) continue;
+      candidates.push(v);
+    }
+
+    for (let i = 0; i < candidates.length; i++) {
+      const low = String(candidates[i].name || '').toLowerCase();
+      if (femaleHints.some((h) => low.includes(h))) return candidates[i];
+    }
+    return candidates.length > 0 ? candidates[0] : null;
+  }
+
+  function stopNativeSpeech() {
+    speakSeq++;
+    if (speakDelayTimer) { clearTimeout(speakDelayTimer); speakDelayTimer = null; }
+    if (speakResumeTimer) { clearInterval(speakResumeTimer); speakResumeTimer = null; }
+    activeUtterance = null;
+    try {
+      if (window.speechSynthesis && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+        window.speechSynthesis.cancel();
+      }
+    } catch (_) {}
+  }
+
+  function speakNative(text, lang, onStart, onEnd, onError) {
+    if (!window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== 'function') {
+      if (onError) onError();
+      return false;
+    }
+
+    const isVi = lang !== 'en';
+    const voice = pickStrictVoice(lang);
+    const voices = refreshVoices();
+
+    // Strict language lock: on Windows/desktop where voices are loaded and NO Vietnamese
+    // system voice exists, refuse to fall back to Windows English Male (Microsoft David).
+    // On Apple iOS/macOS Safari, iOS natively speaks 'vi-VN' (Linh) / 'en-US' (Samantha)
+    // even when getVoices() is still warming up.
+    if (!voice && !(isAppleBrowser() || voices.length === 0)) {
+      if (onError) onError();
+      return false;
+    }
+
+    const wasSpeaking = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+    stopNativeSpeech();
+    const token = ++speakSeq;
+
+    // Give iOS Safari ~320ms after mic closes to switch hardware route back to loudspeaker,
+    // and ~80ms after cancel() to avoid Safari's cancel-then-speak silent drop bug.
+    const msSinceMic = Date.now() - lastMicEndedAt;
+    const micHandoffWait = isIOSDevice() && msSinceMic < 600 ? 340 : 0;
+    const cancelWait = wasSpeaking ? 90 : 0;
+    const delay = Math.max(micHandoffWait, cancelWait, 20);
+
+    speakDelayTimer = setTimeout(() => {
+      if (token !== speakSeq) return;
+      try {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = voice && voice.lang ? voice.lang : (isVi ? 'vi-VN' : 'en-US');
+        if (voice) u.voice = voice;
+        u.volume = 1.0;
+        u.rate = isIOSDevice() ? 0.98 : 1.0;
+        u.pitch = 1.04;
+
+        let ended = false;
+        function finishOk() {
+          if (ended || token !== speakSeq) return;
+          ended = true;
+          if (speakResumeTimer) { clearInterval(speakResumeTimer); speakResumeTimer = null; }
+          activeUtterance = null;
+          if (onEnd) onEnd();
+        }
+
+        u.onstart = () => {
+          if (token !== speakSeq) return;
+          if (onStart) onStart();
+        };
+        u.onend = finishOk;
+        u.onerror = () => {
+          if (ended || token !== speakSeq) return;
+          ended = true;
+          if (speakResumeTimer) { clearInterval(speakResumeTimer); speakResumeTimer = null; }
+          activeUtterance = null;
+          if (onError) onError();
+        };
+
+        // Keep strong JS reference so Safari GC never drops utterance mid-sentence!
+        activeUtterance = u;
+        if (onStart) onStart();
+        window.speechSynthesis.speak(u);
+
+        // Safari keep-alive resume tick + safety completion fallback
+        let ticks = 0;
+        speakResumeTimer = setInterval(() => {
+          if (ended || token !== speakSeq) {
+            clearInterval(speakResumeTimer);
+            speakResumeTimer = null;
+            return;
+          }
+          ticks++;
+          try {
+            if (window.speechSynthesis.paused) window.speechSynthesis.resume();
+          } catch (_) {}
+          if (ticks > 3 && !window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
+            finishOk();
+          }
+        }, 500);
+      } catch (_) {
+        if (token === speakSeq && onError) onError();
+      }
+    }, delay);
+
+    return true;
   }
 
   function encodeWav16k(floatChunks, inputSampleRate) {
@@ -83,6 +265,7 @@
     const cur = active;
     active = null;
     if (!cur) return;
+    lastMicEndedAt = Date.now();
     if (cur.timer) clearTimeout(cur.timer);
     if (cur.rec) {
       try {
@@ -268,7 +451,6 @@
           deliverFinal(text);
           return;
         }
-        // On iOS Safari, calling rec.stop() (not abort) flushes the final buffered words!
         stopRequested = true;
         try { rec.stop(); } catch (_) {}
         session.timer = setTimeout(() => {
@@ -371,7 +553,6 @@
     };
 
     try {
-      // CRITICAL: synchronous call inside user tap for iOS Safari!
       rec.start();
     } catch (e) {
       finished = true;
@@ -391,14 +572,17 @@
   }
 
   window.EnergyUpVoice = {
-    isPublicHttps: function () {
-      return (
-        window.location.protocol === 'https:' &&
-        window.location.hostname !== 'localhost' &&
-        window.location.hostname !== '127.0.0.1'
-      );
+    unlockSpeaker: function () {
+      unlockSpeaker(true);
+    },
+    speakNative: function (text, lang, onStart, onEnd, onError) {
+      return speakNative(text, lang, onStart, onEnd, onError);
+    },
+    stopNativeSpeech: function () {
+      stopNativeSpeech();
     },
     start: function (lang, sttBaseUrl, onReady, onPartial, onLevel, onProcessing, onFinal, onError) {
+      stopNativeSpeech();
       cleanupActive(false);
       const token = ++seq;
       const validStt = isUsableSttBase(sttBaseUrl) ? sttBaseUrl : '';

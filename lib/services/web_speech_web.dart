@@ -18,6 +18,21 @@ external void _jsStopAndSubmit();
 @JS('EnergyUpVoice.cancel')
 external void _jsCancel();
 
+@JS('EnergyUpVoice.unlockSpeaker')
+external void _jsUnlockSpeaker();
+
+@JS('EnergyUpVoice.speakNative')
+external JSBoolean _jsSpeakNative(
+  JSString text,
+  JSString lang,
+  JSFunction onStart,
+  JSFunction onEnd,
+  JSFunction onError,
+);
+
+@JS('EnergyUpVoice.stopNativeSpeech')
+external void _jsStopNativeSpeech();
+
 @JS('EnergyUpVoice')
 external JSAny? get _jsVoiceObj;
 
@@ -29,6 +44,41 @@ class WebSpeechBridge {
     return uri.scheme == 'https' &&
         uri.host != 'localhost' &&
         uri.host != '127.0.0.1';
+  }
+
+  static void unlockSpeaker() {
+    if (_jsVoiceObj == null) return;
+    try {
+      _jsUnlockSpeaker();
+    } catch (_) {}
+  }
+
+  static bool speakNative({
+    required String text,
+    required String lang,
+    required void Function() onStart,
+    required void Function() onEnd,
+    required void Function() onError,
+  }) {
+    if (_jsVoiceObj == null) return false;
+    try {
+      return _jsSpeakNative(
+        text.toJS,
+        lang.toJS,
+        (() => onStart()).toJS,
+        (() => onEnd()).toJS,
+        (() => onError()).toJS,
+      ).toDart;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static void stopNativeSpeech() {
+    if (_jsVoiceObj == null) return;
+    try {
+      _jsStopNativeSpeech();
+    } catch (_) {}
   }
 
   static void start({

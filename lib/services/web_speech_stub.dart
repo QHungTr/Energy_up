@@ -2,6 +2,19 @@ class WebSpeechBridge {
   static bool get isSupported => false;
   static bool get isPublicHttps => false;
 
+  static void unlockSpeaker() {}
+
+  static bool speakNative({
+    required String text,
+    required String lang,
+    required void Function() onStart,
+    required void Function() onEnd,
+    required void Function() onError,
+  }) =>
+      false;
+
+  static void stopNativeSpeech() {}
+
   static void start({
     required String lang,
     required String sttBaseUrl,

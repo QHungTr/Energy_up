@@ -54,8 +54,11 @@ class VoiceService {
   VoidCallback? onListeningStateChanged;
   VoidCallback? onMicStateChanged;
 
-  /// Call synchronously inside any tap/click handler to keep Web/Safari audio unlocked.
-  void unlockAudio() => _neural.unlock();
+  /// Call synchronously inside any tap/click handler to keep Web/Safari audio & speaker unlocked.
+  void unlockAudio() {
+    _neural.unlock();
+    WebSpeechBridge.unlockSpeaker();
+  }
 
   Future<FlutterTts> _ensureTts() async {
     if (_tts != null) return _tts!;
@@ -264,6 +267,27 @@ class VoiceService {
       }
     }
 
+    // On Web (especially iPhone Safari on GitHub Pages / Netlify!), use direct
+    // W3C window.speechSynthesis via EnergyUpVoice.speakNative with iOS speaker
+    // unlock, mic->speaker handoff delay, and strict Apple Linh/Samantha selection.
+    if (WebSpeechBridge.isSupported) {
+      final started = WebSpeechBridge.speakNative(
+        text: cleaned,
+        lang: isVi ? 'vi' : 'en',
+        onStart: () {
+          if (seq != _speakSeq) return;
+          _usingNeural = false;
+          _speaking = true;
+          onSpeakingStateChanged?.call();
+        },
+        onEnd: finish,
+        onError: finish,
+      );
+      if (started) return;
+      if (seq == _speakSeq) onDone?.call();
+      return;
+    }
+
     final ok = await _speakWithStrictDeviceTts(cleaned, isVi: isVi, seq: seq);
     if (!ok && seq == _speakSeq) {
       onDone?.call();
@@ -273,6 +297,7 @@ class VoiceService {
   Future<void> stopSpeaking() async {
     _speakSeq++;
     _neural.stop();
+    WebSpeechBridge.stopNativeSpeech();
     try {
       await _tts?.stop();
     } catch (_) {}
@@ -341,6 +366,7 @@ class VoiceService {
   void _stopSyncForMic() {
     _speakSeq++;
     _neural.stop();
+    WebSpeechBridge.stopNativeSpeech();
     if (_speaking) {
       _speaking = false;
       onSpeakingStateChanged?.call();
@@ -554,6 +580,7 @@ class VoiceService {
     _speakSeq++;
     _listenSeq++;
     WebSpeechBridge.cancel();
+    WebSpeechBridge.stopNativeSpeech();
     _neural.dispose();
     _tts?.stop();
     _stt?.cancel();
