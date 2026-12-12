@@ -5,6 +5,7 @@ import '../widgets/bottom_nav.dart';
 import 'check_in_flow.dart';
 import 'close_the_day.dart';
 import 'energy_screen.dart';
+import 'health_ai_screen.dart';
 import 'insights_screen.dart';
 import 'journal_screen.dart';
 import 'journey_screen.dart';
@@ -67,12 +68,13 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       TodayScreen(
         onStartCheckIn: _startCheckIn,
         onCloseTheDay: _closeTheDay,
-        onOpenProfile: () => _goToTab(5),
+        onOpenProfile: () => _goToTab(6),
       ),
       const JournalScreen(),
       const EnergyScreen(),
       const InsightsScreen(),
       const JourneyScreen(),
+      const HealthAiScreen(),
       const ProfileScreen(),
     ];
 

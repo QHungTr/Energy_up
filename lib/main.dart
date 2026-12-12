@@ -38,7 +38,7 @@ class AngelApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final onboarded = context.select<AppState, bool>((a) => a.onboarded);
-    final authenticated = context.select<AppState, bool>((a) => a.isAuthenticated);
+    final canAccess = context.select<AppState, bool>((a) => a.canAccessApp);
 
     return MaterialApp(
       title: 'EnergyUp',
@@ -55,7 +55,7 @@ class AngelApp extends StatelessWidget {
       ),
       home: !onboarded
           ? const OnboardingScreen()
-          : authenticated
+          : canAccess
               ? const HomeShell()
               : const AuthScreen(),
     );

@@ -8,6 +8,8 @@ import 'package:flutter/foundation.dart';
 class ApiConfig {
   static const String _envBaseUrl =
       String.fromEnvironment('API_BASE_URL', defaultValue: '');
+  static const String _envRagBaseUrl =
+      String.fromEnvironment('RAG_BASE_URL', defaultValue: '');
 
   static String get defaultBaseUrl {
     if (_envBaseUrl.trim().isNotEmpty) {
@@ -18,6 +20,17 @@ class ApiConfig {
       return 'http://10.0.2.2:4000';
     }
     return 'http://localhost:4000';
+  }
+
+  /// Base URL for the Vietnamese CHW Health AI Companion RAG FastAPI service.
+  static String get defaultRagBaseUrl {
+    if (_envRagBaseUrl.trim().isNotEmpty) {
+      return normalize(_envRagBaseUrl);
+    }
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return 'http://10.0.2.2:8000';
+    }
+    return 'http://localhost:8000';
   }
 
   static String normalize(String url) {

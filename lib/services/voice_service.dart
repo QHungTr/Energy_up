@@ -1,0 +1,517 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:speech_to_text/speech_to_text.dart';
+
+import 'mic_permission.dart';
+import 'neural_audio.dart';
+import 'web_speech.dart';
+
+/// Bilingual (VI / EN) voice assistant helper with:
+/// - Dual-engine Web Speech Recognition (native BCP-47 `vi-VN`/`en-US` Web Speech
+///   with automatic failover to 16kHz PCM WAV -> `/api/stt/transcribe`)
+/// - Crystal-clear Neural Female Voice (`vi-VN-HoaiMyNeural` for Vietnamese,
+///   `en-US-JennyNeural` for English) with automatic female `gTTS` failover
+/// - STRICT language & female-voice enforcement: Vietnamese NEVER falls back to
+///   an English male system voice (e.g. Windows Microsoft David).
+class VoiceService {
+  final String? ttsBaseUrl;
+  final NeuralAudioPlayer _neural = NeuralAudioPlayer();
+
+  FlutterTts? _tts;
+  SpeechToText? _stt;
+  bool _sttInitialized = false;
+  bool _micPermissionGranted = false;
+  bool _listening = false;
+  bool _processingSpeech = false;
+  bool _speaking = false;
+  bool _usingNeural = false;
+  String _liveTranscript = '';
+  double _inputLevel = 0.0;
+  int _speakSeq = 0;
+  int _listenSeq = 0;
+
+  // Dynamic callbacks for mobile SpeechToText so initialize() never holds stale closures.
+  bool _mobileIsVi = true;
+  String _mobileCaptured = '';
+  ValueChanged<String>? _mobileOnFinal;
+  ValueChanged<String>? _mobileOnError;
+
+  VoiceService({this.ttsBaseUrl});
+
+  bool get isListening => _listening;
+  bool get isProcessingSpeech => _processingSpeech;
+  bool get isSpeaking => _speaking;
+  bool get micConnected => _micPermissionGranted;
+  bool get usingNeural => _usingNeural;
+  String get liveTranscript => _liveTranscript;
+  double get inputLevel => _inputLevel;
+
+  String activeVoiceLabel({required bool isVi}) =>
+      isVi ? 'Hoài My · Nữ VN' : 'Jenny · Female EN';
+
+  VoidCallback? onSpeakingStateChanged;
+  VoidCallback? onSpeakingFinished;
+  VoidCallback? onListeningStateChanged;
+  VoidCallback? onMicStateChanged;
+
+  /// Call synchronously inside any tap/click handler to keep Web/Safari audio unlocked.
+  void unlockAudio() => _neural.unlock();
+
+  Future<FlutterTts> _ensureTts() async {
+    if (_tts != null) return _tts!;
+    final tts = FlutterTts();
+    tts.setStartHandler(() {
+      _speaking = true;
+      onSpeakingStateChanged?.call();
+    });
+    tts.setCompletionHandler(() {
+      _speaking = false;
+      onSpeakingStateChanged?.call();
+      onSpeakingFinished?.call();
+    });
+    tts.setCancelHandler(() {
+      _speaking = false;
+      onSpeakingStateChanged?.call();
+    });
+    tts.setErrorHandler((_) {
+      _speaking = false;
+      onSpeakingStateChanged?.call();
+      onSpeakingFinished?.call();
+    });
+    _tts = tts;
+    return tts;
+  }
+
+  /// Cleans bracketed citations and symbols so spoken audio sounds natural.
+  static String cleanForSpeech(String text) {
+    return text
+        .replaceAll(RegExp(r'\[\d+\]'), '')
+        .replaceAll('>=', ' từ ')
+        .replaceAll('·', ', ')
+        .replaceAll('—', ', ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+  }
+
+  static String _trimForNeural(String text, {int maxChars = 600}) {
+    if (text.length <= maxChars) return text;
+    final cut = text.substring(0, maxChars);
+    final lastStop = cut.lastIndexOf(RegExp(r'[.!?]'));
+    if (lastStop > maxChars * 0.5) {
+      return cut.substring(0, lastStop + 1).trim();
+    }
+    final lastSpace = cut.lastIndexOf(' ');
+    return (lastSpace > 0 ? cut.substring(0, lastSpace) : cut).trim();
+  }
+
+  /// Strict offline fallback: ONLY picks a voice that genuinely matches [isVi]
+  /// and prefers female voices (explicitly rejecting Windows English male voices
+  /// like David/Mark when Vietnamese is selected).
+  Future<bool> _speakWithStrictDeviceTts(
+    String cleaned, {
+    required bool isVi,
+    required int seq,
+  }) async {
+    try {
+      final tts = await _ensureTts();
+      if (seq != _speakSeq) return false;
+
+      final rawVoices = await tts.getVoices;
+      if (seq != _speakSeq) return false;
+
+      Map<String, String>? chosen;
+      if (rawVoices is List) {
+        final targetPrefix = isVi ? 'vi' : 'en';
+        const femaleHints = [
+          'hoaimy',
+          'linh',
+          'an',
+          'mai',
+          'jenny',
+          'aria',
+          'zira',
+          'samantha',
+          'victoria',
+          'karen',
+          'susan',
+          'moira',
+          'tessa',
+          'female',
+          'google tiếng việt',
+          'google us english',
+          'google uk english female',
+        ];
+        const maleBlocklist = [
+          'david',
+          'mark',
+          'george',
+          'daniel',
+          'alex',
+          'fred',
+          'guy',
+          'namminh',
+          'male',
+        ];
+
+        final candidates = <Map<String, String>>[];
+        for (final item in rawVoices) {
+          if (item is Map) {
+            final name = (item['name'] ?? '').toString();
+            final locale = (item['locale'] ?? '').toString();
+            final lowLoc = locale.toLowerCase();
+            final lowName = name.toLowerCase();
+            if (!lowLoc.startsWith(targetPrefix)) continue;
+            if (maleBlocklist.any((m) => lowName.contains(m))) continue;
+            candidates.add({'name': name, 'locale': locale});
+          }
+        }
+
+        for (final c in candidates) {
+          final low = c['name']!.toLowerCase();
+          if (femaleHints.any((h) => low.contains(h))) {
+            chosen = c;
+            break;
+          }
+        }
+        chosen ??= candidates.isNotEmpty ? candidates.first : null;
+      }
+
+      if (chosen == null) {
+        _speaking = false;
+        _usingNeural = false;
+        onSpeakingStateChanged?.call();
+        onSpeakingFinished?.call();
+        return false;
+      }
+
+      await tts.stop();
+      await tts.setVoice(chosen);
+      await tts.setLanguage(chosen['locale'] ?? (isVi ? 'vi-VN' : 'en-US'));
+      await tts.setSpeechRate(kIsWeb ? 1.0 : 0.48);
+      await tts.setPitch(1.05);
+      _usingNeural = false;
+      _speaking = true;
+      onSpeakingStateChanged?.call();
+      await tts.speak(cleaned);
+      return true;
+    } catch (_) {
+      if (seq == _speakSeq) {
+        _speaking = false;
+        _usingNeural = false;
+        onSpeakingStateChanged?.call();
+        onSpeakingFinished?.call();
+      }
+      return false;
+    }
+  }
+
+  Future<void> speak(
+    String text, {
+    required bool isVi,
+    VoidCallback? onDone,
+  }) async {
+    final cleaned = cleanForSpeech(text);
+    if (cleaned.isEmpty) {
+      onDone?.call();
+      return;
+    }
+
+    await stopSpeaking();
+    final seq = ++_speakSeq;
+
+    void finish() {
+      if (seq != _speakSeq) return;
+      _speaking = false;
+      onSpeakingStateChanged?.call();
+      onSpeakingFinished?.call();
+      onDone?.call();
+    }
+
+    final base = ttsBaseUrl;
+    if (base != null && base.isNotEmpty) {
+      final clipped = _trimForNeural(cleaned);
+      final lang = isVi ? 'vi' : 'en';
+      final outcome = await _neural.playTts(
+        baseUrl: base,
+        text: clipped,
+        lang: lang,
+        onStart: () {
+          if (seq != _speakSeq) return;
+          _usingNeural = true;
+          _speaking = true;
+          onSpeakingStateChanged?.call();
+        },
+        onComplete: finish,
+        onError: finish,
+      );
+
+      if (seq != _speakSeq || outcome == NeuralPlayOutcome.cancelled) {
+        return;
+      }
+      if (outcome == NeuralPlayOutcome.played) {
+        return;
+      }
+    }
+
+    final ok = await _speakWithStrictDeviceTts(cleaned, isVi: isVi, seq: seq);
+    if (!ok && seq == _speakSeq) {
+      onDone?.call();
+    }
+  }
+
+  Future<void> stopSpeaking() async {
+    _speakSeq++;
+    _neural.stop();
+    try {
+      await _tts?.stop();
+    } catch (_) {}
+    if (_speaking) {
+      _speaking = false;
+      onSpeakingStateChanged?.call();
+    }
+  }
+
+  Future<String?> requestMicAccess({required bool isVi}) async {
+    final perm = await requestDeviceMicPermission();
+    if (perm.granted) {
+      _micPermissionGranted = true;
+      onMicStateChanged?.call();
+      return null;
+    }
+    _micPermissionGranted = false;
+    onMicStateChanged?.call();
+    return _formatMicError(perm.code, isVi);
+  }
+
+  String _formatMicError(String code, bool isVi) {
+    final c = code.toLowerCase();
+    if (c == 'denied' || c == 'not-allowed') {
+      return isVi
+          ? 'Bạn đã từ chối quyền Micro. Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ → Cho phép Micro rồi thử lại.'
+          : 'Microphone permission was denied. Click the lock icon in the address bar → Allow Microphone and try again.';
+    }
+    if (c == 'no-device' || c == 'no_device') {
+      return isVi
+          ? 'Không tìm thấy thiết bị Micro trên máy. Hãy cắm micro/tai nghe rồi thử lại.'
+          : 'No microphone hardware was detected on this device.';
+    }
+    if (c == 'no-speech') {
+      return isVi
+          ? 'Chưa nghe rõ giọng nói của bạn. Hãy nói gần micro hơn rồi thử lại nhé!'
+          : 'Could not hear any speech clearly. Please speak closer to the mic and try again.';
+    }
+    if (c == 'network' || c == 'no-backend') {
+      return isVi
+          ? 'Trình duyệt hiện tại chưa kết nối được dịch vụ nhận giọng nói. Bạn có thể gõ câu hỏi vào khung chat hoặc mở bằng Chrome/Safari.'
+          : 'Voice recognition service is currently unavailable in this view. You can type in the chat box or open in Chrome/Safari.';
+    }
+    return isVi
+        ? 'Không thể khởi động Micro trên trình duyệt này ($code). Hãy mở bằng Google Chrome hoặc Safari để nói trực tiếp.'
+        : 'Could not start the microphone in this browser ($code). Open in Chrome or Safari for live voice input.';
+  }
+
+  Future<bool> startListening({
+    required bool isVi,
+    required ValueChanged<String> onResult,
+    required ValueChanged<String> onFinal,
+    required ValueChanged<String> onError,
+  }) async {
+    unlockAudio();
+    await stopSpeaking();
+    await stopListening(submit: false);
+
+    final token = ++_listenSeq;
+    _liveTranscript = '';
+    _inputLevel = 0.0;
+    _processingSpeech = false;
+
+    // 1. WEB PATH: Direct W3C SpeechRecognition (exact 'vi-VN'/'en-US') + automatic
+    //    seamless failover to 16kHz PCM WAV recording -> POST /api/stt/transcribe!
+    if (WebSpeechBridge.isSupported) {
+      _listening = true;
+      onListeningStateChanged?.call();
+
+      WebSpeechBridge.start(
+        lang: isVi ? 'vi' : 'en',
+        sttBaseUrl: ttsBaseUrl ?? '',
+        onReady: (_) {
+          if (token != _listenSeq) return;
+          if (!_micPermissionGranted) {
+            _micPermissionGranted = true;
+            onMicStateChanged?.call();
+          }
+          _listening = true;
+          _processingSpeech = false;
+          onListeningStateChanged?.call();
+        },
+        onPartial: (words) {
+          if (token != _listenSeq) return;
+          _liveTranscript = words;
+          onResult(words);
+          onListeningStateChanged?.call();
+        },
+        onLevel: (level) {
+          if (token != _listenSeq) return;
+          if ((level - _inputLevel).abs() > 0.04) {
+            _inputLevel = level;
+            onListeningStateChanged?.call();
+          }
+        },
+        onProcessing: () {
+          if (token != _listenSeq) return;
+          _listening = false;
+          _processingSpeech = true;
+          _inputLevel = 0.0;
+          onListeningStateChanged?.call();
+        },
+        onFinal: (finalText) {
+          if (token != _listenSeq) return;
+          _listening = false;
+          _processingSpeech = false;
+          _inputLevel = 0.0;
+          _liveTranscript = finalText;
+          onResult(finalText);
+          onListeningStateChanged?.call();
+          onFinal(finalText);
+        },
+        onError: (code) {
+          if (token != _listenSeq) return;
+          _listening = false;
+          _processingSpeech = false;
+          _inputLevel = 0.0;
+          onListeningStateChanged?.call();
+          onError(_formatMicError(code, isVi));
+        },
+      );
+      return true;
+    }
+
+    // 2. MOBILE / NATIVE PATH: Flutter SpeechToText with fresh instance callbacks
+    if (!_micPermissionGranted) {
+      final permErr = await requestMicAccess(isVi: isVi);
+      if (permErr != null) {
+        onError(permErr);
+        return false;
+      }
+    }
+
+    _mobileIsVi = isVi;
+    _mobileCaptured = '';
+    _mobileOnFinal = onFinal;
+    _mobileOnError = onError;
+
+    try {
+      _stt ??= SpeechToText();
+      if (!_sttInitialized) {
+        _sttInitialized = await _stt!.initialize(
+          onStatus: (status) {
+            if (status == 'done' || status == 'notListening') {
+              if (_listening) {
+                _listening = false;
+                onListeningStateChanged?.call();
+                final text = _mobileCaptured.trim();
+                _mobileCaptured = '';
+                if (text.isNotEmpty) {
+                  _mobileOnFinal?.call(text);
+                }
+              }
+            }
+          },
+          onError: (err) {
+            _listening = false;
+            onListeningStateChanged?.call();
+            _mobileOnError?.call(_formatMicError(err.errorMsg, _mobileIsVi));
+          },
+        );
+      }
+
+      if (!_sttInitialized) {
+        onError(_formatMicError('unsupported', isVi));
+        return false;
+      }
+
+      _listening = true;
+      onListeningStateChanged?.call();
+
+      await _stt!.listen(
+        localeId: isVi ? 'vi-VN' : 'en-US',
+        listenOptions: SpeechListenOptions(
+          partialResults: true,
+          cancelOnError: true,
+        ),
+        listenFor: const Duration(seconds: 25),
+        pauseFor: const Duration(seconds: 3),
+        onResult: (result) {
+          if (token != _listenSeq) return;
+          _mobileCaptured = result.recognizedWords;
+          _liveTranscript = result.recognizedWords;
+          onResult(result.recognizedWords);
+          onListeningStateChanged?.call();
+          if (result.finalResult) {
+            _listening = false;
+            onListeningStateChanged?.call();
+            final text = _mobileCaptured.trim();
+            _mobileCaptured = '';
+            if (text.isNotEmpty) {
+              onFinal(text);
+            }
+          }
+        },
+      );
+      return true;
+    } catch (_) {
+      _listening = false;
+      onListeningStateChanged?.call();
+      onError(_formatMicError('unsupported', isVi));
+      return false;
+    }
+  }
+
+  /// Stops active listening. When [submit] is true (default), any speech captured
+  /// so far is finalized and delivered via `onFinal` instead of being discarded.
+  Future<void> stopListening({bool submit = true}) async {
+    if (WebSpeechBridge.isSupported) {
+      if (submit && _listening) {
+        WebSpeechBridge.stopAndSubmit();
+        return;
+      }
+      _listenSeq++;
+      WebSpeechBridge.cancel();
+      if (_listening || _processingSpeech) {
+        _listening = false;
+        _processingSpeech = false;
+        _inputLevel = 0.0;
+        onListeningStateChanged?.call();
+      }
+      return;
+    }
+
+    if (!submit) {
+      _listenSeq++;
+      _mobileCaptured = '';
+    }
+    try {
+      await _stt?.stop();
+    } catch (_) {}
+    if (_listening) {
+      _listening = false;
+      onListeningStateChanged?.call();
+      if (submit) {
+        final text = _mobileCaptured.trim();
+        _mobileCaptured = '';
+        if (text.isNotEmpty) {
+          _mobileOnFinal?.call(text);
+        }
+      }
+    }
+  }
+
+  void dispose() {
+    _speakSeq++;
+    _listenSeq++;
+    WebSpeechBridge.cancel();
+    _neural.dispose();
+    _tts?.stop();
+    _stt?.cancel();
+  }
+}

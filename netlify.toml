@@ -1,0 +1,16 @@
+[build]
+  publish = "build/web"
+  command = "flutter build web --release --no-tree-shake-icons --no-wasm-dry-run"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Permissions-Policy = "microphone=(self), autoplay=(self)"
+    X-Frame-Options = "SAMEORIGIN"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

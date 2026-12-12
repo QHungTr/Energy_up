@@ -1,0 +1,9 @@
+@echo off
+echo Starting EnergyUp Backend (port 4000)...
+start "EnergyUp Backend" /D "d:\DSAI\Energy_up-main\backend" "C:\Program Files\nodejs\node.exe" src\index.js
+
+echo Starting Health AI RAG API (port 8000)...
+start "EnergyUp RAG API" /D "d:\DSAI\Energy_up-main\rag_backend" python -m uvicorn app:app --host 0.0.0.0 --port 8000
+
+echo Starting Android Emulator (medium_phone)...
+start "Android Emulator" "%LOCALAPPDATA%\Android\Sdk\emulator\emulator.exe" -avd medium_phone

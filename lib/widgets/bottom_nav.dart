@@ -18,6 +18,7 @@ class BottomNav extends StatelessWidget {
       _Tab(s.navEnergy, Icons.trending_up, AppColors.teal, const Color(0xFFEAEFD8)),
       _Tab(s.navInsights, Icons.insert_chart_outlined, AppColors.gold, const Color(0xFFF5EFE0)),
       _Tab(s.navJourney, Icons.map_outlined, AppColors.lavender2, const Color(0xFFF4E6D2)),
+      _Tab(s.navHealthAi, Icons.medical_services_outlined, AppColors.teal, const Color(0xFFE5F0E7)),
       _Tab(s.navProfile, Icons.person_outline, AppColors.lavender, const Color(0xFFF4E6D2)),
     ];
 
@@ -44,7 +45,7 @@ class BottomNav extends StatelessWidget {
               onTap: () => onTap(i),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 6),
                 decoration: BoxDecoration(
                   color: isActive ? tab.activeBg : Colors.transparent,
                   borderRadius: BorderRadius.circular(16),
@@ -62,7 +63,7 @@ class BottomNav extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: AppText.sans(
-                        size: 10.5,
+                        size: 9.5,
                         weight: isActive ? FontWeight.w600 : FontWeight.w400,
                         color: isActive ? tab.activeColor : AppColors.muted2,
                       ),

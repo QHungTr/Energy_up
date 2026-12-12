@@ -537,6 +537,40 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     const SizedBox(height: 12),
 
+                    // 1-tap Guest Mode for instant testing on any browser / phone
+                    OutlinedButton.icon(
+                      onPressed: _submitting
+                          ? null
+                          : () => context.read<AppState>().continueAsGuest(),
+                      icon: const Icon(
+                        Icons.flash_on_rounded,
+                        size: 18,
+                        color: AppColors.teal,
+                      ),
+                      label: Text(
+                        vi
+                            ? 'Vào trải nghiệm nhanh (Khách)'
+                            : 'Continue as Guest (Quick Try)',
+                        style: AppText.sans(
+                          size: 13.5,
+                          weight: FontWeight.w600,
+                          color: AppColors.teal,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: AppColors.paper.withValues(alpha: 0.92),
+                        side: BorderSide(
+                          color: AppColors.teal.withValues(alpha: 0.42),
+                          width: 1.3,
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+
                     Center(
                       child: TextButton.icon(
                         onPressed: _showServerDialog,

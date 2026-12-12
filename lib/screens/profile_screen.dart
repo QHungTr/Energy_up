@@ -117,6 +117,25 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
 
+                  if (app.isGuest) ...[
+                    _section(vi ? 'Chế độ Khách' : 'Guest Mode', [
+                      _Row(
+                        Icons.person_outline_rounded,
+                        vi ? 'Đang trải nghiệm nhanh (Khách)' : 'Exploring as Guest',
+                        vi ? 'Lưu trên máy' : 'Local only',
+                        AppColors.teal,
+                      ),
+                      _Row(
+                        Icons.login_rounded,
+                        vi ? 'Đăng nhập / Tạo tài khoản' : 'Sign In / Create Account',
+                        '',
+                        AppColors.lavender,
+                        onTap: () => context.read<AppState>().logout(),
+                      ),
+                    ]),
+                    const SizedBox(height: 16),
+                  ],
+
                   if (app.isAuthenticated) ...[
                     _section(vi ? 'Tài khoản & Đám mây' : 'Account & Cloud', [
                       _Row(

@@ -20,12 +20,16 @@ class AppState extends ChangeNotifier {
   static const _kAuthToken = 'angel.authToken';
   static const _kAuthUser = 'angel.authUser';
   static const _kApiBaseUrl = 'angel.apiBaseUrl';
+  static const _kDoctorName = 'angel.doctorName';
+  static const _kGuestMode = 'angel.guestMode';
 
   SharedPreferences? _prefs;
   late final ApiService _api;
 
   Lang _lang = Lang.vi; // Vietnamese is the default; users can switch to English
   bool _onboarded = false;
+  bool _guestMode = false;
+  String _doctorName = '';
   final List<CheckIn> _checkIns = [];
   // date (YYYY-MM-DD) -> end-of-day reflection text
   final Map<String, String> _dailyReflections = {};
@@ -45,10 +49,20 @@ class AppState extends ChangeNotifier {
   Lang get lang => _lang;
   Strings get s => stringsFor(_lang);
   bool get onboarded => _onboarded;
+  String get customDoctorName => _doctorName;
+
+  String doctorDisplayName({bool? isVi}) {
+    final trimmed = _doctorName.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    final vi = isVi ?? (_lang == Lang.vi);
+    return vi ? 'Bác sĩ của bạn' : 'Your Doctor';
+  }
 
   AuthUser? get user => _user;
   String? get token => _token;
   bool get isAuthenticated => _token != null && _token!.isNotEmpty && _user != null;
+  bool get isGuest => _guestMode && !isAuthenticated;
+  bool get canAccessApp => isAuthenticated || isGuest;
   bool get syncing => _syncing;
   String? get lastSyncError => _lastSyncError;
   DateTime? get lastSyncedAt => _lastSyncedAt;
@@ -123,8 +137,10 @@ class AppState extends ChangeNotifier {
     }
 
     _onboarded = prefs.getBool(_kOnboarded) ?? false;
+    _guestMode = prefs.getBool(_kGuestMode) ?? false;
     // Default to Vietnamese; only switch to English if the user explicitly chose it.
     _lang = (prefs.getString(_kLang) == 'en') ? Lang.en : Lang.vi;
+    _doctorName = (prefs.getString(_kDoctorName) ?? '').trim();
 
     _token = prefs.getString(_kAuthToken);
     final rawUser = prefs.getString(_kAuthUser);
@@ -225,9 +241,35 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> setDoctorName(String name) async {
+    final cleaned = name.trim();
+    if (_doctorName == cleaned) return;
+    _doctorName = cleaned;
+    if (cleaned.isEmpty) {
+      await _prefs?.remove(_kDoctorName);
+    } else {
+      await _prefs?.setString(_kDoctorName, cleaned);
+    }
+    notifyListeners();
+  }
+
   Future<void> completeOnboarding() async {
     _onboarded = true;
     await _prefs?.setBool(_kOnboarded, true);
+    notifyListeners();
+  }
+
+  /// Lets anyone test the full EnergyUp app immediately in Guest Mode
+  /// (stores check-ins, reflections, and doctor name locally on-device).
+  Future<void> continueAsGuest() async {
+    _guestMode = true;
+    _onboarded = true;
+    _token = null;
+    _user = null;
+    _lastSyncError = null;
+    await _prefs?.setBool(_kGuestMode, true);
+    await _prefs?.setBool(_kOnboarded, true);
+    _loadLocalDataForCurrentScope();
     notifyListeners();
   }
 
@@ -289,10 +331,12 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _applyAuthResult(AuthResult result) async {
+    _guestMode = false;
     _token = result.token;
     _user = result.user;
     _lastSyncError = null;
 
+    await _prefs?.remove(_kGuestMode);
     await _prefs?.setString(_kAuthToken, _token!);
     await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
 
@@ -378,6 +422,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _guestMode = false;
     _token = null;
     _user = null;
     _syncing = false;
@@ -386,6 +431,7 @@ class AppState extends ChangeNotifier {
     _checkIns.clear();
     _dailyReflections.clear();
 
+    await _prefs?.remove(_kGuestMode);
     await _prefs?.remove(_kAuthToken);
     await _prefs?.remove(_kAuthUser);
     notifyListeners();

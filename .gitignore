@@ -9,7 +9,6 @@ build/
 pubspec.lock
 
 android/.kotlin/
-
 # IDE
 .idea/
 .vscode/
@@ -19,7 +18,19 @@ android/.kotlin/
 .DS_Store
 Thumbs.db
 
-# Backend (Node.js)
+# Node.js Backend & Secrets
 backend/node_modules/
 backend/.env
 .env
+
+# Deployment local state
+.netlify/
+
+# Python RAG + Neural TTS Backend
+rag_backend/__pycache__/
+rag_backend/**/__pycache__/
+rag_backend/*.pyc
+rag_backend/tts_cache/
+.venv/
+venv/
+*.log
