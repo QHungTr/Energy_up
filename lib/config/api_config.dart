@@ -10,6 +10,14 @@ class ApiConfig {
       String.fromEnvironment('API_BASE_URL', defaultValue: '');
   static const String _envRagBaseUrl =
       String.fromEnvironment('RAG_BASE_URL', defaultValue: '');
+  static const String _envCloudTtsUrl = String.fromEnvironment(
+    'CLOUD_TTS_URL',
+    defaultValue: 'https://energyup-doctor.netlify.app/.netlify/functions/tts',
+  );
+
+  /// Public HTTPS female MP3 TTS endpoint (Netlify Function) used when local
+  /// FastAPI is unreachable (e.g. GitHub Pages on iPhone/iPad Safari).
+  static String get cloudTtsUrl => normalize(_envCloudTtsUrl);
 
   static String get defaultBaseUrl {
     if (_envBaseUrl.trim().isNotEmpty) {

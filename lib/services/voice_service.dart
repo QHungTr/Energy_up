@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import '../config/api_config.dart';
 import 'mic_permission.dart';
 import 'neural_audio.dart';
 import 'web_speech.dart';
@@ -219,6 +220,17 @@ class VoiceService {
     return true;
   }
 
+  /// Resolves the best female MP3 TTS endpoint:
+  /// - Local / custom RAG backend when reachable (`http://localhost:8000` or custom HTTPS)
+  /// - Public Cloud Female MP3 TTS Netlify Function on public HTTPS (fixes iPhone Safari!)
+  String? _effectiveTtsEndpoint() {
+    if (_isUsableBackend(ttsBaseUrl)) return ttsBaseUrl!.trim();
+    if (kIsWeb && ApiConfig.cloudTtsUrl.isNotEmpty) {
+      return ApiConfig.cloudTtsUrl;
+    }
+    return null;
+  }
+
   Future<void> speak(
     String text, {
     required bool isVi,
@@ -230,14 +242,10 @@ class VoiceService {
       return;
     }
 
-    final base = ttsBaseUrl;
-    final useCloudNeural = _isUsableBackend(base);
+    final ttsEndpoint = _effectiveTtsEndpoint();
 
-    // CRITICAL iOS SAFARI FIX: when speaking via native browser speechSynthesis
-    // (on public HTTPS GitHub Pages / Netlify without localhost backend),
-    // invoke WebSpeechBridge.speakNative() SYNCHRONOUSLY before ANY `await`
-    // so Safari keeps the user's tap gesture and plays at full loudspeaker volume!
-    if (!useCloudNeural && WebSpeechBridge.isSupported) {
+    // If no MP3 TTS endpoint exists at all, speak via synchronous browser speechSynthesis.
+    if (ttsEndpoint == null && WebSpeechBridge.isSupported) {
       _speakSeq++;
       final seq = _speakSeq;
       _neural.stop();
@@ -279,11 +287,11 @@ class VoiceService {
       onDone?.call();
     }
 
-    if (useCloudNeural) {
+    if (ttsEndpoint != null) {
       final clipped = _trimForNeural(cleaned);
       final lang = isVi ? 'vi' : 'en';
       final outcome = await _neural.playTts(
-        baseUrl: base!,
+        baseUrl: ttsEndpoint,
         text: clipped,
         lang: lang,
         onStart: () {

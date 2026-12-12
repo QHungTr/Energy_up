@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 class WebSpeechBridge {
   static bool get isSupported => false;
   static bool get isPublicHttps => false;
@@ -14,6 +16,16 @@ class WebSpeechBridge {
       false;
 
   static void stopNativeSpeech() {}
+
+  static bool playMp3Bytes({
+    required Uint8List bytes,
+    required void Function() onStart,
+    required void Function() onEnd,
+    required void Function() onError,
+  }) =>
+      false;
+
+  static void stopMp3() {}
 
   static void start({
     required String lang,

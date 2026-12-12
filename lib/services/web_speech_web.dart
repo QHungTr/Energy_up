@@ -1,4 +1,5 @@
 import 'dart:js_interop';
+import 'dart:typed_data';
 
 @JS('EnergyUpVoice.start')
 external void _jsStart(
@@ -32,6 +33,17 @@ external JSBoolean _jsSpeakNative(
 
 @JS('EnergyUpVoice.stopNativeSpeech')
 external void _jsStopNativeSpeech();
+
+@JS('EnergyUpVoice.playMp3Bytes')
+external void _jsPlayMp3Bytes(
+  JSUint8Array bytes,
+  JSFunction onStart,
+  JSFunction onEnd,
+  JSFunction onError,
+);
+
+@JS('EnergyUpVoice.stopMp3')
+external void _jsStopMp3();
 
 @JS('EnergyUpVoice')
 external JSAny? get _jsVoiceObj;
@@ -78,6 +90,33 @@ class WebSpeechBridge {
     if (_jsVoiceObj == null) return;
     try {
       _jsStopNativeSpeech();
+    } catch (_) {}
+  }
+
+  static bool playMp3Bytes({
+    required Uint8List bytes,
+    required void Function() onStart,
+    required void Function() onEnd,
+    required void Function() onError,
+  }) {
+    if (_jsVoiceObj == null) return false;
+    try {
+      _jsPlayMp3Bytes(
+        bytes.toJS,
+        (() => onStart()).toJS,
+        (() => onEnd()).toJS,
+        (() => onError()).toJS,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static void stopMp3() {
+    if (_jsVoiceObj == null) return;
+    try {
+      _jsStopMp3();
     } catch (_) {}
   }
 

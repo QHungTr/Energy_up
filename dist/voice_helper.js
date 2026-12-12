@@ -17,6 +17,276 @@
   let speakResumeTimer = null;
   let speakWatchdog = null;
 
+  // Persistent iPhone/iPad Safari-safe MP3 Audio Engine:
+  // 1) navigator.audioSession.type = 'playback' routes sound to main loudspeaker & bypasses iOS Silent switch
+  // 2) Persistent unlocked <audio playsinline> plays MP3 loudly even when iPhone side Mute switch is ON
+  // 3) Unlocked AudioContext.decodeAudioData() instant failover if <audio>.play() is blocked post-mic
+  const SILENT_WAV =
+    'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  let mp3Seq = 0;
+  let mp3AudioEl = null;
+  let mp3AudioElUnlocked = false;
+  let mp3UnlockInFlight = false;
+  let mp3ActiveBlobUrl = null;
+  let mp3Playing = false;
+  let sharedAudioCtx = null;
+  let activeBufferSource = null;
+
+  function setAudioSession(type) {
+    try {
+      if (navigator && navigator.audioSession && 'type' in navigator.audioSession) {
+        if (navigator.audioSession.type !== type) {
+          navigator.audioSession.type = type;
+        }
+      }
+    } catch (_) {}
+  }
+
+  function ensureMp3AudioEl() {
+    if (!mp3AudioEl) {
+      mp3AudioEl = document.createElement('audio');
+      mp3AudioEl.preload = 'auto';
+      mp3AudioEl.playsInline = true;
+      mp3AudioEl.setAttribute('playsinline', 'true');
+      mp3AudioEl.setAttribute('webkit-playsinline', 'true');
+    }
+    return mp3AudioEl;
+  }
+
+  function ensureSharedAudioCtx() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+        sharedAudioCtx = new Ctx();
+      }
+      return sharedAudioCtx;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function unlockAudioEngines(fromGesture) {
+    if (active) return;
+    setAudioSession('playback');
+
+    // 1. Unlock singleton Web Audio API context
+    try {
+      const ctx = ensureSharedAudioCtx();
+      if (ctx) {
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(function () {});
+        }
+        if (fromGesture) {
+          const buf = ctx.createBuffer(1, 1, 22050);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(ctx.destination);
+          src.start(0);
+        }
+      }
+    } catch (_) {}
+
+    // 2. Unlock persistent HTMLAudioElement (only while idle; retries cleanly until .play() resolves!)
+    try {
+      const el = ensureMp3AudioEl();
+      if (!mp3AudioElUnlocked && !mp3UnlockInFlight && !mp3Playing && (el.paused || !el.src)) {
+        mp3UnlockInFlight = true;
+        el.src = SILENT_WAV;
+        el.muted = false;
+        el.volume = 0.01;
+        const p = el.play();
+        if (p && typeof p.then === 'function') {
+          p.then(function () {
+            mp3UnlockInFlight = false;
+            mp3AudioElUnlocked = true;
+            if (el.src === SILENT_WAV) {
+              el.pause();
+              el.currentTime = 0;
+            }
+            el.volume = 1.0;
+          }).catch(function () {
+            mp3UnlockInFlight = false;
+            el.volume = 1.0;
+          });
+        } else {
+          mp3UnlockInFlight = false;
+        }
+      }
+    } catch (_) {
+      mp3UnlockInFlight = false;
+    }
+  }
+
+  // Capture official iOS Safari media-activation gestures (touchend, click, keydown)
+  ['touchend', 'click', 'keydown'].forEach(function (ev) {
+    try {
+      window.addEventListener(
+        ev,
+        function () {
+          unlockAudioEngines(true);
+        },
+        { capture: true, passive: true }
+      );
+    } catch (_) {}
+  });
+
+  function revokeMp3Blob() {
+    if (mp3ActiveBlobUrl) {
+      try { URL.revokeObjectURL(mp3ActiveBlobUrl); } catch (_) {}
+      mp3ActiveBlobUrl = null;
+    }
+  }
+
+  function stopMp3Playback() {
+    mp3Seq++;
+    mp3Playing = false;
+    if (activeBufferSource) {
+      try {
+        activeBufferSource.onended = null;
+        activeBufferSource.stop(0);
+        activeBufferSource.disconnect();
+      } catch (_) {}
+      activeBufferSource = null;
+    }
+    if (mp3AudioEl) {
+      try {
+        mp3AudioEl.onended = null;
+        mp3AudioEl.onerror = null;
+        mp3AudioEl.pause();
+        mp3AudioEl.currentTime = 0;
+      } catch (_) {}
+    }
+    revokeMp3Blob();
+  }
+
+  function playMp3ViaWebAudio(token, uint8Bytes, onStart, onEnd, onError) {
+    const ctx = ensureSharedAudioCtx();
+    if (!ctx) {
+      if (token === mp3Seq && onError) onError();
+      return;
+    }
+    try {
+      setAudioSession('playback');
+      const resumePromise =
+        ctx.state === 'suspended'
+          ? Promise.race([
+              ctx.resume(),
+              new Promise(function (_, reject) {
+                setTimeout(function () {
+                  reject(new Error('AudioContext resume timeout'));
+                }, 1500);
+              }),
+            ])
+          : Promise.resolve();
+      resumePromise
+        .then(function () {
+          if (token !== mp3Seq) return;
+          const copy = uint8Bytes.buffer.slice(
+            uint8Bytes.byteOffset,
+            uint8Bytes.byteOffset + uint8Bytes.byteLength
+          );
+          return new Promise(function (resolve, reject) {
+            const p = ctx.decodeAudioData(copy, resolve, reject);
+            if (p && typeof p.then === 'function') p.then(resolve, reject);
+          });
+        })
+        .then(function (decoded) {
+          if (!decoded || token !== mp3Seq) return;
+          const source = ctx.createBufferSource();
+          const gain = ctx.createGain();
+          gain.gain.value = 1.0;
+          source.buffer = decoded;
+          source.connect(gain);
+          gain.connect(ctx.destination);
+          activeBufferSource = source;
+          mp3Playing = true;
+          source.onended = function () {
+            if (activeBufferSource === source) activeBufferSource = null;
+            mp3Playing = false;
+            if (token === mp3Seq && onEnd) onEnd();
+          };
+          source.start(0);
+          if (onStart) onStart();
+        })
+        .catch(function () {
+          mp3Playing = false;
+          if (token === mp3Seq && onError) onError();
+        });
+    } catch (_) {
+      mp3Playing = false;
+      if (token === mp3Seq && onError) onError();
+    }
+  }
+
+  function playMp3Bytes(uint8Bytes, onStart, onEnd, onError) {
+    stopNativeSpeech();
+    stopMp3Playback();
+    const token = ++mp3Seq;
+    setAudioSession('playback');
+
+    let started = false;
+    let fallbackTriggered = false;
+
+    function triggerWebAudioFallback() {
+      if (fallbackTriggered || token !== mp3Seq) return;
+      fallbackTriggered = true;
+      revokeMp3Blob();
+      playMp3ViaWebAudio(token, uint8Bytes, onStart, onEnd, onError);
+    }
+
+    try {
+      const el = ensureMp3AudioEl();
+      const blob = new Blob([uint8Bytes], { type: 'audio/mpeg' });
+      const blobUrl = URL.createObjectURL(blob);
+      mp3ActiveBlobUrl = blobUrl;
+
+      el.onended = function () {
+        mp3Playing = false;
+        revokeMp3Blob();
+        if (token === mp3Seq && onEnd) onEnd();
+      };
+      el.onerror = function () {
+        if (!started) {
+          triggerWebAudioFallback();
+        } else {
+          mp3Playing = false;
+          revokeMp3Blob();
+          if (token === mp3Seq && onEnd) onEnd();
+        }
+      };
+
+      el.muted = false;
+      el.volume = 1.0;
+      el.src = blobUrl;
+      mp3Playing = true;
+
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(function () {
+            if (token !== mp3Seq) {
+              try { el.pause(); } catch (_) {}
+              return;
+            }
+            mp3AudioElUnlocked = true;
+            started = true;
+            if (onStart) onStart();
+          })
+          .catch(function () {
+            mp3Playing = false;
+            triggerWebAudioFallback();
+          });
+      } else {
+        started = true;
+        if (onStart) onStart();
+      }
+    } catch (_) {
+      mp3Playing = false;
+      triggerWebAudioFallback();
+    }
+  }
+
   function isUsableSttBase(url) {
     if (!url) return false;
     const low = String(url).trim().toLowerCase();
@@ -254,6 +524,7 @@
     active = null;
     if (!cur) return;
     lastMicEndedAt = Date.now();
+    setAudioSession('playback');
     if (cur.timer) clearTimeout(cur.timer);
     if (cur.rec) {
       try {
@@ -561,10 +832,17 @@
 
   window.EnergyUpVoice = {
     unlockSpeaker: function () {
-      // Only refresh voice catalog cleanly — NEVER queue a blank utterance right before speak!
+      unlockAudioEngines(true);
       refreshVoices();
     },
+    playMp3Bytes: function (uint8Bytes, onStart, onEnd, onError) {
+      playMp3Bytes(uint8Bytes, onStart, onEnd, onError);
+    },
+    stopMp3: function () {
+      stopMp3Playback();
+    },
     speakNative: function (text, lang, onStart, onEnd, onError) {
+      setAudioSession('playback');
       return speakNative(text, lang, onStart, onEnd, onError);
     },
     stopNativeSpeech: function () {
@@ -572,7 +850,9 @@
     },
     start: function (lang, sttBaseUrl, onReady, onPartial, onLevel, onProcessing, onFinal, onError) {
       stopNativeSpeech();
+      stopMp3Playback();
       cleanupActive(false);
+      setAudioSession('play-and-record');
       const token = ++seq;
       const validStt = isUsableSttBase(sttBaseUrl) ? sttBaseUrl : '';
       const opts = {
