@@ -67,12 +67,18 @@ async function connectDb(): Promise<typeof mongoose> {
         serverSelectionTimeoutMS: 8000,
         maxPoolSize: 5,
       })
-      .catch((err) => {
+      .finally(() => {
         connectPromise = null;
-        throw err;
       });
   }
-  return connectPromise;
+  await connectPromise;
+  if (mongoose.connection.readyState !== 1) {
+    await mongoose.connect(uri, {
+      serverSelectionTimeoutMS: 8000,
+      maxPoolSize: 5,
+    });
+  }
+  return mongoose;
 }
 
 const userSchema = new mongoose.Schema(
