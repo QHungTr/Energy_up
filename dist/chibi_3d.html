@@ -28,18 +28,24 @@
       position: absolute;
       top: 8px;
       left: 10px;
+      max-width: calc(100% - 20px);
       display: flex;
       align-items: center;
       gap: 6px;
       background: rgba(255, 252, 246, 0.92);
       border: 1px solid rgba(94, 158, 114, 0.34);
       color: #255A37;
-      font-size: 10.5px;
+      font-size: clamp(9.5px, 2.7vw, 11px);
       font-weight: 700;
       padding: 4px 10px;
       border-radius: 999px;
       pointer-events: none;
       box-shadow: 0 2px 10px rgba(46, 107, 66, 0.08);
+    }
+    #statusText {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .dot {
       width: 7px;
@@ -62,22 +68,31 @@
       bottom: 8px;
       left: 50%;
       transform: translateX(-50%);
+      width: max-content;
+      max-width: calc(100% - 14px);
       display: flex;
-      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 5px;
       z-index: 5;
     }
     .emote-btn {
       background: rgba(255, 252, 246, 0.92);
       border: 1px solid rgba(94, 158, 114, 0.34);
       color: #3B3028;
-      font-size: 10.5px;
+      font-size: clamp(9.5px, 2.7vw, 11px);
       font-weight: 600;
-      padding: 4px 9px;
+      padding: 5px 9px;
       border-radius: 999px;
       cursor: pointer;
       white-space: nowrap;
+      touch-action: manipulation;
       box-shadow: 0 2px 8px rgba(0,0,0,0.06);
       transition: transform 0.12s ease, background 0.12s ease;
+    }
+    @media (max-width: 360px) {
+      .emote-bar { gap: 4px; bottom: 6px; }
+      .emote-btn { font-size: 9.5px; padding: 4px 7px; }
     }
     .emote-btn:hover { background: #FFFFFF; transform: translateY(-1px); }
     .emote-btn:active { transform: scale(0.95); }
@@ -118,13 +133,25 @@
 
     // ---- SCENE & TFT STUDIO RENDERER ----
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(31, stage.clientWidth / Math.max(stage.clientHeight, 1), 0.1, 100);
-    camera.position.set(0, 1.56, 5.15);
-    camera.lookAt(0, 1.18, 0);
+    const camera = new THREE.PerspectiveCamera(31, Math.max(stage.clientWidth, 1) / Math.max(stage.clientHeight, 1), 0.1, 100);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(stage.clientWidth, stage.clientHeight);
+
+    function updateCameraFraming(rawW, rawH) {
+      const w = Math.max(rawW || 1, 1);
+      const h = Math.max(rawH || 1, 1);
+      const aspect = w / h;
+      camera.aspect = aspect;
+      // Pull camera back proportionally on narrow portrait viewports so pedestal & floating charm never crop
+      const widthScale = aspect < 1.0 ? 1.0 / Math.max(aspect, 0.56) : 1.0;
+      const dist = 5.15 * widthScale + (aspect < 0.85 ? 0.35 : 0);
+      camera.position.set(0, 1.56, dist);
+      camera.lookAt(0, h < 240 ? 1.24 : 1.18, 0);
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    updateCameraFraming(stage.clientWidth, stage.clientHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -906,11 +933,7 @@
     });
 
     window.addEventListener('resize', () => {
-      const w = stage.clientWidth;
-      const h = Math.max(stage.clientHeight, 1);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
+      updateCameraFraming(stage.clientWidth, stage.clientHeight);
     });
 
     // ---- ANIMATION LOOP ----

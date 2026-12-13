@@ -250,11 +250,12 @@ class _EmotionStepState extends State<_EmotionStep> {
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: list.length,
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
         mainAxisSpacing: 8,
         crossAxisSpacing: 8,
-        childAspectRatio: 1.5,
+        childAspectRatio:
+            MediaQuery.sizeOf(context).width < 390 ? 1.24 : 1.5,
       ),
       itemBuilder: (context, i) {
         final e = list[i];
@@ -366,11 +367,12 @@ class _TriggerStepState extends State<_TriggerStep> {
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: triggers.length,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 2.6,
+                    childAspectRatio:
+                        MediaQuery.sizeOf(context).width < 390 ? 2.15 : 2.6,
                   ),
                   itemBuilder: (context, i) {
                     final tr = triggers[i];

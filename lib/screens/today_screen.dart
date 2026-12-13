@@ -156,16 +156,19 @@ class TodayScreen extends StatelessWidget {
                   blurRadius: 20,
                   offset: const Offset(0, 6)),
             ],
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(Icons.add, size: 18),
-                const SizedBox(width: 8),
-                Text(s.todayCheckInNow,
-                    style: AppText.sans(
-                        size: 15, weight: FontWeight.w500, color: Colors.white)),
-              ],
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.add, size: 18),
+                  const SizedBox(width: 8),
+                  Text(s.todayCheckInNow,
+                      style: AppText.sans(
+                          size: 15, weight: FontWeight.w500, color: Colors.white)),
+                ],
+              ),
             ),
           ),
         ],
@@ -282,40 +285,49 @@ class TodayScreen extends StatelessWidget {
                 Expanded(
                   child: GradientButton(
                     colors: const [AppColors.lavender, AppColors.lavenderLight],
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 10),
                     radius: 16,
                     onTap: onStartCheckIn,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.add, size: 16),
-                        const SizedBox(width: 6),
-                        Text(s.todayCheckInAgain,
-                            style: AppText.sans(
-                                size: 14, weight: FontWeight.w500, color: Colors.white)),
-                      ],
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.add, size: 16),
+                          const SizedBox(width: 6),
+                          Text(s.todayCheckInAgain,
+                              style: AppText.sans(
+                                  size: 14, weight: FontWeight.w500, color: Colors.white)),
+                        ],
+                      ),
                     ),
                   ),
                 ),
                 const SizedBox(width: 8),
-                GestureDetector(
-                  onTap: onCloseTheDay,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-                    decoration: BoxDecoration(
-                      color: AppColors.lavender2.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.lavender2.withOpacity(0.4), width: 1.5),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.nightlight_round, size: 16, color: AppColors.belowText),
-                        const SizedBox(width: 6),
-                        Text(s.todayCloseTheDay,
-                            style: AppText.sans(
-                                size: 13, weight: FontWeight.w500, color: AppColors.belowText)),
-                      ],
+                Flexible(
+                  child: GestureDetector(
+                    onTap: onCloseTheDay,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                      decoration: BoxDecoration(
+                        color: AppColors.lavender2.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: AppColors.lavender2.withOpacity(0.4), width: 1.5),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.nightlight_round, size: 16, color: AppColors.belowText),
+                            const SizedBox(width: 6),
+                            Text(s.todayCloseTheDay,
+                                style: AppText.sans(
+                                    size: 13, weight: FontWeight.w500, color: AppColors.belowText)),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -400,8 +412,12 @@ class TodayScreen extends StatelessWidget {
                     Text('$dailyEnergy',
                         style: AppText.serif(size: 30, weight: FontWeight.w600, color: AppColors.text)),
                     const SizedBox(width: 8),
-                    Text('— ${s.levelName(dailyLevel.name)}',
-                        style: AppText.sans(size: 15, color: AppColors.muted)),
+                    Expanded(
+                      child: Text('— ${s.levelName(dailyLevel.name)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.sans(size: 15, color: AppColors.muted)),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -455,11 +471,13 @@ class TodayScreen extends StatelessWidget {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(s.todayReflectNow,
-                                style: AppText.sans(
-                                    size: 13,
-                                    weight: FontWeight.w500,
-                                    color: AppColors.lavender)),
+                            Flexible(
+                              child: Text(s.todayReflectNow,
+                                  style: AppText.sans(
+                                      size: 13,
+                                      weight: FontWeight.w500,
+                                      color: AppColors.lavender)),
+                            ),
                             const Icon(Icons.chevron_right, size: 14, color: AppColors.lavender),
                           ],
                         ),
@@ -525,8 +543,12 @@ class TodayScreen extends StatelessWidget {
                       Text('${c.score}',
                           style: AppText.serif(size: 16, weight: FontWeight.w600)),
                       const SizedBox(width: 6),
-                      Text('— ${s.levelName(lv.name)}',
-                          style: AppText.sans(size: 13, color: AppColors.muted)),
+                      Expanded(
+                        child: Text('— ${s.levelName(lv.name)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.sans(size: 13, color: AppColors.muted)),
+                      ),
                     ],
                   ),
                   if (c.reflection.isNotEmpty)

@@ -1146,27 +1146,28 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
 
   Widget _buildHeader(bool vi, String doctorName) {
     final micOk = _voice.micConnected;
+    final compact = MediaQuery.sizeOf(context).width < 390;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 9, 14, 5),
+      padding: EdgeInsets.fromLTRB(compact ? 10 : 14, 8, compact ? 10 : 14, 5),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            width: 38,
-            height: 38,
+            width: compact ? 34 : 38,
+            height: compact ? 34 : 38,
             padding: const EdgeInsets.all(2),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: AppColors.teal.withOpacity(0.32)),
             ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(9),
               child: Image.asset('assets/chibi_doctor.png', fit: BoxFit.contain),
             ),
           ),
-          const SizedBox(width: 9),
+          SizedBox(width: compact ? 7 : 9),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1175,7 +1176,8 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                   vi ? 'Trợ lý Sức khỏe' : 'Health Assistant',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppText.serif(size: 18.5, weight: FontWeight.w600),
+                  style: AppText.serif(
+                      size: compact ? 16.5 : 18.5, weight: FontWeight.w600),
                 ),
                 GestureDetector(
                   onTap: () => _showRenameDoctorDialog(vi),
@@ -1188,7 +1190,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: AppText.sans(
-                            size: 11,
+                            size: compact ? 10.5 : 11,
                             weight: FontWeight.w600,
                             color: AppColors.teal,
                           ),
@@ -1197,20 +1199,27 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                       const SizedBox(width: 4),
                       const Icon(Icons.edit_rounded,
                           size: 11.5, color: AppColors.teal),
-                      const SizedBox(width: 3),
-                      Text(
-                        vi ? 'Đổi tên' : 'Rename',
-                        style: AppText.sans(
-                          size: 10,
-                          color: AppColors.muted,
+                      if (!compact) ...[
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            vi ? 'Đổi tên' : 'Rename',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppText.sans(
+                              size: 10,
+                              color: AppColors.muted,
+                            ),
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                 ),
               ],
             ),
           ),
+          const SizedBox(width: 4),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -1223,7 +1232,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                       setState(() => _autoSpeak = !_autoSpeak);
                     },
                     child: Container(
-                      padding: const EdgeInsets.all(5.5),
+                      padding: EdgeInsets.all(compact ? 5 : 5.5),
                       margin: const EdgeInsets.only(right: 5),
                       decoration: BoxDecoration(
                         color: (_autoSpeak ? AppColors.teal : AppColors.muted2)
@@ -1238,7 +1247,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                         _autoSpeak
                             ? Icons.volume_up_rounded
                             : Icons.volume_off_rounded,
-                        size: 14,
+                        size: compact ? 13 : 14,
                         color: _autoSpeak ? AppColors.teal : AppColors.muted,
                       ),
                     ),
@@ -1298,6 +1307,8 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   }
 
   Widget _buildModeSwitch(bool vi) {
+    final compact = MediaQuery.sizeOf(context).width < 390;
+
     Widget tabBtn(_AiMode mode, IconData icon, String label) {
       final active = _mode == mode;
       return Expanded(
@@ -1312,31 +1323,33 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(vertical: 7.5, horizontal: 4),
+            padding: EdgeInsets.symmetric(
+                vertical: compact ? 6.5 : 7.5, horizontal: compact ? 3 : 4),
             decoration: BoxDecoration(
               color: active ? AppColors.teal : Colors.transparent,
               borderRadius: BorderRadius.circular(11),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon,
-                    size: 14,
-                    color: active ? Colors.white : AppColors.textSoft),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon,
+                      size: compact ? 13 : 14,
+                      color: active ? Colors.white : AppColors.textSoft),
+                  const SizedBox(width: 4),
+                  Text(
                     label,
                     maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                     style: AppText.sans(
-                      size: 10.8,
+                      size: compact ? 10.2 : 11,
                       weight: active ? FontWeight.w600 : FontWeight.w500,
                       color: active ? Colors.white : AppColors.textSoft,
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1344,7 +1357,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 2, 14, 7),
+      padding: EdgeInsets.fromLTRB(compact ? 10 : 14, 2, compact ? 10 : 14, 6),
       child: Container(
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
@@ -1494,49 +1507,74 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         _voice.isListening ||
         _voice.isProcessingSpeech;
     final showChatBox = _doctorChatUnlocked && !isTalkingOrBusy;
+    final screenSize = MediaQuery.sizeOf(context);
+    final compact = screenSize.width < 390 || screenSize.height < 700;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+      padding: EdgeInsets.fromLTRB(
+        compact ? 10 : 14,
+        0,
+        compact ? 10 : 14,
+        compact ? 8 : 12,
+      ),
       child: Column(
         children: [
-          // Hero 3D Doctor stage — clean, spacious, minimal text
+          // Hero 3D Doctor stage — never overflows even when mobile keyboard is open!
           Expanded(
             child: LayoutBuilder(
               builder: (context, constraints) {
-                final stageHeight = constraints.maxHeight.clamp(240.0, 440.0);
-                return Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF4A6B53).withOpacity(0.12),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
+                final availH = constraints.maxHeight;
+                if (availH < 64) {
+                  return Center(
+                    child: Text(
+                      doctorName,
+                      style: AppText.sans(
+                        size: 12,
+                        weight: FontWeight.w600,
+                        color: AppColors.teal,
                       ),
-                    ],
-                  ),
-                  child: Chibi3dView(
-                    mood: _currentChibiMood,
-                    lang: vi ? 'vi' : 'en',
-                    doctorName: doctorName,
-                    interactive: !_modalOpen,
-                    emote: _chibiEmote,
-                    emoteSeq: _chibiEmoteSeq,
+                    ),
+                  );
+                }
+                final stageHeight = availH.clamp(64.0, 480.0);
+                return Align(
+                  alignment: Alignment.center,
+                  child: Container(
                     height: stageHeight,
-                    onTap: () => _onChibiEmote('wave', vi),
-                    onEmote: (e) => _onChibiEmote(e, vi),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF4A6B53).withOpacity(0.12),
+                          blurRadius: 16,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    child: Chibi3dView(
+                      mood: _currentChibiMood,
+                      lang: vi ? 'vi' : 'en',
+                      doctorName: doctorName,
+                      interactive: !_modalOpen,
+                      emote: _chibiEmote,
+                      emoteSeq: _chibiEmoteSeq,
+                      height: stageHeight,
+                      onTap: () => _onChibiEmote('wave', vi),
+                      onEmote: (e) => _onChibiEmote(e, vi),
+                    ),
                   ),
                 );
               },
             ),
           ),
-          const SizedBox(height: 10),
+          SizedBox(height: compact ? 7 : 10),
 
           // Compact live voice caption (shows what user just said + natural AI doctor reply)
           if (_doctorLastReply.isNotEmpty || _doctorLastUserMsg.isNotEmpty) ...[
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              padding: EdgeInsets.symmetric(
+                  horizontal: compact ? 10 : 12, vertical: compact ? 7 : 9),
               decoration: BoxDecoration(
                 color: AppColors.paper,
                 borderRadius: BorderRadius.circular(14),
@@ -1569,7 +1607,8 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                           const SizedBox(height: 3),
                         ],
                         ConstrainedBox(
-                          constraints: const BoxConstraints(maxHeight: 82),
+                          constraints: BoxConstraints(
+                              maxHeight: compact ? 64 : 92),
                           child: SingleChildScrollView(
                             child: Text(
                               _chibiBusy && _doctorLastReply.isEmpty
@@ -1578,7 +1617,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                                       : '$doctorName is thinking...')
                                   : _doctorLastReply,
                               style: AppText.sans(
-                                size: 12.2,
+                                size: compact ? 11.8 : 12.2,
                                 height: 1.42,
                                 color: AppColors.text,
                               ),
@@ -2310,7 +2349,11 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
@@ -2327,7 +2370,6 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                   ),
                 ),
               ),
-              const Spacer(),
               Text(
                 c.baseRate,
                 style: AppText.sans(size: 9.8, color: AppColors.muted),
@@ -2420,10 +2462,10 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                     borderRadius: BorderRadius.circular(999),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 11, vertical: 6),
+                          horizontal: 11, vertical: 7),
                       decoration: BoxDecoration(
                         color: AppColors.paper,
-                        borderRadius: BorderRadius.circular(999),
+                        borderRadius: BorderRadius.circular(14),
                         border:
                             Border.all(color: AppColors.teal.withOpacity(0.28)),
                       ),
@@ -2513,11 +2555,13 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                         strokeWidth: 2, color: AppColors.teal),
                   ),
                   const SizedBox(width: 9),
-                  Text(
-                    vi
-                        ? 'Trợ lý Sức khỏe đang tìm thông tin…'
-                        : 'Health Assistant is checking guidance…',
-                    style: AppText.sans(size: 12, color: AppColors.muted),
+                  Expanded(
+                    child: Text(
+                      vi
+                          ? 'Trợ lý Sức khỏe đang tìm thông tin…'
+                          : 'Health Assistant is checking guidance…',
+                      style: AppText.sans(size: 12, color: AppColors.muted),
+                    ),
                   ),
                 ],
               ),

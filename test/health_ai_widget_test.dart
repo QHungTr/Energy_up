@@ -9,7 +9,10 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:angel/i18n/strings.dart';
+import 'package:angel/screens/auth_screen.dart';
 import 'package:angel/screens/health_ai_screen.dart';
+import 'package:angel/screens/home_shell.dart';
+import 'package:angel/screens/onboarding_screen.dart';
 import 'package:angel/services/rag_service.dart';
 import 'package:angel/services/voice_service.dart';
 import 'package:angel/state/app_state.dart';
@@ -198,5 +201,79 @@ void main() {
     await state.logout();
     expect(state.isGuest, isFalse);
     expect(state.canAccessApp, isFalse);
+  });
+
+  testWidgets('All core screens and HealthAi modes fit cleanly on small mobile (360x640) without overflow',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    // 1. Onboarding at 360x640
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: OnboardingScreen()),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    // 2. AuthScreen at 360x640
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: AuthScreen()),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    // 3. HomeShell (all 7 tabs including HealthAi & EnergyFunnel) at 360x640
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: HomeShell()),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    // Tap across bottom-nav tabs at 360px wide
+    for (final label in [
+      viStrings.navJournal,
+      viStrings.navEnergy,
+      viStrings.navInsights,
+      viStrings.navJourney,
+      viStrings.navHealthAi,
+      viStrings.navProfile,
+    ]) {
+      await tester.tap(find.text(label));
+      await tester.pump(const Duration(milliseconds: 280));
+      expect(tester.takeException(), isNull);
+    }
+
+    // Tap Symptoms and Health Q&A sub-tabs inside HealthAiScreen at 360px wide
+    await tester.tap(find.text(viStrings.navHealthAi));
+    await tester.pump(const Duration(milliseconds: 280));
+    await tester.tap(find.text('Triệu chứng'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Hỏi đáp'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Bác sĩ của bạn').last);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.takeException(), isNull);
+
+    // Also test HealthAiScreen with keyboard open / ultra-short height (360x340)
+    tester.view.physicalSize = const Size(360, 340);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
   });
 }

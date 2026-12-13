@@ -77,8 +77,10 @@ class _CloseTheDayScreenState extends State<CloseTheDayScreen> {
                         children: [
                           const Icon(Icons.nightlight_round, size: 24, color: AppColors.lavender),
                           const SizedBox(width: 10),
-                          Text(s.closeTitle,
-                              style: AppText.serif(size: 28, color: AppColors.text)),
+                          Expanded(
+                            child: Text(s.closeTitle,
+                                style: AppText.serif(size: 26, color: AppColors.text)),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -137,11 +139,12 @@ class _CloseTheDayScreenState extends State<CloseTheDayScreen> {
                               }),
                               if (scores.length > 1) ...[
                                 const Divider(height: 16),
-                                Row(
+                                Wrap(
+                                  spacing: 16,
+                                  runSpacing: 4,
                                   children: [
                                     Text('${s.closeRange}: $lowest – $highest',
                                         style: AppText.sans(size: 12, color: AppColors.muted)),
-                                    const SizedBox(width: 16),
                                     Text('${checkIns.length} ${s.todayCheckInsToday}',
                                         style: AppText.sans(size: 12, color: AppColors.muted)),
                                   ],

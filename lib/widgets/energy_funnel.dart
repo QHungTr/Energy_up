@@ -43,202 +43,222 @@ class EnergyFunnel extends StatelessWidget {
 
     const tubeHeight = 560.0;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Omega cap
-        Center(
-          child: Text(
-            'Omega',
-            style: AppText.serif(
-                size: 17, weight: FontWeight.w700, color: const Color(0xFF7A3FA0)),
+    return LayoutBuilder(builder: (context, constraints) {
+      final availW = constraints.maxWidth.isFinite
+          ? constraints.maxWidth
+          : MediaQuery.sizeOf(context).width - 68;
+      final compact = availW < 330;
+      final leftColW = compact ? 98.0 : (availW < 380 ? 112.0 : 124.0);
+      final rightColW = compact ? 36.0 : 46.0;
+      final gap = compact ? 4.0 : 6.0;
+      final labelFontSize = compact ? 11.5 : 13.0;
+      final zoneFontLarge = compact ? 13.5 : (availW < 380 ? 15.5 : 18.0);
+      final zoneFontSmall = compact ? 12.5 : (availW < 380 ? 14.0 : 16.0);
+
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Omega cap
+          Center(
+            child: Text(
+              'Omega',
+              style: AppText.serif(
+                  size: 17, weight: FontWeight.w700, color: const Color(0xFF7A3FA0)),
+            ),
           ),
-        ),
-        const SizedBox(height: 6),
-        SizedBox(
-          height: tubeHeight,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Left: level labels
-              SizedBox(
-                width: 124,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: levels.map((l) {
-                    final on = highlightLevel?.score == l.score;
-                    return GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => _showSuggestion(context, l),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              s.levelName(l.name),
-                              textAlign: TextAlign.right,
-                              maxLines: 2,
-                              style: AppText.sans(
-                                size: 13,
-                                height: 1.1,
-                                weight: on ? FontWeight.w800 : FontWeight.w600,
-                                color: on ? AppColors.text : AppColors.textSoft,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 5),
-                          Container(
-                            padding:
-                                const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                            decoration: BoxDecoration(
-                              color: l.auraInner.withOpacity(on ? 0.95 : 0.2),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              '${l.score}',
-                              style: AppText.sans(
-                                size: 11.5,
-                                weight: FontWeight.w700,
-                                color: on ? Colors.white : l.auraInner,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-              const SizedBox(width: 6),
-              // Center: the tube + zone labels
-              Expanded(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: CustomPaint(painter: _TubePainter()),
-                    ),
-                    for (final z in _zones)
-                      Align(
-                        alignment: Alignment(-0.22, z.frac * 2 - 1),
-                        child: Stack(
-                          alignment: Alignment.center,
+          const SizedBox(height: 6),
+          SizedBox(
+            height: tubeHeight,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Left: level labels
+                SizedBox(
+                  width: leftColW,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: levels.map((l) {
+                      final on = highlightLevel?.score == l.score;
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _showSuggestion(context, l),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
                           children: [
-                            // White outline so the label stays legible against every
-                            // hue in the tube, regardless of how light the gradient is.
-                            Text(
-                              z.label,
-                              textAlign: TextAlign.center,
-                              style: AppText.serif(
-                                size: z.frac < 0.5 ? 18 : 16,
-                                weight: FontWeight.w700,
-                              ).copyWith(
-                                foreground: Paint()
-                                  ..style = PaintingStyle.stroke
-                                  ..strokeWidth = 3.4
-                                  ..color = Colors.white,
+                            Flexible(
+                              child: Text(
+                                s.levelName(l.name),
+                                textAlign: TextAlign.right,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.sans(
+                                  size: labelFontSize,
+                                  height: 1.1,
+                                  weight: on ? FontWeight.w800 : FontWeight.w600,
+                                  color: on ? AppColors.text : AppColors.textSoft,
+                                ),
                               ),
                             ),
-                            Text(
-                              z.label,
-                              textAlign: TextAlign.center,
-                              style: AppText.serif(
-                                size: z.frac < 0.5 ? 18 : 16,
-                                weight: FontWeight.w700,
-                                color: AppColors.text,
+                            const SizedBox(width: 4),
+                            Container(
+                              padding: EdgeInsets.symmetric(
+                                  horizontal: compact ? 4.5 : 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: l.auraInner.withOpacity(on ? 0.95 : 0.2),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${l.score}',
+                                style: AppText.sans(
+                                  size: compact ? 10.5 : 11.5,
+                                  weight: FontWeight.w700,
+                                  color: on ? Colors.white : l.auraInner,
+                                ),
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    if (avgScore != null)
-                      ..._markerWidgets(
-                        top: _fracForScore(avgScore!) * tubeHeight,
-                        color: AppColors.text,
-                        label: _vi ? 'TB cả ngày' : 'Day avg',
-                        dashed: false,
-                        chipAbove: false,
-                      ),
-                    if (currentScore != null)
-                      ..._markerWidgets(
-                        top: _fracForScore(currentScore!) * tubeHeight,
-                        color: AppColors.pink,
-                        label: _vi ? 'Hiện tại' : 'Current',
-                        dashed: true,
-                        chipAbove: true,
-                      ),
-                  ],
+                      );
+                    }).toList(),
+                  ),
                 ),
+                SizedBox(width: gap),
+                // Center: the tube + zone labels
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: CustomPaint(painter: _TubePainter()),
+                      ),
+                      for (final z in _zones)
+                        Align(
+                          alignment: Alignment(-0.22, z.frac * 2 - 1),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                // White outline so the label stays legible against every
+                                // hue in the tube, regardless of how light the gradient is.
+                                Text(
+                                  z.label,
+                                  textAlign: TextAlign.center,
+                                  style: AppText.serif(
+                                    size: z.frac < 0.5 ? zoneFontLarge : zoneFontSmall,
+                                    weight: FontWeight.w700,
+                                  ).copyWith(
+                                    foreground: Paint()
+                                      ..style = PaintingStyle.stroke
+                                      ..strokeWidth = 3.2
+                                      ..color = Colors.white,
+                                  ),
+                                ),
+                                Text(
+                                  z.label,
+                                  textAlign: TextAlign.center,
+                                  style: AppText.serif(
+                                    size: z.frac < 0.5 ? zoneFontLarge : zoneFontSmall,
+                                    weight: FontWeight.w700,
+                                    color: AppColors.text,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      if (avgScore != null)
+                        ..._markerWidgets(
+                          top: _fracForScore(avgScore!) * tubeHeight,
+                          color: AppColors.text,
+                          label: _vi ? 'TB cả ngày' : 'Day avg',
+                          dashed: false,
+                          chipAbove: false,
+                        ),
+                      if (currentScore != null)
+                        ..._markerWidgets(
+                          top: _fracForScore(currentScore!) * tubeHeight,
+                          color: AppColors.pink,
+                          label: _vi ? 'Hiện tại' : 'Current',
+                          dashed: true,
+                          chipAbove: true,
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(width: gap),
+                // Right: rising / declining
+                SizedBox(
+                  width: rightColW,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _Direction(
+                        icon: Icons.arrow_upward_rounded,
+                        label: _vi ? 'Tăng' : 'Up',
+                        color: AppColors.teal,
+                      ),
+                      _Direction(
+                        icon: Icons.arrow_downward_rounded,
+                        label: _vi ? 'Giảm' : 'Down',
+                        color: AppColors.pink,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          // Alpha cap
+          Center(
+            child: Text(
+              'Alpha',
+              style: AppText.serif(
+                  size: 17, weight: FontWeight.w700, color: const Color(0xFFC23B2C)),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // Marker legend
+          if (currentScore != null || avgScore != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (currentScore != null)
+                    _LegendSwatch(
+                        dashed: true,
+                        color: AppColors.pink,
+                        label: _vi ? 'Hiện tại' : 'Current'),
+                  if (currentScore != null && avgScore != null) const SizedBox(width: 16),
+                  if (avgScore != null)
+                    _LegendSwatch(
+                        dashed: false,
+                        color: AppColors.text,
+                        label: _vi ? 'TB cả ngày' : 'Day avg'),
+                ],
               ),
+            ),
+          // Tap hint
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.touch_app_rounded, size: 16, color: AppColors.muted),
               const SizedBox(width: 6),
-              // Right: rising / declining
-              SizedBox(
-                width: 46,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _Direction(
-                      icon: Icons.arrow_upward_rounded,
-                      label: _vi ? 'Tăng' : 'Up',
-                      color: AppColors.teal,
-                    ),
-                    _Direction(
-                      icon: Icons.arrow_downward_rounded,
-                      label: _vi ? 'Giảm' : 'Down',
-                      color: AppColors.pink,
-                    ),
-                  ],
+              Flexible(
+                child: Text(
+                  _vi ? 'Chạm vào một mức để xem gợi ý' : 'Tap a level for a suggestion',
+                  textAlign: TextAlign.center,
+                  style: AppText.sans(
+                      size: 13, weight: FontWeight.w500, color: AppColors.muted),
                 ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 6),
-        // Alpha cap
-        Center(
-          child: Text(
-            'Alpha',
-            style: AppText.serif(
-                size: 17, weight: FontWeight.w700, color: const Color(0xFFC23B2C)),
-          ),
-        ),
-        const SizedBox(height: 12),
-        // Marker legend
-        if (currentScore != null || avgScore != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (currentScore != null)
-                  _LegendSwatch(
-                      dashed: true,
-                      color: AppColors.pink,
-                      label: _vi ? 'Hiện tại' : 'Current'),
-                if (currentScore != null && avgScore != null) const SizedBox(width: 16),
-                if (avgScore != null)
-                  _LegendSwatch(
-                      dashed: false,
-                      color: AppColors.text,
-                      label: _vi ? 'TB cả ngày' : 'Day avg'),
-              ],
-            ),
-          ),
-        // Tap hint
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.touch_app_rounded, size: 16, color: AppColors.muted),
-            const SizedBox(width: 6),
-            Text(
-              _vi ? 'Chạm vào một mức để xem gợi ý' : 'Tap a level for a suggestion',
-              style: AppText.sans(
-                  size: 13.5, weight: FontWeight.w500, color: AppColors.muted),
-            ),
-          ],
-        ),
-      ],
-    );
+        ],
+      );
+    });
   }
 
   void _showSuggestion(BuildContext context, HawkinsLevel l) {

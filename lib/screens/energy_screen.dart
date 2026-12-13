@@ -163,7 +163,8 @@ class EnergyScreen extends StatelessWidget {
                     physics: const NeverScrollableScrollPhysics(),
                     mainAxisSpacing: 12,
                     crossAxisSpacing: 12,
-                    childAspectRatio: 1.55,
+                    childAspectRatio:
+                        MediaQuery.sizeOf(context).width < 390 ? 1.38 : 1.55,
                     children: [
                       _StatCard(value: '$weeklyAvg', sub: s.levelName(weeklyAvgLevel.name), label: s.energyWeeklyAvg, color: AppColors.teal, bg: const Color(0xFFEAEFD8)),
                       _StatCard(value: '$avgCheckIns${s.energyPerDay}', sub: s.energyGentleConsistency, label: s.energyAvgCheckins, color: AppColors.lavender, bg: const Color(0xFFF4E6D2)),
@@ -322,8 +323,14 @@ class _StatCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: AppText.serif(size: 20, weight: FontWeight.w600, height: 1.2)),
           const SizedBox(height: 2),
-          Text(sub, style: AppText.sans(size: 11, weight: FontWeight.w600, color: color)),
-          Text(label, style: AppText.sans(size: 11, color: AppColors.muted)),
+          Text(sub,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.sans(size: 11, weight: FontWeight.w600, color: color)),
+          Text(label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.sans(size: 11, color: AppColors.muted)),
         ],
       ),
     );

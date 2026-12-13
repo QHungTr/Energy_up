@@ -1113,12 +1113,16 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           )
         else ...[
-          Text(
-            label,
-            style: AppText.sans(
-              size: 15.5,
-              weight: FontWeight.w600,
-              color: Colors.white,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.sans(
+                size: 15.5,
+                weight: FontWeight.w600,
+                color: Colors.white,
+              ),
             ),
           ),
           const SizedBox(width: 8),

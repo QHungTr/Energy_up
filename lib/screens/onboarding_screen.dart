@@ -75,18 +75,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               }),
             ),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 28),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: MediaQuery.of(context).size.height * 0.58,
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: MediaQuery.sizeOf(context).width < 390 ? 20 : 28,
                   ),
-                  child: Center(
-                    child: switch (_step) {
-                      0 => _WelcomeSlide(s: s),
-                      1 => _DisclaimerSlide(s: s),
-                      _ => _ScaleSlide(s: s),
-                    },
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: Center(
+                      child: switch (_step) {
+                        0 => _WelcomeSlide(s: s),
+                        1 => _DisclaimerSlide(s: s),
+                        _ => _ScaleSlide(s: s),
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -154,31 +158,38 @@ class _WelcomeSlide extends StatelessWidget {
       [s.onbReflect, Icons.menu_book_rounded, AppColors.pink],
       [s.onbGrow, Icons.auto_awesome_rounded, AppColors.gold],
     ];
+    final screenH = MediaQuery.sizeOf(context).height;
+    final logoH = screenH < 700 ? 155.0 : 210.0;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const BrandLogo(height: 230),
+        BrandLogo(height: logoH),
         const SizedBox(height: 10),
         Text(s.onbTagline,
             textAlign: TextAlign.center,
             style: AppText.serif(
                 size: 17, color: AppColors.lavender, style: FontStyle.italic)),
-        const SizedBox(height: 22),
+        SizedBox(height: screenH < 700 ? 14 : 22),
         Text(s.onbIntro,
             textAlign: TextAlign.center,
-            style: AppText.sans(size: 15.5, color: AppColors.textSoft, height: 1.7)),
-        const SizedBox(height: 28),
+            style: AppText.sans(size: 15, color: AppColors.textSoft, height: 1.65)),
+        SizedBox(height: screenH < 700 ? 18 : 26),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: steps.map((step) {
-            return Column(
-              children: [
-                _Medallion(icon: step[1] as IconData, color: step[2] as Color),
-                const SizedBox(height: 8),
-                Text(step[0] as String,
-                    style: AppText.sans(
-                        size: 12.5, weight: FontWeight.w600, color: AppColors.textSoft)),
-              ],
+            return Expanded(
+              child: Column(
+                children: [
+                  _Medallion(icon: step[1] as IconData, color: step[2] as Color),
+                  const SizedBox(height: 8),
+                  Text(step[0] as String,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.sans(
+                          size: 12, weight: FontWeight.w600, color: AppColors.textSoft)),
+                ],
+              ),
             );
           }).toList(),
         ),

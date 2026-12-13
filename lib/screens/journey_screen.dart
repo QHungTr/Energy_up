@@ -185,8 +185,10 @@ class JourneyScreen extends StatelessWidget {
                     crossAxisCount: 7,
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
+                    mainAxisSpacing:
+                        MediaQuery.sizeOf(context).width < 380 ? 5 : 8,
+                    crossAxisSpacing:
+                        MediaQuery.sizeOf(context).width < 380 ? 5 : 8,
                     children: monthDays.map((day) {
                       if (day == null) return const SizedBox.shrink();
                       final level = day.score > 0 ? getLevelForScore(day.score) : null;
@@ -233,12 +235,12 @@ class JourneyScreen extends StatelessWidget {
                     }).toList(),
                   ),
                   const SizedBox(height: 16),
-                  Row(
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 6,
                     children: [
                       _legend(const [Color(0xFFBBD9A8), AppColors.lavender], s.journeyCheckedIn, false),
-                      const SizedBox(width: 16),
                       _legend(null, s.journeyMissed, false),
-                      const SizedBox(width: 16),
                       _legend(null, s.journeyToday, true),
                     ],
                   ),
@@ -346,14 +348,22 @@ class JourneyScreen extends StatelessWidget {
             ),
             child: Icon(icon, color: Colors.white, size: 22),
           ),
-          const SizedBox(width: 12),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(value, style: AppText.serif(size: 24, weight: FontWeight.w600)),
-              Text(label, style: AppText.sans(size: 12, color: AppColors.muted)),
-            ],
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.serif(size: 24, weight: FontWeight.w600)),
+                Text(label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.sans(size: 12, color: AppColors.muted)),
+              ],
+            ),
           ),
         ],
       ),

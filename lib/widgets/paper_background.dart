@@ -39,7 +39,13 @@ class PaperBackground extends StatelessWidget {
           tint: tint,
           blob: blob ?? AppColors.tealSoft,
         ),
-        child: child,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: child,
+          ),
+        ),
       ),
     );
   }
