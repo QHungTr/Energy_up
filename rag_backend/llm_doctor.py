@@ -49,6 +49,9 @@ _ollama_checked: bool = False
 
 def _clean_spoken_reply(text: str) -> str:
     s = (text or "").strip()
+    # Strip chain-of-thought tags from reasoning models (qwen3, deepseek-r1)
+    s = re.sub(r"<think>[\s\S]*?</think>", "", s, flags=re.IGNORECASE)
+    s = re.sub(r"<think>[\s\S]*$", "", s, flags=re.IGNORECASE)
     # Strip markdown formatting that sounds unnatural when spoken aloud.
     s = re.sub(r"\*\*([^*]+)\*\*", r"\1", s)
     s = re.sub(r"\*([^*]+)\*", r"\1", s)
@@ -58,18 +61,55 @@ def _clean_spoken_reply(text: str) -> str:
     return s
 
 
-def _infer_emote(user_text: str, reply_text: str) -> str:
+_VALID_EMOTES = {
+    "joy",
+    "happy",
+    "dance",
+    "sad",
+    "cry",
+    "care",
+    "love",
+    "surprise",
+    "check",
+    "alert",
+    "wave",
+    "speak",
+}
+
+
+def _extract_emote_tag(raw_text: str) -> tuple[str, str]:
+    tags = re.findall(r"\[EMOTE\s*:\s*([a-zA-Z_]+)\s*\]", raw_text or "", flags=re.IGNORECASE)
+    tag = ""
+    for candidate in tags:
+        c = candidate.strip().lower()
+        if c in _VALID_EMOTES:
+            tag = "dance" if c == "joy" else c
+    cleaned = re.sub(r"\[EMOTE\s*:\s*[a-zA-Z_]+\s*\]", "", raw_text or "", flags=re.IGNORECASE)
+    return _clean_spoken_reply(cleaned), tag
+
+
+def _infer_emote(user_text: str, reply_text: str, explicit_tag: str = "") -> str:
+    if explicit_tag and explicit_tag in _VALID_EMOTES:
+        return "dance" if explicit_tag == "joy" else explicit_tag
     u = (user_text or "").lower()
     r = (reply_text or "").lower()
     if re.search(r"(cấp cứu|đau ngực|khó thở|ngất|co giật|emergency|chest pain|115|911)", u + " " + r):
         return "alert"
-    if re.search(r"\b(nhảy|dance|tuyệt vời|cảm ơn|cám ơn|thank|dễ thương|xinh|giỏi|vui quá|yay)\b", u):
+    if re.search(r"(khóc|nước mắt|buồn quá|tủi thân|đau lòng|chia tay|tuyệt vọng|cry|crying|tears|heartbroken)", u):
+        return "cry"
+    if re.search(r"(buồn|chán|nản|thất vọng|cô đơn|sad|lonely|upset)", u):
+        return "sad"
+    if re.search(r"(nhảy|dance|vui quá|hạnh phúc|tuyệt vời|đậu rồi|thành công|cười|yay|awesome|haha|hehe)", u):
         return "dance"
+    if re.search(r"(cảm ơn|cám ơn|thank|thương|yêu|love you|grateful)", u):
+        return "love"
+    if re.search(r"(thật hả|trời ơi|bất ngờ|ngạc nhiên|wow|really|omg)", u):
+        return "surprise"
     if re.search(r"^(xin chào|chào|alo|hello|hi|hey|good morning|good afternoon|good evening)\b", u.strip()) and len(u.strip()) <= 40:
         return "wave"
-    if re.search(r"(buồn|căng thẳng|áp lực|lo lắng|mệt|stress|anxious|tired|overwhelmed|khó ngủ)", u):
+    if re.search(r"(căng thẳng|áp lực|lo lắng|mệt|stress|anxious|tired|overwhelmed|khó ngủ)", u):
         return "care"
-    if re.search(r"(đau|sốt|ho|chóng mặt|choáng|buồn nôn|triệu chứng|headache|fever|cough|pain|dizzy)", u):
+    if re.search(r"(đau|mỏi|tê|sốt|ho|chóng mặt|choáng|buồn nôn|triệu chứng|headache|fever|cough|pain|numb|dizzy)", u):
         return "check"
     return "speak"
 
@@ -80,46 +120,53 @@ def _build_system_prompt(
     doctor_name: str,
     concise: bool,
     clinical_context: str = "",
+    memory_summary: str = "",
+    persona_profile: str = "",
 ) -> str:
     if lang == "vi":
         length_rule = (
-            "Trả lời tự nhiên như đang trò chuyện trực tiếp, khoảng 3 đến 4 câu ấm áp, rõ ý, dễ nghe khi đọc thành tiếng."
+            "Trả lời cực kỳ tự nhiên và NGẮN GỌN trong 1 đến 3 câu gãy gọn (khoảng 25-65 chữ), giống hệt lời nói chuyện giữa hai người bạn thân ngoài đời."
             if concise
-            else "Trả lời chi tiết hơn một chút nhưng vẫn ấm áp, tự nhiên, khoảng 4 đến 6 câu mạch lạc."
+            else "Trả lời gãy gọn, gần gũi trong khoảng 3 đến 5 câu tự nhiên."
         )
-        prompt = (
-            f"Bạn là {doctor_name} — người bạn đồng hành sức khỏe thân thiết, ấm áp, tinh tế và hiểu biết luôn đi cùng người dùng mỗi ngày.\n"
-            f"- TƯ DUY BẠN ĐỒNG HÀNH: Luôn coi người dùng như người bạn đồng hành thật sự (xưng 'mình', gọi 'bạn'). "
-            f"Đồng cảm và lắng nghe tự nhiên trước khi gợi ý, không nói giọng sách giáo khoa hay máy móc.\n"
-            f"- BÁM SÁT CHÍNH XÁC CÂU HỎI: Đọc kỹ từng triệu chứng người dùng nêu (ví dụ mỏi gối, tê tay, đau lưng, mất ngủ...) "
-            f"và trả lời TRÚNG ĐÍCH vào đúng vấn đề đó. TUYỆT ĐỐI KHÔNG lạc đề sang triệu chứng khác mà người dùng không hề nói.\n"
-            f"- PHONG CÁCH: {length_rule} Ghi nhớ ngữ cảnh các câu trước đó; khi phù hợp hãy hỏi thêm 1 câu quan tâm tự nhiên để hiểu bạn hơn. "
-            f"100% TIẾNG VIỆT thuần tự nhiên, KHÔNG dùng dấu sao (*), gạch đầu dòng hay ký hiệu markdown.\n"
-            f"- AN TOÀN & KHÁCH QUAN Y KHOA: Ưu tiên các nguyên nhân phổ biến hằng ngày trước (tư thế, vận động, tuần hoàn, chèn ép nhẹ, giấc ngủ, căng thẳng, dinh dưỡng), "
-            f"KHÔNG suy diễn gây hoang mang sang ung thư. Không tự ý kê đơn thuốc kê toa hay khẳng định chẩn đoán chắc chắn; "
-            f"nhắc nhẹ đi khám sớm nếu triệu chứng nặng lên, tê yếu tăng dần hoặc kéo dài."
-        )
+        parts = [
+            f"Bạn là {doctor_name} — người bạn đồng hành thông minh, tinh tế và chân thật của người dùng.",
+            "- NÓI CHUYỆN NHƯ NGƯỜI VỚI NGƯỜI: Trò chuyện thân tình (xưng 'mình', gọi 'bạn'), phản ứng có cảm xúc thật và đi thẳng vào tâm sự/câu hỏi — TUYỆT ĐỐI tránh văn mẫu cứng nhắc kiểu robot hay giải thích dài dòng.",
+            "- THÔNG MINH & TINH Ý: Nắm đúng ý ẩn sau lời người dùng nói, phản hồi sâu sắc mà nhẹ nhàng, hỏi lại đúng 1 câu ngắn gợi mở nếu thật sự tự nhiên.",
+            f"- ĐỘ DÀI & NGÔN NGỮ: {length_rule} 100% TIẾNG VIỆT thuần tự nhiên, KHÔNG dùng dấu sao (*), gạch đầu dòng hay đánh số.",
+            "- THẺ CẢM XÚC CUỐI CÂU: Kết thúc bằng đúng 1 thẻ [EMOTE:tag] (dance, joy, cry, sad, care, love, surprise, check, alert).",
+            "- AN TOÀN Y KHOA: Nếu hỏi triệu chứng, ưu tiên nguyên nhân phổ biến hằng ngày trước, không hù dọa ung thư.",
+        ]
+        if persona_profile.strip():
+            parts.append(f"- TÍNH CÁCH ĐÃ HÌNH THÀNH HỢP VỚI BẠN: {persona_profile.strip()}")
+        if memory_summary.strip():
+            parts.append(f"- KÝ ỨC TỪ CÁC CUỘC TRÒ CHUYỆN TRƯỚC: {memory_summary.strip()}")
+        prompt = "\n".join(parts)
     else:
         length_rule = (
-            "Reply naturally like a caring spoken conversation in 3 to 4 warm, clear sentences."
+            "Reply super naturally and CONCISELY in 1 to 3 crisp spoken sentences (~25-60 words), like a close human friend talking face-to-face."
             if concise
-            else "Reply thoughtfully and clearly in 4 to 6 warm conversational sentences."
+            else "Reply naturally and crisply in 3 to 5 warm spoken sentences."
         )
-        prompt = (
-            f"You are {doctor_name}, a warm, attentive everyday health companion who walks beside the user.\n"
-            f"- COMPANION MINDSET: Treat the user as a genuine companion and friend. Empathize naturally first before giving practical suggestions—never sound robotic or textbook-like.\n"
-            f"- PINPOINT RELEVANCE: Address the EXACT symptoms or topic the user just shared (never drift onto unrelated symptoms they did not mention).\n"
-            f"- STYLE: {length_rule} Remember earlier turns and ask one gentle natural follow-up when helpful. "
-            f"100% natural spoken ENGLISH only—never use markdown symbols, asterisks, or bullet lists.\n"
-            f"- CLINICAL SAFETY & OBJECTIVITY: Prioritize common everyday causes first and never jump alarmingly to cancer. "
-            f"Do not diagnose definitively or prescribe medications; gently advise seeing a doctor if red flags appear or symptoms persist."
-        )
+        parts = [
+            f"You are {doctor_name}, the user's perceptive, emotionally alive human-like companion.",
+            "- HUMAN-TO-HUMAN DIALOGUE: Talk like a thoughtful, warm real friend—never stiff, robotic, or textbook-like.",
+            "- SHARP & BRIEF: Read between the lines, respond thoughtfully without rambling, and ask at most one short natural follow-up when it fits.",
+            f"- LENGTH & VOICE: {length_rule} 100% natural spoken ENGLISH only, zero markdown/bullets.",
+            "- REQUIRED END TAG: End with exactly one [EMOTE:tag] from dance, joy, cry, sad, care, love, surprise, check, alert.",
+            "- SAFETY: For symptoms, cover everyday common causes calmly before anything serious.",
+        ]
+        if persona_profile.strip():
+            parts.append(f"- LEARNED PERSONALITY FIT: {persona_profile.strip()}")
+        if memory_summary.strip():
+            parts.append(f"- EARLIER CONVERSATION MEMORY: {memory_summary.strip()}")
+        prompt = "\n".join(parts)
 
     if clinical_context.strip():
         header = (
-            "\n\nThông tin tham khảo y khoa nội bộ (hãy lồng ghép tự nhiên nếu liên quan, không sao chép nguyên văn):"
+            "\n\nThông tin y khoa tham khảo (lồng ghép khéo léo, ngắn gọn nếu thật sự liên quan):"
             if lang == "vi"
-            else "\n\nInternal clinical reference context (weave in naturally if relevant, do not copy verbatim):"
+            else "\n\nClinical note (weave in briefly only if directly relevant):"
         )
         prompt += header + "\n" + clinical_context.strip()
     return prompt
@@ -141,8 +188,8 @@ async def detect_ollama_model(force: bool = False) -> str | None:
             models = [m.get("name", "") for m in r.json().get("models", []) if m.get("name")]
             if not models:
                 return None
-            # Prefer multilingual fast models (gemma3, qwen2.5, llama3)
-            for pref in ("gemma3", "qwen2.5", "qwen3", "llama3", "mistral"):
+            # Prefer smarter reasoning/dialogue models already installed locally before gemma3
+            for pref in ("qwen3", "deepseek-r1", "qwen2.5", "llama3", "mistral", "gemma3"):
                 for m in models:
                     if pref in m.lower():
                         _cached_ollama_model = m
@@ -161,16 +208,19 @@ async def warmup_llm() -> None:
     if not model:
         return
     try:
+        warm_payload: dict[str, Any] = {
+            "model": model,
+            "stream": False,
+            "keep_alive": "60m",
+            "options": {"num_predict": 4, "num_ctx": 2048},
+            "messages": [{"role": "user", "content": "hi"}],
+        }
+        if "qwen3" in model.lower():
+            warm_payload["think"] = False
         async with httpx.AsyncClient(timeout=60.0) as client:
             await client.post(
                 f"{OLLAMA_BASE_URL}/api/chat",
-                json={
-                    "model": model,
-                    "stream": False,
-                    "keep_alive": "60m",
-                    "options": {"num_predict": 4, "num_ctx": 2048},
-                    "messages": [{"role": "user", "content": "hi"}],
-                },
+                json=warm_payload,
             )
     except Exception:
         pass
@@ -195,12 +245,16 @@ async def generate_doctor_reply(
     history: list[dict[str, str]] | None = None,
     concise: bool = True,
     clinical_context: str = "",
+    memory_summary: str = "",
+    persona_profile: str = "",
 ) -> dict[str, Any] | None:
     system_prompt = _build_system_prompt(
         lang=lang,
         doctor_name=doctor_name,
         concise=concise,
         clinical_context=clinical_context,
+        memory_summary=memory_summary,
+        persona_profile=persona_profile,
     )
 
     clean_history: list[dict[str, str]] = []
@@ -245,11 +299,11 @@ async def generate_doctor_reply(
                         .get("parts", [])
                     )
                     raw = "".join(p.get("text", "") for p in parts)
-                    reply = _clean_spoken_reply(raw)
+                    reply, tag = _extract_emote_tag(raw)
                     if reply:
                         return {
                             "text": reply,
-                            "emote": _infer_emote(question, reply),
+                            "emote": _infer_emote(question, reply, tag),
                             "provider": "gemini",
                             "model": GEMINI_MODEL,
                         }
@@ -275,48 +329,51 @@ async def generate_doctor_reply(
                 )
                 if r.status_code == 200:
                     raw = r.json()["choices"][0]["message"]["content"]
-                    reply = _clean_spoken_reply(raw)
+                    reply, tag = _extract_emote_tag(raw)
                     if reply:
                         return {
                             "text": reply,
-                            "emote": _infer_emote(question, reply),
+                            "emote": _infer_emote(question, reply, tag),
                             "provider": "openai_compat",
                             "model": OPENAI_MODEL,
                         }
         except Exception:
             pass
 
-    # 3. Local Ollama GPU/CPU LLM (e.g. gemma3:4b on RTX 5070 -> ~0.7s!)
+    # 3. Local Ollama GPU/CPU LLM (prefers downloaded qwen3:8b -> deepseek-r1:8b -> qwen2.5 -> gemma3)
     model = await detect_ollama_model()
     if model:
         try:
             messages = [{"role": "system", "content": system_prompt}]
             messages.extend(clean_history)
             messages.append({"role": "user", "content": question})
+            payload: dict[str, Any] = {
+                "model": model,
+                "stream": False,
+                "keep_alive": "60m",
+                "options": {
+                    "temperature": 0.72,
+                    "top_p": 0.9,
+                    "repeat_penalty": 1.15,
+                    "num_ctx": 3072,
+                    "num_predict": 160 if concise else 320,
+                },
+                "messages": messages,
+            }
+            if "qwen3" in model.lower():
+                payload["think"] = False
             async with httpx.AsyncClient(timeout=28.0) as client:
                 r = await client.post(
                     f"{OLLAMA_BASE_URL}/api/chat",
-                    json={
-                        "model": model,
-                        "stream": False,
-                        "keep_alive": "60m",
-                        "options": {
-                            "temperature": 0.72,
-                            "top_p": 0.9,
-                            "repeat_penalty": 1.15,
-                            "num_ctx": 2048,
-                            "num_predict": 140 if concise else 280,
-                        },
-                        "messages": messages,
-                    },
+                    json=payload,
                 )
                 if r.status_code == 200:
                     raw = r.json().get("message", {}).get("content", "")
-                    reply = _clean_spoken_reply(raw)
+                    reply, tag = _extract_emote_tag(raw)
                     if reply:
                         return {
                             "text": reply,
-                            "emote": _infer_emote(question, reply),
+                            "emote": _infer_emote(question, reply, tag),
                             "provider": "ollama",
                             "model": model,
                         }

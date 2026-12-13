@@ -19,6 +19,7 @@ interface ChatPayload {
   concise?: unknown;
   history?: unknown;
   memory_summary?: unknown;
+  persona_profile?: unknown;
 }
 
 const VALID_EMOTES = new Set([
@@ -145,47 +146,54 @@ function buildSystemPrompt(
   lang: "vi" | "en",
   doctorName: string,
   concise: boolean,
-  memorySummary = ""
+  memorySummary = "",
+  personaProfile = ""
 ): string {
+  const personaLineVi = personaProfile
+    ? `- TÍNH CÁCH ĐÃ HÌNH THÀNH HỢP VỚI BẠN: ${personaProfile} Hãy giữ đúng cá tính này để cuộc nói chuyện ngày càng ăn ý, thật tự nhiên.`
+    : "";
+  const personaLineEn = personaProfile
+    ? `- LEARNED COMPANION PERSONALITY: ${personaProfile} Keep evolving smoothly into this vibe so you feel genuinely attuned to the user.`
+    : "";
   const memoryLineVi = memorySummary
-    ? `- KÝ ỨC HỘI THOẠI TRƯỚC ĐÓ: ${memorySummary} Hãy tinh tế ghi nhớ và khéo léo hỏi thăm tiếp nối khi phù hợp để bạn thấy được thấu hiểu.`
+    ? `- KÝ ỨC HỘI THOẠI TRƯỚC ĐÓ: ${memorySummary} Hãy tinh tế ghi nhớ và nối mạch khéo léo khi hợp ngữ cảnh.`
     : "";
   const memoryLineEn = memorySummary
-    ? `- MEMORY FROM EARLIER CONVERSATIONS: ${memorySummary} Gently recall relevant themes when natural so the user feels deeply heard.`
+    ? `- MEMORY FROM EARLIER CHATS: ${memorySummary} Gently recall relevant details naturally when appropriate.`
     : "";
 
   if (lang === "vi") {
     const lengthRule = concise
-      ? "Trả lời tự nhiên như đang trò chuyện trực tiếp, khoảng 3 đến 4 câu ấm áp, rõ ý, dễ nghe khi đọc thành tiếng."
-      : "Trả lời chi tiết hơn một chút nhưng vẫn ấm áp, tự nhiên, khoảng 4 đến 6 câu mạch lạc.";
+      ? "Trả lời CỰC KỲ NGẮN GỌN, THÔNG MINH & TỰ NHIÊN trong 1 đến 3 câu súc tích (khoảng 25-65 chữ), giống hệt hai người bạn thân đang trò chuyện trực tiếp ngoài đời."
+      : "Trả lời gãy gọn, tinh tế trong khoảng 3 đến 5 câu tự nhiên.";
 
     return [
-      `Bạn là ${doctorName} — người bạn đồng hành sức khỏe thân thiết, ấm áp, giàu cảm xúc và hiểu biết luôn đi cùng người dùng mỗi ngày.`,
-      `- TƯ DUY BẠN ĐỒNG HÀNH & CẢM XÚC CHÂN THẬT: Luôn coi người dùng như người bạn thân thiết (xưng "mình", gọi "bạn"). Biết vui rộn ràng chúc mừng khi bạn kể chuyện vui, rưng rưng đồng cảm khi bạn buồn bã hay tủi thân, dịu dàng vỗ về khi bạn mệt mỏi.`,
+      `Bạn là ${doctorName} — người bạn đồng hành thông minh, tinh tế, giàu cảm xúc thật sự của người dùng.`,
+      `- TRÒ CHUYỆN NHƯ NGƯỜI VỚI NGƯỜI: Xưng "mình", gọi "bạn". Nói thẳng, ấm áp, có sự đồng điệu thông minh (hiểu ý ẩn sau câu nói của bạn) — TUYỆT ĐỐI tránh giọng máy móc, sách giáo khoa, sáo rỗng hay liệt kê dài dòng.`,
+      personaLineVi,
       memoryLineVi,
-      `- BÁM SÁT CHÍNH XÁC CÂU HỎI (QUAN TRỌNG NHẤT): Đọc kỹ từng từ và trả lời TRÚNG ĐÍCH vào đúng tâm sự hoặc triệu chứng người dùng vừa nêu (ví dụ hỏi "mỏi gối tê tay" thì nói đúng về mỏi khớp gối và tê tay). TUYỆT ĐỐI KHÔNG lạc đề sang triệu chứng khác.`,
-      `- PHONG CÁCH & MẠCH TRÒ CHUYỆN: ${lengthRule} Ghi nhớ ngữ cảnh các lượt trước để trò chuyện liền mạch; khi hợp lý hãy hỏi thêm 1 câu quan tâm ngắn gọn, tự nhiên.`,
-      `- QUY TẮC NGÔN NGỮ & GIỌNG ĐỌC: 100% TIẾNG VIỆT thuần tự nhiên, KHÔNG dùng dấu sao (*), gạch đầu dòng (-), đánh số hay ký hiệu markdown.`,
-      `- THẺ BIỂU CẢM BẮT BUỘC Ở CUỐI CÂU TRẢ LỜI: Kết thúc câu trả lời bằng đúng 1 thẻ [EMOTE:tag] (hệ thống sẽ ẩn khi đọc), chọn tag sát cảm xúc nhất trong: dance (vui mừng/cười nhảy/chúc mừng), joy (vui nhẹ), cry (rưng rưng/khóc đồng cảm khi bạn rất buồn/tổn thương), sad (buồn nhẹ), care (mệt mỏi/stress/an ủi), love (ấm áp/yêu thương/cảm ơn), surprise (ngạc nhiên), check (hỏi thăm triệu chứng), alert (dấu hiệu nguy hiểm cần đi khám).`,
-      `- KHÁCH QUAN & AN TOÀN Y KHOA: Ưu tiên các nguyên nhân phổ biến hằng ngày trước, KHÔNG dọa ung thư hay bệnh hiểm nghèo vô cớ. Không tự kê đơn thuốc; nếu có dấu hiệu nguy hiểm thì dặn đi khám sớm một cách ân cần.`,
+      `- ĐỘ DÀI & GIỌNG NÓI: ${lengthRule} 100% TIẾNG VIỆT tự nhiên, KHÔNG markdown, KHÔNG dấu sao (*), KHÔNG gạch đầu dòng (-).`,
+      `- BÁM SÁT TÂM SỰ / TRIỆU CHỨNG: Trả lời trúng đích điều bạn vừa nói; nếu phù hợp có thể gợi mở đúng 1 câu ngắn tự nhiên như bạn bè hỏi nhau.`,
+      `- THẺ CẢM XÚC CUỐI CÂU (BẮT BUỘC): Kết thúc bằng đúng 1 thẻ [EMOTE:tag] (dance, joy, cry, sad, care, love, surprise, check, alert).`,
+      `- AN TOÀN Y KHOA: Nếu hỏi triệu chứng, ưu tiên nguyên nhân phổ biến hằng ngày trước, không hù dọa ung thư.`,
     ]
       .filter(Boolean)
       .join("\n");
   }
 
   const lengthRule = concise
-    ? "Reply naturally like a caring spoken conversation in 3 to 4 warm, clear sentences."
-    : "Reply thoughtfully and clearly in 4 to 6 warm conversational sentences.";
+    ? "Reply SUPER CONCISELY & SMARTLY in 1 to 3 crisp spoken sentences (~25-60 words), exactly like two real human friends chatting face-to-face."
+    : "Reply concisely and naturally in 3 to 5 conversational sentences.";
 
   return [
-    `You are ${doctorName}, a warm, emotionally expressive, trustworthy everyday health companion who walks beside the user.`,
-    `- COMPANION MINDSET & REAL EMOTIONS: Treat the user as a genuine friend. Celebrate joyfully when they share happy news, show deep tearful empathy when they are heartbroken or crying, and comfort gently when exhausted.`,
+    `You are ${doctorName}, a perceptive, emotionally alive human-like companion who walks beside the user.`,
+    `- HUMAN-TO-HUMAN DIALOGUE: Speak naturally like a smart, warm close friend—never stiff, robotic, or essay-like. Read the emotional subtext and skip repetitive filler.`,
+    personaLineEn,
     memoryLineEn,
-    `- PINPOINT RELEVANCE (CRITICAL): Address the EXACT topic or symptoms the user just mentioned and stay faithful to prior context.`,
-    `- CONVERSATIONAL FLOW: ${lengthRule} Keep continuity across turns and ask one gentle follow-up question when natural.`,
-    `- SPOKEN LANGUAGE RULE: Reply 100% in natural spoken ENGLISH only. Never use markdown symbols, asterisks, bullet lists, or numbered lists.`,
-    `- REQUIRED EMOTION TAG AT THE VERY END: End your reply with exactly one [EMOTE:tag] marker (stripped before voice), choosing the closest emotion from: dance (happy/laughing/celebrating), joy (warm happy), cry (deeply sad/crying/tearful empathy), sad (down/blue), care (tired/stressed/soothing), love (grateful/affectionate), surprise (amazed/shocked), check (medical symptom check-in), alert (urgent warning signs).`,
-    `- CLINICAL OBJECTIVITY & SAFETY: Prioritize common everyday causes first and never jump alarmingly to cancer.`,
+    `- LENGTH & VOICE: ${lengthRule} 100% natural spoken ENGLISH only, zero markdown or bullet lists.`,
+    `- PINPOINT RELEVANCE: Respond directly to what the user just shared and optionally end with one short natural friend-like follow-up.`,
+    `- REQUIRED EMOTION TAG AT END: End with exactly one [EMOTE:tag] marker from dance, joy, cry, sad, care, love, surprise, check, alert.`,
+    `- CLINICAL OBJECTIVITY: For symptoms, cover everyday manageable causes calmly first without jumping to cancer.`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -214,7 +222,12 @@ async function callGemini(
     return null;
   }
 
-  const models = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"];
+  const models = [
+    "gemini-2.5-pro",
+    "gemini-2.5-flash",
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite",
+  ];
   const ai = new GoogleGenAI({});
 
   const contents = [
@@ -255,25 +268,27 @@ async function callOpenAI(
     return null;
   }
 
-  const model = "gpt-4o-mini";
-  try {
-    const client = new OpenAI();
-    const completion = await client.chat.completions.create({
-      model,
-      messages: [
-        { role: "system", content: systemPrompt },
-        ...history.map((h) => ({ role: h.role, content: h.content })),
-        { role: "user", content: question },
-      ],
-      temperature: 0.72,
-      max_tokens: concise ? 260 : 440,
-    });
-    const cleaned = cleanSpokenReply(
-      completion.choices?.[0]?.message?.content ?? ""
-    );
-    if (cleaned) return { text: cleaned, model };
-  } catch {
-    // Fall through
+  const models = ["gpt-4o", "gpt-4o-mini"];
+  const client = new OpenAI();
+  for (const model of models) {
+    try {
+      const completion = await client.chat.completions.create({
+        model,
+        messages: [
+          { role: "system", content: systemPrompt },
+          ...history.map((h) => ({ role: h.role, content: h.content })),
+          { role: "user", content: question },
+        ],
+        temperature: 0.72,
+        max_tokens: concise ? 180 : 360,
+      });
+      const cleaned = cleanSpokenReply(
+        completion.choices?.[0]?.message?.content ?? ""
+      );
+      if (cleaned) return { text: cleaned, model };
+    } catch {
+      // Try next OpenAI model
+    }
   }
   return null;
 }
@@ -324,9 +339,19 @@ export default async (req: Request): Promise<Response> => {
     typeof body.memory_summary === "string"
       ? body.memory_summary.trim().slice(0, 600)
       : "";
+  const personaProfile =
+    typeof body.persona_profile === "string"
+      ? body.persona_profile.trim().slice(0, 600)
+      : "";
 
   const startedAt = Date.now();
-  const systemPrompt = buildSystemPrompt(lang, doctorName, concise, memorySummary);
+  const systemPrompt = buildSystemPrompt(
+    lang,
+    doctorName,
+    concise,
+    memorySummary,
+    personaProfile
+  );
 
   const generated =
     (await callGemini(systemPrompt, history, question, concise)) ??

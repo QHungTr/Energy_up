@@ -9,6 +9,7 @@ import '../models/auth_user.dart';
 import '../models/chat_conversation.dart';
 import '../models/check_in.dart';
 import '../services/api_service.dart';
+import '../services/emotion_analyzer.dart';
 import '../services/web_speech.dart';
 
 /// Central app store — holds user data, persists locally with shared_preferences,
@@ -25,6 +26,7 @@ class AppState extends ChangeNotifier {
   static const _kApiBaseUrl = 'angel.apiBaseUrl';
   static const _kDoctorName = 'angel.doctorName';
   static const _kGuestMode = 'angel.guestMode';
+  static const _kCompanionPersona = 'angel.companionPersona';
 
   SharedPreferences? _prefs;
   late final ApiService _api;
@@ -33,6 +35,7 @@ class AppState extends ChangeNotifier {
   bool _onboarded = false;
   bool _guestMode = false;
   String _doctorName = '';
+  CompanionPersona _companionPersona = const CompanionPersona();
   final List<CheckIn> _checkIns = [];
   // date (YYYY-MM-DD) -> end-of-day reflection text
   final Map<String, String> _dailyReflections = {};
@@ -54,6 +57,7 @@ class AppState extends ChangeNotifier {
   Strings get s => stringsFor(_lang);
   bool get onboarded => _onboarded;
   String get customDoctorName => _doctorName;
+  CompanionPersona get companionPersona => _companionPersona;
 
   String doctorDisplayName({bool? isVi}) {
     final trimmed = _doctorName.trim();
@@ -145,6 +149,9 @@ class AppState extends ChangeNotifier {
   String get _chatsStorageKey =>
       _user != null ? '$_kChatConversations.${_user!.id}' : _kChatConversations;
 
+  String get _personaStorageKey =>
+      _user != null ? '$_kCompanionPersona.${_user!.id}' : _kCompanionPersona;
+
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
     final prefs = _prefs!;
@@ -197,6 +204,16 @@ class AppState extends ChangeNotifier {
     _checkIns.clear();
     _dailyReflections.clear();
     _chatConversations.clear();
+    _companionPersona = const CompanionPersona();
+
+    final rawPersona = prefs.getString(_personaStorageKey);
+    if (rawPersona != null) {
+      try {
+        _companionPersona = CompanionPersona.fromJson(
+          jsonDecode(rawPersona) as Map<String, dynamic>,
+        );
+      } catch (_) {}
+    }
 
     final raw = prefs.getString(_checkInsStorageKey);
     if (raw != null) {
@@ -508,6 +525,7 @@ class AppState extends ChangeNotifier {
     _checkIns.clear();
     _dailyReflections.clear();
     _chatConversations.clear();
+    _companionPersona = const CompanionPersona();
 
     await _prefs?.remove(_kGuestMode);
     await _prefs?.remove(_kAuthToken);
@@ -687,6 +705,21 @@ class AppState extends ChangeNotifier {
       unawaited(_pushChatConversationToCloud(updated));
     }
     return updated;
+  }
+
+  Future<void> learnFromCompanionTurn({
+    required String userText,
+    required CompanionEmotion emotion,
+  }) async {
+    _companionPersona = _companionPersona.evolve(
+      userText: userText,
+      emotion: emotion,
+    );
+    await _prefs?.setString(
+      _personaStorageKey,
+      jsonEncode(_companionPersona.toJson()),
+    );
+    notifyListeners();
   }
 
   Future<void> deleteChatConversation(String conversationId) async {

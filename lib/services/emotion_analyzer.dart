@@ -305,3 +305,133 @@ class ConversationEmotionAnalyzer {
     return (text: cleaned, emote: tag);
   }
 }
+
+/// Dynamic, persistently learned companion personality shaped after every chat
+/// turn so the 3D AI gradually resonates with how the user talks and feels.
+class CompanionPersona {
+  final double warmth;
+  final double playfulness;
+  final double brevity;
+  final double depth;
+  final int turnsLearned;
+
+  const CompanionPersona({
+    this.warmth = 0.55,
+    this.playfulness = 0.45,
+    this.brevity = 0.65,
+    this.depth = 0.50,
+    this.turnsLearned = 0,
+  });
+
+  factory CompanionPersona.fromJson(Map<String, dynamic> json) =>
+      CompanionPersona(
+        warmth: ((json['warmth'] as num?)?.toDouble() ?? 0.55).clamp(0.0, 1.0),
+        playfulness:
+            ((json['playfulness'] as num?)?.toDouble() ?? 0.45).clamp(0.0, 1.0),
+        brevity:
+            ((json['brevity'] as num?)?.toDouble() ?? 0.65).clamp(0.0, 1.0),
+        depth: ((json['depth'] as num?)?.toDouble() ?? 0.50).clamp(0.0, 1.0),
+        turnsLearned: (json['turnsLearned'] as num?)?.toInt() ?? 0,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'warmth': warmth,
+        'playfulness': playfulness,
+        'brevity': brevity,
+        'depth': depth,
+        'turnsLearned': turnsLearned,
+      };
+
+  /// Updates trait weights gradually after each real conversation turn.
+  CompanionPersona evolve({
+    required String userText,
+    required CompanionEmotion emotion,
+  }) {
+    final clean = userText.trim();
+    final low = clean.toLowerCase();
+    var w = warmth;
+    var p = playfulness;
+    var b = brevity;
+    var d = depth;
+
+    const step = 0.07;
+
+    if (emotion == CompanionEmotion.cry ||
+        emotion == CompanionEmotion.sad ||
+        emotion == CompanionEmotion.care ||
+        emotion == CompanionEmotion.love) {
+      w = (w + step * 1.4).clamp(0.15, 0.98);
+      d = (d + step * 0.9).clamp(0.15, 0.98);
+      p = (p - step * 0.4).clamp(0.15, 0.95);
+    } else if (emotion == CompanionEmotion.dance ||
+        emotion == CompanionEmotion.joy ||
+        emotion == CompanionEmotion.surprise) {
+      p = (p + step * 1.4).clamp(0.15, 0.98);
+      w = (w + step * 0.7).clamp(0.15, 0.98);
+    }
+
+    if (RegExp(r'(haha|hehe|hihi|😂|🤣|😄|🥳|đỉnh|vui quá|yay)').hasMatch(low)) {
+      p = (p + step).clamp(0.15, 0.98);
+    }
+
+    if (clean.length <= 55) {
+      b = (b + step * 0.9).clamp(0.20, 0.98);
+    } else if (clean.length >= 120) {
+      b = (b - step * 0.5).clamp(0.20, 0.95);
+      d = (d + step * 1.1).clamp(0.20, 0.98);
+    }
+
+    return CompanionPersona(
+      warmth: double.parse(w.toStringAsFixed(3)),
+      playfulness: double.parse(p.toStringAsFixed(3)),
+      brevity: double.parse(b.toStringAsFixed(3)),
+      depth: double.parse(d.toStringAsFixed(3)),
+      turnsLearned: turnsLearned + 1,
+    );
+  }
+
+  /// Short human-readable personality tag shown on the 3D Companion card.
+  String badgeLabel({required bool vi}) {
+    if (turnsLearned == 0) {
+      return vi ? 'Tính cách: Đang đồng điệu cùng bạn' : 'Persona: Attuning to you';
+    }
+    final String style;
+    if (playfulness >= 0.60 && warmth >= 0.58) {
+      style = vi ? 'Hóm hỉnh & Ấm áp' : 'Playful & Warm';
+    } else if (warmth >= 0.65 && depth >= 0.58) {
+      style = vi ? 'Dịu dàng & Thấu cảm' : 'Tender & Deep';
+    } else if (playfulness >= 0.60) {
+      style = vi ? 'Vui tính & Tích cực' : 'Upbeat & Playful';
+    } else if (depth >= 0.62) {
+      style = vi ? 'Điềm tĩnh & Sâu sắc' : 'Thoughtful & Grounded';
+    } else if (brevity >= 0.68) {
+      style = vi ? 'Nhanh nhạy & Gần gũi' : 'Crisp & Attentive';
+    } else {
+      style = vi ? 'Chân thành & Tinh tế' : 'Warm & Perceptive';
+    }
+    return vi ? 'Tính cách: $style' : 'Persona: $style';
+  }
+
+  /// Compact prompt instruction passed to LLM endpoints so tone matches the user.
+  String toPromptProfile({required bool vi}) {
+    final traits = <String>[];
+    if (warmth >= 0.62) {
+      traits.add(vi ? 'rất ấm áp, dịu dàng và giàu sự vỗ về' : 'deeply warm and comforting');
+    }
+    if (playfulness >= 0.58) {
+      traits.add(vi ? 'tự nhiên pha chút vui tươi, hóm hỉnh như bạn thân' : 'lightly playful and upbeat like a close friend');
+    }
+    if (depth >= 0.58) {
+      traits.add(vi ? 'tinh tế, thấu cảm chiều sâu tâm lý' : 'emotionally perceptive and thoughtful');
+    }
+    if (brevity >= 0.65) {
+      traits.add(vi ? 'trò chuyện súc tích 1-3 câu tự nhiên, không dông dài' : 'crisp 1-3 sentence conversational flow without rambling');
+    }
+    if (traits.isEmpty) {
+      traits.add(vi ? 'chân thành, tự nhiên và lắng nghe khéo léo' : 'genuine, warm, and naturally attentive');
+    }
+    return vi
+        ? 'Sau $turnsLearned lượt tâm sự, phong cách hợp nhất với bạn là: ${traits.join(', ')}.'
+        : 'After $turnsLearned turns together, your matched persona is: ${traits.join(', ')}.';
+  }
+}

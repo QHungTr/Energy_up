@@ -36,6 +36,7 @@ class VoiceService {
   String _mobileCaptured = '';
   ValueChanged<String>? _mobileOnFinal;
   ValueChanged<String>? _mobileOnError;
+  ValueChanged<String>? _mobileOnErrorCode;
 
   VoiceService({this.ttsBaseUrl});
 
@@ -421,6 +422,7 @@ class VoiceService {
     required ValueChanged<String> onResult,
     required ValueChanged<String> onFinal,
     required ValueChanged<String> onError,
+    ValueChanged<String>? onErrorCode,
   }) async {
     // 1. WEB PATH: MUST invoke WebSpeechBridge.start() SYNCHRONOUSLY inside
     //    the user tap (ZERO awaits beforehand!) so iPhone Safari grants mic access!
@@ -484,6 +486,7 @@ class VoiceService {
           _processingSpeech = false;
           _inputLevel = 0.0;
           onListeningStateChanged?.call();
+          onErrorCode?.call(code.toLowerCase());
           onError(_formatMicError(code, isVi));
         },
       );
@@ -511,6 +514,7 @@ class VoiceService {
     _mobileCaptured = '';
     _mobileOnFinal = onFinal;
     _mobileOnError = onError;
+    _mobileOnErrorCode = onErrorCode;
 
     try {
       _stt ??= SpeechToText();
@@ -525,6 +529,9 @@ class VoiceService {
                 _mobileCaptured = '';
                 if (text.isNotEmpty) {
                   _mobileOnFinal?.call(text);
+                } else {
+                  _mobileOnErrorCode?.call('no-speech');
+                  _mobileOnError?.call(_formatMicError('no-speech', _mobileIsVi));
                 }
               }
             }
@@ -532,6 +539,7 @@ class VoiceService {
           onError: (err) {
             _listening = false;
             onListeningStateChanged?.call();
+            _mobileOnErrorCode?.call(err.errorMsg.toLowerCase());
             _mobileOnError?.call(_formatMicError(err.errorMsg, _mobileIsVi));
           },
         );

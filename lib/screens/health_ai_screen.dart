@@ -38,7 +38,14 @@ class _ChatExchange {
 /// 2. Objective prevalence-weighted multi-disease symptom assessment.
 /// 3. General Health Assistant Q&A with explicit device microphone permission & TTS voice.
 class HealthAiScreen extends StatefulWidget {
-  const HealthAiScreen({super.key});
+  final VoiceService? voiceService;
+  final RagService? ragService;
+
+  const HealthAiScreen({
+    super.key,
+    this.voiceService,
+    this.ragService,
+  });
 
   @override
   State<HealthAiScreen> createState() => _HealthAiScreenState();
@@ -59,6 +66,10 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   // Voice & Mic permission state
   bool _autoSpeak = true;
   bool _micDialogConfirmed = false;
+  bool _micHandsFree = false;
+  bool _handsFreeVi = true;
+  Timer? _handsFreeIdleTimer;
+  static const _kHandsFreeTimeout = Duration(seconds: 15);
   String? _voiceBanner;
   String? _speakingId;
   int _offlineTurn = 0;
@@ -125,8 +136,9 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   @override
   void initState() {
     super.initState();
-    _rag = RagService(baseUrl: ApiConfig.defaultRagBaseUrl);
-    _voice = VoiceService(ttsBaseUrl: ApiConfig.defaultRagBaseUrl)
+    _rag = widget.ragService ?? RagService(baseUrl: ApiConfig.defaultRagBaseUrl);
+    _voice = widget.voiceService ?? VoiceService(ttsBaseUrl: ApiConfig.defaultRagBaseUrl);
+    _voice
       ..onSpeakingStateChanged = () {
         if (!mounted) return;
         setState(() {
@@ -154,6 +166,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   @override
   void dispose() {
     _emotionResetTimer?.cancel();
+    _handsFreeIdleTimer?.cancel();
     _voice.dispose();
     _qaCtrl.dispose();
     _symptomCtrl.dispose();
@@ -406,14 +419,62 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     return true;
   }
 
-  /// Starts or submits voice recognition synchronously inside the tap gesture
-  /// (critical for iPhone/iPad Safari webkitSpeechRecognition!).
-  Future<void> _toggleVoiceInput(bool vi) async {
-    if (_voice.isListening) {
-      await _voice.stopListening(submit: true);
-      return;
+  void _armHandsFreeIdleTimer() {
+    _handsFreeIdleTimer?.cancel();
+    if (!_micHandsFree) return;
+    _handsFreeIdleTimer = Timer(_kHandsFreeTimeout, () {
+      if (!mounted || !_micHandsFree) return;
+      _micHandsFree = false;
+      unawaited(_voice.stopListening(submit: false));
+      setState(() {
+        _voiceBanner = _handsFreeVi
+            ? 'Đã tự tắt mic sau 15 giây im lặng. Bấm mic để bật lại nhé!'
+            : 'Mic paused after 15s of silence. Tap mic to resume.';
+      });
+    });
+  }
+
+  void _cancelHandsFreeIdleTimer() {
+    _handsFreeIdleTimer?.cancel();
+    _handsFreeIdleTimer = null;
+  }
+
+  void _disableHandsFree({String? banner}) {
+    _cancelHandsFreeIdleTimer();
+    _micHandsFree = false;
+    if (banner != null && mounted) {
+      setState(() => _voiceBanner = banner);
     }
+  }
+
+  void _resumeHandsFreeAfterReply(bool vi) {
+    if (!mounted || !_micHandsFree || _modalOpen) return;
+    Future.delayed(const Duration(milliseconds: 220), () {
+      if (!mounted ||
+          !_micHandsFree ||
+          _modalOpen ||
+          _voice.isSpeaking ||
+          _voice.isListening ||
+          _chibiBusy ||
+          _sendingQa ||
+          _assessing) {
+        return;
+      }
+      _handsFreeVi = vi;
+      _armHandsFreeIdleTimer();
+      unawaited(_beginListenSession(vi, resetIdleTimer: true));
+    });
+  }
+
+  Future<void> _beginListenSession(
+    bool vi, {
+    required bool resetIdleTimer,
+  }) async {
     if (_voice.isProcessingSpeech) return;
+    _handsFreeVi = vi;
+    if (resetIdleTimer && _micHandsFree) {
+      _armHandsFreeIdleTimer();
+    }
 
     final targetCtrl = _mode == _AiMode.symptoms
         ? _symptomCtrl
@@ -421,11 +482,16 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
             ? _chibiCtrl
             : _qaCtrl;
 
+    var lastErrorCode = '';
+
     // Invoke startListening SYNCHRONOUSLY before any await so iOS Safari keeps user activation!
     final listenFuture = _voice.startListening(
       isVi: vi,
       onResult: (words) {
         if (!mounted) return;
+        if (words.trim().isNotEmpty && _micHandsFree) {
+          _armHandsFreeIdleTimer();
+        }
         setState(() {
           targetCtrl.text = words;
           targetCtrl.selection = TextSelection.fromPosition(
@@ -444,8 +510,14 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       },
       onFinal: (finalText) {
         if (!mounted) return;
+        _cancelHandsFreeIdleTimer();
         final text = finalText.trim();
-        if (text.isEmpty) return;
+        if (text.isEmpty) {
+          if (_micHandsFree) {
+            _armHandsFreeIdleTimer();
+          }
+          return;
+        }
         if (_mode == _AiMode.symptoms) {
           _symptomCtrl.text = text;
           _runSymptomAssessment(vi);
@@ -457,8 +529,34 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
           _sendQaQuestion(vi, text);
         }
       },
+      onErrorCode: (code) {
+        lastErrorCode = code.toLowerCase();
+      },
       onError: (msg) {
         if (!mounted) return;
+        final isTransientSilence = lastErrorCode == 'no-speech' ||
+            lastErrorCode == 'speech_timeout' ||
+            lastErrorCode == 'aborted';
+        if (_micHandsFree &&
+            isTransientSilence &&
+            (_handsFreeIdleTimer?.isActive ?? false)) {
+          // Browser STT ended early due to pause, but 15s window is still open -> auto-resume silently!
+          Future.delayed(const Duration(milliseconds: 120), () {
+            if (!mounted ||
+                !_micHandsFree ||
+                _modalOpen ||
+                _voice.isSpeaking ||
+                _voice.isListening ||
+                _chibiBusy ||
+                _sendingQa ||
+                _assessing) {
+              return;
+            }
+            unawaited(_beginListenSession(_handsFreeVi, resetIdleTimer: false));
+          });
+          return;
+        }
+        _disableHandsFree();
         setState(() {
           _voiceBanner = msg;
           if (_mode == _AiMode.chibi3d) {
@@ -471,6 +569,26 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       setState(() => _voiceBanner = null);
     }
     await listenFuture;
+  }
+
+  /// Starts or stops 1-tap continuous hands-free voice input synchronously inside the tap gesture
+  /// (critical for iPhone/iPad Safari webkitSpeechRecognition!).
+  Future<void> _toggleVoiceInput(bool vi) async {
+    if (_micHandsFree || _voice.isListening) {
+      final hasWords = _voice.liveTranscript.trim().isNotEmpty;
+      _disableHandsFree();
+      setState(() {});
+      await _voice.stopListening(submit: hasWords);
+      return;
+    }
+    if (_voice.isProcessingSpeech) return;
+
+    setState(() {
+      _micHandsFree = true;
+      _handsFreeVi = vi;
+      _voiceBanner = null;
+    });
+    await _beginListenSession(vi, resetIdleTimer: true);
   }
 
   Future<void> _showRenameDoctorDialog(bool vi) async {
@@ -669,6 +787,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   }
 
   void _startNewConversation(_AiMode targetMode) {
+    _disableHandsFree();
     _voice.stopSpeaking();
     _voice.stopListening(submit: false);
     setState(() {
@@ -1231,12 +1350,15 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       todayCheckIns: app.todayCheckIns,
       vi: vi,
     );
+    final persona = app.companionPersona;
+    final personaProfile = persona.toPromptProfile(vi: vi);
     final preEmotion = ConversationEmotionAnalyzer.analyzeTurn(
       userText: q,
       recentHistory: historySnapshot,
     );
 
     _emotionResetTimer?.cancel();
+    _cancelHandsFreeIdleTimer();
     setState(() {
       _chibiBusy = true;
       _chibiAlert = preEmotion == CompanionEmotion.alert;
@@ -1258,6 +1380,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
             concise: true,
             history: historySnapshot,
             memorySummary: memoryInsight.promptSummary,
+            personaProfile: personaProfile,
           );
         } catch (_) {
           if (ApiConfig.cloudChatUrl.isEmpty) rethrow;
@@ -1269,6 +1392,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
             concise: true,
             history: historySnapshot,
             memorySummary: memoryInsight.promptSummary,
+            personaProfile: personaProfile,
           );
         }
       } else if (ApiConfig.cloudChatUrl.isNotEmpty) {
@@ -1280,6 +1404,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
           concise: true,
           history: historySnapshot,
           memorySummary: memoryInsight.promptSummary,
+          personaProfile: personaProfile,
         );
       } else {
         throw const RagException('offline_public_web');
@@ -1301,6 +1426,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
           : serverEmoteHint;
 
       _recordDoctorTurn(q, spoken);
+      unawaited(app.learnFromCompanionTurn(userText: q, emotion: detectedEmotion));
       unawaited(
         _saveTurnToHistory(
           isDoctorMode: true,
@@ -1328,11 +1454,15 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
           spoken,
           vi,
           onDone: () {
-            if (mounted) setState(() => _doctorChatUnlocked = true);
+            if (mounted) {
+              setState(() => _doctorChatUnlocked = true);
+              _resumeHandsFreeAfterReply(vi);
+            }
           },
         );
       } else {
         setState(() => _doctorChatUnlocked = true);
+        _resumeHandsFreeAfterReply(vi);
       }
     } catch (_) {
       if (!mounted) return;
@@ -1342,6 +1472,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         docName: docName,
         history: historySnapshot,
         memory: memoryInsight,
+        persona: persona,
       );
       final detectedEmotion = ConversationEmotionAnalyzer.analyzeTurn(
         userText: q,
@@ -1350,6 +1481,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         recentHistory: historySnapshot,
       );
       _recordDoctorTurn(q, local.answer);
+      unawaited(app.learnFromCompanionTurn(userText: q, emotion: detectedEmotion));
       unawaited(
         _saveTurnToHistory(
           isDoctorMode: true,
@@ -1377,11 +1509,15 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
           local.answer,
           vi,
           onDone: () {
-            if (mounted) setState(() => _doctorChatUnlocked = true);
+            if (mounted) {
+              setState(() => _doctorChatUnlocked = true);
+              _resumeHandsFreeAfterReply(vi);
+            }
           },
         );
       } else {
         setState(() => _doctorChatUnlocked = true);
+        _resumeHandsFreeAfterReply(vi);
       }
     } finally {
       if (mounted) setState(() => _chibiBusy = false);
@@ -1394,6 +1530,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     required String docName,
     List<Map<String, String>> history = const [],
     ConversationMemoryInsight? memory,
+    CompanionPersona? persona,
   }) {
     final low = q.toLowerCase();
     final pick = _offlineTurn++;
@@ -1403,34 +1540,39 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       userText: q,
       recentHistory: history,
     );
+    final playful = (persona?.playfulness ?? 0.45) >= 0.58;
     final recallHintVi = (memory != null && memory.recurringTopics.isNotEmpty)
-        ? ' Mình vẫn nhớ mấy hôm nay bạn hay bận tâm về ${memory.recurringTopics.first} nữa đấy.'
+        ? ' Mình vẫn nhớ mấy hôm nay bạn bận tâm chuyện ${memory.recurringTopics.first} đấy.'
         : '';
     final recallHintEn = (memory != null && memory.recurringTopics.isNotEmpty)
-        ? ' I also remember you mentioned ${memory.recurringTopics.first} in our earlier chats.'
+        ? ' I remember you brought up ${memory.recurringTopics.first} earlier too.'
         : '';
 
     if (RegExp(r'(đau ngực|khó thở|ngất|co giật|liệt mặt|yếu nửa người|nói ngọng|cấp cứu|chest pain|shortness of breath|faint|seizure|stroke|emergency)')
         .hasMatch(low)) {
       emote = 'alert';
       ans = vi
-          ? 'Mình lo cho bạn đấy, dấu hiệu bạn vừa kể cần được bác sĩ kiểm tra ngay cho yên tâm. Bạn hãy tới cơ sở y tế gần nhất hoặc gọi 115, đừng cố chịu một mình nhé.'
-          : 'I really care about your safety—the symptoms you mentioned should be checked right away. Please go to the nearest clinic or call emergency services and do not try to push through it alone.';
+          ? 'Dấu hiệu này không nên chủ quan đâu bạn ơi, bạn ghé cơ sở y tế gần nhất kiểm tra ngay cho yên tâm nhé.'
+          : 'Please do not brush that off—get checked at the nearest clinic right away so you stay safe.';
     } else if (inferred == CompanionEmotion.cry || inferred == CompanionEmotion.sad) {
       emote = inferred.wireKey;
       ans = vi
-          ? 'Nghe bạn tâm sự mà mắt mình cũng rưng rưng thương bạn lắm nè. Nếu lòng đang nặng trĩu hay muốn khóc thì bạn cứ khóc một chút cho nhẹ nhé, đừng nén một mình.$recallHintVi Có chuyện gì vừa xảy ra làm bạn buồn thế, kể cho mình nghe với?'
-          : 'Hearing how heavy your heart is honestly brings tears to my eyes too. It is completely okay to cry and let it out—you do not have to hold it in alone.$recallHintEn What happened that left you feeling so hurt?';
+          ? 'Nghe bạn kể mà mình cũng rưng rưng thương bạn ghê. Cứ khóc một chút cho nhẹ lòng rồi kể mình nghe chuyện gì làm bạn buồn thế?$recallHintVi'
+          : 'Hearing how heavy that feels honestly tears me up too. Let it out if you need to—what hurt you the most today?$recallHintEn';
     } else if (inferred == CompanionEmotion.dance || inferred == CompanionEmotion.joy) {
       emote = 'dance';
       ans = vi
-          ? 'Ôi nghe tin vui của bạn mà mình mừng muốn nhảy lên cùng luôn nè! Thật sự rất đáng tự hào và vui thay cho bạn luôn đó.$recallHintVi Kể mình nghe chi tiết niềm vui hôm nay đi!'
-          : 'Hearing your happy news makes me want to jump up and cheer with you! I am genuinely so happy and proud of you.$recallHintEn Tell me all about what made today so bright!';
+          ? (playful
+              ? 'Ối xời đỉnh quá bạn ơi, nghe mà mình muốn nhảy tưng lên ăn mừng cùng luôn nè!$recallHintVi Tối nay định tự thưởng gì chưa?'
+              : 'Nghe tin vui của bạn mà mình mừng lây luôn đấy!$recallHintVi Kể mình nghe cảm giác lúc đó đi!')
+          : (playful
+              ? 'Yes!! That is huge, I am practically jumping over here with you!$recallHintEn How are you celebrating?'
+              : 'That makes me so happy to hear!$recallHintEn Tell me how it happened!');
     } else if (inferred == CompanionEmotion.surprise) {
       emote = 'surprise';
       ans = vi
-          ? 'Trời ơi thật luôn hả bạn! Nghe bất ngờ quá đi mất, kể rõ cho mình nghe đầu đuôi câu chuyện xem nào!'
-          : 'Whoa, really?! That sounds so surprising—tell me the whole story right now!';
+          ? 'Ủa thật luôn hả?! Bất ngờ xỉu luôn á, kể đầu đuôi mình nghe với!'
+          : 'Wait, seriously?! No way—tell me what happened from the top!';
     } else if (RegExp(r'(mỏi gối|đau gối|khớp gối|đầu gối|tê tay|tê chân|tê bì|tê ngón|kiến bò|chuột rút|đau khớp|mỏi khớp|đau lưng|mỏi lưng|vai gáy|mỏi cổ|đau cổ|cổ tay|knee|joint|numb|tingling|pins and needles|cramp|back pain|neck pain|shoulder pain)')
         .hasMatch(low)) {
       emote = 'check';
@@ -1823,7 +1965,14 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       if (_autoSpeak && res.answer.isNotEmpty) {
         final spoken =
             res.voiceSummary.isNotEmpty ? res.voiceSummary : res.answer;
-        _toggleSpeak('qa_$idx', spoken, vi);
+        _toggleSpeak(
+          'qa_$idx',
+          spoken,
+          vi,
+          onDone: () => _resumeHandsFreeAfterReply(vi),
+        );
+      } else {
+        _resumeHandsFreeAfterReply(vi);
       }
     } catch (_) {
       if (!mounted) return;
@@ -1845,7 +1994,14 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         ),
       );
       if (_autoSpeak && local.answer.isNotEmpty) {
-        _toggleSpeak('qa_$idx', local.answer, vi);
+        _toggleSpeak(
+          'qa_$idx',
+          local.answer,
+          vi,
+          onDone: () => _resumeHandsFreeAfterReply(vi),
+        );
+      } else {
+        _resumeHandsFreeAfterReply(vi);
       }
     } finally {
       if (mounted) setState(() => _sendingQa = false);
@@ -2248,9 +2404,13 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                           : 'Recognising your voice...')
                       : live.isNotEmpty
                           ? (vi ? 'Bạn nói: "$live"' : 'You said: "$live"')
-                          : (vi
-                              ? 'Đang nghe (Tiếng Việt)... Nói xong dừng 1,5 giây hoặc bấm Gửi.'
-                              : 'Listening (English)... Pause 1.5s or tap Send when done.'),
+                          : _micHandsFree
+                              ? (vi
+                                  ? 'Mic rảnh tay đang nghe... Nói liên tục không cần bấm lại (tắt sau 15s im lặng).'
+                                  : 'Hands-free mic listening... Auto-turns off after 15s of silence.')
+                              : (vi
+                                  ? 'Đang nghe (Tiếng Việt)... Nói xong dừng 1,5 giây hoặc bấm Gửi.'
+                                  : 'Listening (English)... Pause 1.5s or tap Send when done.'),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.sans(
@@ -2839,27 +2999,50 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                                   color: AppColors.muted,
                                 ),
                               ),
-                            if (_chibiEmotion != CompanionEmotion.neutral)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 3),
-                                child: Text(
-                                  _chibiEmotion.label(vi: vi),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.sans(
-                                    size: 10.8,
-                                    weight: FontWeight.w600,
-                                    color: (_chibiEmotion == CompanionEmotion.cry ||
-                                            _chibiEmotion == CompanionEmotion.sad)
-                                        ? const Color(0xFF3E78C9)
-                                        : (_chibiEmotion == CompanionEmotion.dance ||
-                                                _chibiEmotion == CompanionEmotion.joy ||
-                                                _chibiEmotion == CompanionEmotion.love)
-                                            ? const Color(0xFFD65187)
-                                            : AppColors.teal,
+                            Padding(
+                              padding: const EdgeInsets.only(top: 3),
+                              child: Wrap(
+                                spacing: 6,
+                                runSpacing: 3,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (_chibiEmotion != CompanionEmotion.neutral)
+                                    Text(
+                                      _chibiEmotion.label(vi: vi),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppText.sans(
+                                        size: 10.8,
+                                        weight: FontWeight.w600,
+                                        color: (_chibiEmotion ==
+                                                    CompanionEmotion.cry ||
+                                                _chibiEmotion ==
+                                                    CompanionEmotion.sad)
+                                            ? const Color(0xFF3E78C9)
+                                            : (_chibiEmotion ==
+                                                        CompanionEmotion
+                                                            .dance ||
+                                                    _chibiEmotion ==
+                                                        CompanionEmotion.joy ||
+                                                    _chibiEmotion ==
+                                                        CompanionEmotion.love)
+                                                ? const Color(0xFFD65187)
+                                                : AppColors.teal,
+                                      ),
+                                    ),
+                                  Text(
+                                    app.companionPersona.badgeLabel(vi: vi),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppText.sans(
+                                      size: 10.5,
+                                      weight: FontWeight.w600,
+                                      color: AppColors.muted,
+                                    ),
                                   ),
-                                ),
+                                ],
                               ),
+                            ),
                           ],
                         ),
                       ),
@@ -3143,6 +3326,39 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                   ),
 
                   const SizedBox(height: 10),
+                  if (_micHandsFree)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 7),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: AppColors.pink.withOpacity(0.11),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                            color: AppColors.pink.withOpacity(0.3)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.graphic_eq_rounded,
+                              size: 14, color: AppColors.pink),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              vi
+                                  ? 'Mic rảnh tay bật · Tự tắt sau 15s im lặng (bấm mic để tắt)'
+                                  : 'Hands-free mic active · Auto-pauses after 15s silence',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.sans(
+                                size: 10.8,
+                                weight: FontWeight.w600,
+                                color: AppColors.pink,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   if (isTalkingOrBusy) ...[
                     _buildVoiceFocusControls(vi, doctorName),
                     const SizedBox(height: 8),
@@ -4154,19 +4370,30 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   }
 
   Widget _buildMicButton(bool vi) {
-    final listening = _voice.isListening;
-    return Material(
-      color: listening ? AppColors.pink : AppColors.lavender.withOpacity(0.18),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: () => _toggleVoiceInput(vi),
+    final activeMic = _voice.isListening || _micHandsFree;
+    return Tooltip(
+      message: activeMic
+          ? (vi
+              ? 'Mic rảnh tay bật (tự tắt sau 15s im lặng) · Bấm để tắt'
+              : 'Hands-free mic on (auto-off after 15s silence) · Tap to stop')
+          : (vi
+              ? 'Bật mic nói liên tục (tự tắt sau 15s im lặng)'
+              : 'Enable hands-free mic (auto-off after 15s silence)'),
+      child: Material(
+        color: activeMic
+            ? AppColors.pink
+            : AppColors.lavender.withOpacity(0.18),
         borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.all(11),
-          child: Icon(
-            listening ? Icons.stop_rounded : Icons.mic_rounded,
-            color: listening ? Colors.white : AppColors.lavender,
-            size: 20,
+        child: InkWell(
+          onTap: () => _toggleVoiceInput(vi),
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.all(11),
+            child: Icon(
+              activeMic ? Icons.stop_rounded : Icons.mic_rounded,
+              color: activeMic ? Colors.white : AppColors.lavender,
+              size: 20,
+            ),
           ),
         ),
       ),

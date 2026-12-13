@@ -1012,4 +1012,166 @@ void main() {
     await tester.pump(const Duration(seconds: 8));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      '1-tap hands-free mic auto-resumes across turns & turns off after 15s silence; CompanionPersona evolves',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    expect(state.companionPersona.turnsLearned, 0);
+    await state.learnFromCompanionTurn(
+      userText: 'Hôm nay vui quá haha!',
+      emotion: CompanionEmotion.dance,
+    );
+    await state.learnFromCompanionTurn(
+      userText: 'Mình vui lắm luôn',
+      emotion: CompanionEmotion.joy,
+    );
+    expect(state.companionPersona.turnsLearned, 2);
+    expect(state.companionPersona.playfulness, greaterThan(0.55));
+    expect(state.companionPersona.badgeLabel(vi: true), contains('Tính cách:'));
+
+    final fakeVoice = _FakeHandsFreeVoiceService();
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: MaterialApp(
+          home: Scaffold(body: HealthAiScreen(voiceService: fakeVoice)),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // 1. Tap mic ONCE -> turns on 15s hands-free continuous listening
+    await tester.tap(find.byIcon(Icons.mic_rounded));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(fakeVoice.startCount, 1);
+    expect(find.textContaining('15s'), findsAtLeastNWidgets(1));
+
+    // 2. Simulated transient browser 'no-speech' after 5s -> stays armed and auto-restarts mic
+    await tester.pump(const Duration(seconds: 5));
+    fakeVoice.emitTransientNoSpeech();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(fakeVoice.startCount, 2);
+
+    // 3. User speaks -> AI replies & speaks -> after TTS finishes, mic auto-resumes WITHOUT tapping again
+    fakeVoice.emitSpokenSentence('Hôm nay mình thấy vui quá!');
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(fakeVoice.speakCount, 1);
+    fakeVoice.finishSpeaking();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(fakeVoice.startCount, 3);
+
+    // 4. 15 seconds of silence -> hands-free automatically shuts off cleanly
+    await tester.pump(const Duration(seconds: 16));
+    expect(
+      find.text('Đã tự tắt mic sau 15 giây im lặng. Bấm mic để bật lại nhé!'),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 8));
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _FakeHandsFreeVoiceService extends VoiceService {
+  int startCount = 0;
+  int speakCount = 0;
+  bool _fakeListening = false;
+  bool _fakeSpeaking = false;
+  ValueChanged<String>? _onFinal;
+  ValueChanged<String>? _onError;
+  ValueChanged<String>? _onErrorCode;
+  VoidCallback? _speakOnDone;
+
+  @override
+  bool get isListening => _fakeListening;
+
+  @override
+  bool get isSpeaking => _fakeSpeaking;
+
+  @override
+  bool get isProcessingSpeech => false;
+
+  @override
+  String get liveTranscript => '';
+
+  @override
+  double get inputLevel => 0.0;
+
+  @override
+  void unlockAudio() {}
+
+  @override
+  Future<bool> startListening({
+    required bool isVi,
+    required ValueChanged<String> onResult,
+    required ValueChanged<String> onFinal,
+    required ValueChanged<String> onError,
+    ValueChanged<String>? onErrorCode,
+  }) async {
+    startCount++;
+    _fakeListening = true;
+    _onFinal = onFinal;
+    _onError = onError;
+    _onErrorCode = onErrorCode;
+    onListeningStateChanged?.call();
+    return true;
+  }
+
+  void emitTransientNoSpeech() {
+    _fakeListening = false;
+    onListeningStateChanged?.call();
+    _onErrorCode?.call('no-speech');
+    _onError?.call('no-speech');
+  }
+
+  void emitSpokenSentence(String text) {
+    _fakeListening = false;
+    onListeningStateChanged?.call();
+    _onFinal?.call(text);
+  }
+
+  @override
+  Future<void> speak(
+    String text, {
+    required bool isVi,
+    VoidCallback? onDone,
+  }) async {
+    speakCount++;
+    _fakeSpeaking = true;
+    _speakOnDone = onDone;
+    onSpeakingStateChanged?.call();
+  }
+
+  void finishSpeaking() {
+    _fakeSpeaking = false;
+    onSpeakingStateChanged?.call();
+    onSpeakingFinished?.call();
+    _speakOnDone?.call();
+    _speakOnDone = null;
+  }
+
+  @override
+  Future<void> stopListening({bool submit = true}) async {
+    _fakeListening = false;
+    onListeningStateChanged?.call();
+  }
+
+  @override
+  Future<void> stopSpeaking() async {
+    _fakeSpeaking = false;
+    onSpeakingStateChanged?.call();
+  }
+
+  @override
+  void dispose() {}
 }

@@ -62,6 +62,8 @@ class AskRequest(BaseModel):
     doctor_name: str = Field(default="", max_length=60)
     concise: bool = Field(default=False)
     history: list[ChatTurn] = Field(default_factory=list)
+    memory_summary: str = Field(default="", max_length=1200)
+    persona_profile: str = Field(default="", max_length=1200)
 
 
 class SymptomAssessRequest(BaseModel):
@@ -270,6 +272,8 @@ async def ask_question(payload: AskRequest) -> dict:
         history=history_dicts,
         concise=payload.concise,
         clinical_context=clinical_context,
+        memory_summary=payload.memory_summary,
+        persona_profile=payload.persona_profile,
     )
     if llm_res is not None:
         reply_text = llm_res["text"]
