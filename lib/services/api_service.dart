@@ -336,6 +336,15 @@ class ApiService {
     );
   }
 
+  Future<void> deleteCheckIn(String token, String checkInId) async {
+    await _request(
+      () => _client.delete(
+        _uri('/api/check-ins/${Uri.encodeComponent(checkInId)}'),
+        headers: _headers(token),
+      ),
+    );
+  }
+
   Future<void> saveDailyReflection(
     String token, {
     required String date,
@@ -343,9 +352,18 @@ class ApiService {
   }) async {
     await _request(
       () => _client.put(
-        _uri('/api/daily-reflections/$date'),
+        _uri('/api/daily-reflections/${Uri.encodeComponent(date)}'),
         headers: _headers(token),
         body: jsonEncode({'text': text}),
+      ),
+    );
+  }
+
+  Future<void> deleteDailyReflection(String token, String date) async {
+    await _request(
+      () => _client.delete(
+        _uri('/api/daily-reflections/${Uri.encodeComponent(date)}'),
+        headers: _headers(token),
       ),
     );
   }

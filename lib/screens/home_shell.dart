@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/strings.dart';
+import '../models/check_in.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
@@ -55,10 +56,10 @@ class _HomeShellState extends State<HomeShell>
     _transitionController.forward(from: 0);
   }
 
-  void _startCheckIn() {
+  void _startCheckIn({CheckIn? edit}) {
     Navigator.of(context).push(MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => const CheckInFlow(),
+      builder: (_) => CheckInFlow(initialCheckIn: edit),
     ));
   }
 
@@ -77,11 +78,15 @@ class _HomeShellState extends State<HomeShell>
 
     final screens = [
       TodayScreen(
-        onStartCheckIn: _startCheckIn,
+        onStartCheckIn: () => _startCheckIn(),
         onCloseTheDay: _closeTheDay,
         onOpenProfile: () => _goToTab(6),
+        onEditCheckIn: (c) => _startCheckIn(edit: c),
       ),
-      const JournalScreen(),
+      JournalScreen(
+        onStartCheckIn: () => _startCheckIn(),
+        onEditCheckIn: (c) => _startCheckIn(edit: c),
+      ),
       const EnergyScreen(),
       const InsightsScreen(),
       const JourneyScreen(),

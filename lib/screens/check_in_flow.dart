@@ -16,7 +16,9 @@ enum _Step { emotion, trigger, journal, practice }
 
 /// The full multi-step check-in flow, pushed as a full-screen route.
 class CheckInFlow extends StatefulWidget {
-  const CheckInFlow({super.key});
+  final CheckIn? initialCheckIn;
+
+  const CheckInFlow({super.key, this.initialCheckIn});
 
   @override
   State<CheckInFlow> createState() => _CheckInFlowState();
@@ -29,11 +31,32 @@ class _CheckInFlowState extends State<CheckInFlow> {
   List<String> _triggers = [];
   int _score = 200;
   String _reflection = '';
+  String? _savedCheckInId;
+  int _flowVersion = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.initialCheckIn;
+    if (c != null) {
+      _emotion = emotions.firstWhere(
+        (e) => e.label == c.emotion,
+        orElse: () => emotions.first,
+      );
+      _triggers = List<String>.from(c.triggers);
+      _score = c.score;
+      _reflection = c.reflection;
+      _savedCheckInId = c.id;
+    }
+  }
 
   void _onEmotion(Emotion e) {
     setState(() {
+      final changedEmotion = _emotion?.id != e.id;
       _emotion = e;
-      _score = e.baseScore;
+      if (changedEmotion || widget.initialCheckIn == null) {
+        _score = e.baseScore;
+      }
       _step = _Step.trigger;
     });
   }
@@ -46,26 +69,67 @@ class _CheckInFlowState extends State<CheckInFlow> {
   }
 
   Future<void> _onJournal(int score, String reflection) async {
+    final app = context.read<AppState>();
     final now = DateTime.now();
+    final existing = widget.initialCheckIn ??
+        (_savedCheckInId != null
+            ? app.checkIns.cast<CheckIn?>().firstWhere(
+                  (item) => item?.id == _savedCheckInId,
+                  orElse: () => null,
+                )
+            : null);
+
     final checkIn = CheckIn(
-      id: 'checkin-${now.millisecondsSinceEpoch}',
-      date:
+      id: existing?.id ?? 'checkin-${now.millisecondsSinceEpoch}',
+      date: existing?.date ??
           '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}',
-      time:
+      time: existing?.time ??
           '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-      timeOfDay: getTimeOfDay(now),
+      timeOfDay: existing?.timeOfDay ?? getTimeOfDay(now),
       emotion: _emotion!.label,
       emotionEmoji: _emotion!.emoji,
       score: score,
       triggers: _triggers,
       reflection: reflection,
     );
-    await context.read<AppState>().addCheckIn(checkIn);
+
+    if (existing != null) {
+      await app.updateCheckIn(checkIn);
+    } else {
+      await app.addCheckIn(checkIn);
+    }
+    if (!mounted) return;
     setState(() {
+      _savedCheckInId = checkIn.id;
       _score = score;
       _reflection = reflection;
       _step = _Step.practice;
     });
+  }
+
+  void _resetToChooseAgain() {
+    setState(() {
+      _emotion = null;
+      _triggers = [];
+      _score = 200;
+      _reflection = '';
+      _flowVersion++;
+      _step = _Step.emotion;
+    });
+  }
+
+  Future<void> _discardCheckIn({bool repick = false}) async {
+    final idToDelete = widget.initialCheckIn == null ? _savedCheckInId : null;
+    if (idToDelete != null) {
+      await context.read<AppState>().deleteCheckIn(idToDelete);
+      if (!mounted) return;
+      _savedCheckInId = null;
+    }
+    if (repick) {
+      _resetToChooseAgain();
+    } else {
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -83,28 +147,45 @@ class _CheckInFlowState extends State<CheckInFlow> {
         ),
         child: switch (_step) {
           _Step.emotion => _EmotionStep(
-              key: const ValueKey('emotion'),
+              key: ValueKey('emotion_$_flowVersion'),
+              initialEmotionId: _emotion?.id,
               onSelect: _onEmotion,
-              onClose: () => Navigator.of(context).pop(),
+              onClose: () => _discardCheckIn(repick: false),
             ),
           _Step.trigger => _TriggerStep(
-              key: const ValueKey('trigger'),
+              key: ValueKey('trigger_$_flowVersion'),
               emotion: _emotion!,
+              initialTriggers: _triggers,
               onSelect: _onTriggers,
               onBack: () => setState(() => _step = _Step.emotion),
+              onReset: _resetToChooseAgain,
+              onDiscard: () => _discardCheckIn(repick: false),
             ),
           _Step.journal => _JournalStep(
-              key: const ValueKey('journal'),
+              key: ValueKey('journal_$_flowVersion'),
               emotion: _emotion!,
               triggers: _triggers,
+              initialScore: _score,
+              initialReflection: _reflection,
               onSubmit: _onJournal,
               onBack: () => setState(() => _step = _Step.trigger),
+              onReset: _resetToChooseAgain,
+              onDiscard: () => _discardCheckIn(repick: false),
             ),
           _Step.practice => _PracticeStep(
-              key: const ValueKey('practice'),
+              key: ValueKey('practice_$_flowVersion'),
               score: _score,
               emotion: _emotion!,
               reflection: _reflection,
+              isEditingExisting: widget.initialCheckIn != null,
+              onRepick: () => _discardCheckIn(repick: true),
+              onDiscardSaved: () async {
+                final id = _savedCheckInId ?? widget.initialCheckIn?.id;
+                if (id != null) {
+                  await context.read<AppState>().deleteCheckIn(id);
+                }
+                if (mounted) Navigator.of(context).pop();
+              },
               onDone: () => Navigator.of(context).pop(),
             ),
         },
@@ -117,9 +198,15 @@ class _CheckInFlowState extends State<CheckInFlow> {
 // Step 1 — Emotion
 // ---------------------------------------------------------------------------
 class _EmotionStep extends StatefulWidget {
+  final String? initialEmotionId;
   final ValueChanged<Emotion> onSelect;
   final VoidCallback onClose;
-  const _EmotionStep({super.key, required this.onSelect, required this.onClose});
+  const _EmotionStep({
+    super.key,
+    this.initialEmotionId,
+    required this.onSelect,
+    required this.onClose,
+  });
 
   @override
   State<_EmotionStep> createState() => _EmotionStepState();
@@ -129,8 +216,16 @@ class _EmotionStepState extends State<_EmotionStep> {
   String? _selected;
 
   @override
+  void initState() {
+    super.initState();
+    _selected = widget.initialEmotionId;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final s = context.watch<AppState>().s;
+    final app = context.watch<AppState>();
+    final s = app.s;
+    final vi = app.lang == Lang.vi;
     final low = emotions.where((e) => e.group == 'low').toList();
     final high = emotions.where((e) => e.group == 'high').toList();
     Emotion? selectedEmotion;
@@ -161,12 +256,28 @@ class _EmotionStepState extends State<_EmotionStep> {
                       GestureDetector(
                         onTap: widget.onClose,
                         child: Container(
-                          padding: const EdgeInsets.all(8),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
                           decoration: BoxDecoration(
-                              color: AppColors.pinkLight.withOpacity(0.2),
-                              shape: BoxShape.circle),
-                          child: const Icon(Icons.close,
-                              size: 16, color: AppColors.pink),
+                            color: AppColors.pinkLight.withOpacity(0.24),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.close,
+                                  size: 14, color: AppColors.pink),
+                              const SizedBox(width: 4),
+                              Text(
+                                vi ? 'Bỏ ghi nhận' : 'Discard',
+                                style: AppText.sans(
+                                  size: 11.5,
+                                  weight: FontWeight.w600,
+                                  color: AppColors.pink,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -208,23 +319,27 @@ class _EmotionStepState extends State<_EmotionStep> {
                 onTap: selectedEmotion == null
                     ? null
                     : () => widget.onSelect(selectedEmotion!),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      selectedEmotion != null
-                          ? s.emotionContinueWith(s.emotionLabel(selectedEmotion.label))
-                          : s.emotionSelectPrompt,
-                      style: AppText.sans(
-                          size: 15,
-                          weight: FontWeight.w500,
-                          color: _selected != null ? Colors.white : AppColors.muted),
-                    ),
-                    if (_selected != null) ...[
-                      const SizedBox(width: 8),
-                      const Icon(Icons.chevron_right, size: 18),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        selectedEmotion != null
+                            ? s.emotionContinueWith(s.emotionLabel(selectedEmotion.label))
+                            : s.emotionSelectPrompt,
+                        style: AppText.sans(
+                            size: 15,
+                            weight: FontWeight.w500,
+                            color: _selected != null ? Colors.white : AppColors.muted),
+                      ),
+                      if (_selected != null) ...[
+                        const SizedBox(width: 8),
+                        const Icon(Icons.chevron_right, size: 18),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -241,7 +356,12 @@ class _EmotionStepState extends State<_EmotionStep> {
               height: 8,
               decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
           const SizedBox(width: 8),
-          Text(label, style: AppText.sans(size: 12, color: AppColors.muted)),
+          Expanded(
+            child: Text(label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.sans(size: 12, color: AppColors.muted)),
+          ),
         ],
       );
 
@@ -303,13 +423,20 @@ class _EmotionStepState extends State<_EmotionStep> {
 // ---------------------------------------------------------------------------
 class _TriggerStep extends StatefulWidget {
   final Emotion emotion;
+  final List<String> initialTriggers;
   final ValueChanged<List<String>> onSelect;
   final VoidCallback onBack;
-  const _TriggerStep(
-      {super.key,
-      required this.emotion,
-      required this.onSelect,
-      required this.onBack});
+  final VoidCallback onReset;
+  final VoidCallback onDiscard;
+  const _TriggerStep({
+    super.key,
+    required this.emotion,
+    this.initialTriggers = const [],
+    required this.onSelect,
+    required this.onBack,
+    required this.onReset,
+    required this.onDiscard,
+  });
 
   @override
   State<_TriggerStep> createState() => _TriggerStepState();
@@ -319,8 +446,20 @@ class _TriggerStepState extends State<_TriggerStep> {
   final Set<String> _selected = {};
 
   @override
+  void initState() {
+    super.initState();
+    for (final tr in triggers) {
+      if (widget.initialTriggers.contains(tr.label)) {
+        _selected.add(tr.id);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final s = context.watch<AppState>().s;
+    final app = context.watch<AppState>();
+    final s = app.s;
+    final vi = app.lang == Lang.vi;
     final selectedLabels = triggers
         .where((tr) => _selected.contains(tr.id))
         .map((tr) => tr.label)
@@ -337,7 +476,14 @@ class _TriggerStepState extends State<_TriggerStep> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _BackButton(label: s.back, color: AppColors.gold, onTap: widget.onBack),
+                  _StepTopBar(
+                    backLabel: s.back,
+                    accent: AppColors.gold,
+                    vi: vi,
+                    onBack: widget.onBack,
+                    onReset: widget.onReset,
+                    onDiscard: widget.onDiscard,
+                  ),
                   const SizedBox(height: 12),
                   Text(s.triggerStep.toString().toUpperCase(),
                       style: AppText.sans(
@@ -459,22 +605,32 @@ class _TriggerStepState extends State<_TriggerStep> {
 class _JournalStep extends StatefulWidget {
   final Emotion emotion;
   final List<String> triggers;
+  final int initialScore;
+  final String initialReflection;
   final Future<void> Function(int, String) onSubmit;
   final VoidCallback onBack;
-  const _JournalStep(
-      {super.key,
-      required this.emotion,
-      required this.triggers,
-      required this.onSubmit,
-      required this.onBack});
+  final VoidCallback onReset;
+  final VoidCallback onDiscard;
+  const _JournalStep({
+    super.key,
+    required this.emotion,
+    required this.triggers,
+    required this.initialScore,
+    this.initialReflection = '',
+    required this.onSubmit,
+    required this.onBack,
+    required this.onReset,
+    required this.onDiscard,
+  });
 
   @override
   State<_JournalStep> createState() => _JournalStepState();
 }
 
 class _JournalStepState extends State<_JournalStep> {
-  late int _score = widget.emotion.baseScore;
-  final _controller = TextEditingController();
+  late int _score = widget.initialScore;
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initialReflection);
 
   @override
   void dispose() {
@@ -484,7 +640,9 @@ class _JournalStepState extends State<_JournalStep> {
 
   @override
   Widget build(BuildContext context) {
-    final s = context.watch<AppState>().s;
+    final app = context.watch<AppState>();
+    final s = app.s;
+    final vi = app.lang == Lang.vi;
 
     return PaperBackground(
       tint: const Color(0xFFFEF0E6),
@@ -498,7 +656,14 @@ class _JournalStepState extends State<_JournalStep> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _BackButton(label: s.back, color: AppColors.gold, onTap: widget.onBack),
+                    _StepTopBar(
+                    backLabel: s.back,
+                    accent: AppColors.gold,
+                    vi: vi,
+                    onBack: widget.onBack,
+                    onReset: widget.onReset,
+                    onDiscard: widget.onDiscard,
+                  ),
                     const SizedBox(height: 12),
                     Text(s.journalStep.toString().toUpperCase(),
                         style: AppText.sans(
@@ -663,17 +828,26 @@ class _PracticeStep extends StatelessWidget {
   final int score;
   final Emotion emotion;
   final String reflection;
+  final bool isEditingExisting;
+  final VoidCallback onRepick;
+  final VoidCallback onDiscardSaved;
   final VoidCallback onDone;
-  const _PracticeStep(
-      {super.key,
-      required this.score,
-      required this.emotion,
-      required this.reflection,
-      required this.onDone});
+  const _PracticeStep({
+    super.key,
+    required this.score,
+    required this.emotion,
+    required this.reflection,
+    this.isEditingExisting = false,
+    required this.onRepick,
+    required this.onDiscardSaved,
+    required this.onDone,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final s = context.watch<AppState>().s;
+    final app = context.watch<AppState>();
+    final s = app.s;
+    final vi = app.lang == Lang.vi;
     final level = getLevelForScore(score);
     final isAbove = score >= 200;
     final levelName = s.levelName(level.name);
@@ -832,20 +1006,63 @@ class _PracticeStep extends StatelessWidget {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
-              child: GradientButton(
-                colors: const [AppColors.lavender, AppColors.lavenderLight],
-                onTap: onDone,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.check, size: 18),
-                    const SizedBox(width: 8),
-                    Text(s.practiceBackToToday,
-                        style: AppText.sans(
-                            size: 15, weight: FontWeight.w500, color: Colors.white)),
-                  ],
-                ),
+              padding: const EdgeInsets.fromLTRB(24, 8, 24, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GradientButton(
+                    colors: const [AppColors.lavender, AppColors.lavenderLight],
+                    onTap: onDone,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.check, size: 18),
+                        const SizedBox(width: 8),
+                        Text(s.practiceBackToToday,
+                            style: AppText.sans(
+                                size: 15, weight: FontWeight.w500, color: Colors.white)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 14,
+                    runSpacing: 4,
+                    children: [
+                      TextButton.icon(
+                        onPressed: onRepick,
+                        icon: const Icon(Icons.refresh_rounded,
+                            size: 16, color: AppColors.gold),
+                        label: Text(
+                          vi ? 'Chọn lại năng lượng' : 'Re-pick energy',
+                          style: AppText.sans(
+                              size: 12.5,
+                              weight: FontWeight.w600,
+                              color: AppColors.gold),
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: onDiscardSaved,
+                        icon: const Icon(Icons.delete_outline_rounded,
+                            size: 16, color: AppColors.pink),
+                        label: Text(
+                          vi
+                              ? (isEditingExisting
+                                  ? 'Xóa ghi nhận này'
+                                  : 'Bỏ ghi nhận vừa lưu')
+                              : (isEditingExisting
+                                  ? 'Delete this check-in'
+                                  : 'Discard check-in'),
+                          style: AppText.sans(
+                              size: 12.5,
+                              weight: FontWeight.w600,
+                              color: AppColors.pink),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],
@@ -855,25 +1072,98 @@ class _PracticeStep extends StatelessWidget {
   }
 }
 
-class _BackButton extends StatelessWidget {
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-  const _BackButton(
-      {required this.label, required this.color, required this.onTap});
+class _StepTopBar extends StatelessWidget {
+  final String backLabel;
+  final Color accent;
+  final bool vi;
+  final VoidCallback onBack;
+  final VoidCallback onReset;
+  final VoidCallback onDiscard;
+  const _StepTopBar({
+    required this.backLabel,
+    required this.accent,
+    required this.vi,
+    required this.onBack,
+    required this.onReset,
+    required this.onDiscard,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.chevron_left, size: 16, color: color),
-          const SizedBox(width: 4),
-          Text(label, style: AppText.sans(size: 14, color: color)),
-        ],
-      ),
+    return Row(
+      children: [
+        GestureDetector(
+          onTap: onBack,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.chevron_left, size: 16, color: accent),
+              const SizedBox(width: 2),
+              Text(backLabel, style: AppText.sans(size: 13.5, color: accent)),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              GestureDetector(
+                onTap: onReset,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: accent.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.refresh_rounded, size: 13, color: accent),
+                      const SizedBox(width: 3),
+                      Text(
+                        vi ? 'Chọn lại' : 'Re-pick',
+                        style: AppText.sans(
+                          size: 11.2,
+                          weight: FontWeight.w600,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: onDiscard,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: AppColors.pinkLight.withOpacity(0.24),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.close_rounded, size: 13, color: AppColors.pink),
+                      const SizedBox(width: 3),
+                      Text(
+                        vi ? 'Bỏ ghi nhận' : 'Discard',
+                        style: AppText.sans(
+                          size: 11.2,
+                          weight: FontWeight.w600,
+                          color: AppColors.pink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

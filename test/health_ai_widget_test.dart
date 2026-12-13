@@ -10,9 +10,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:angel/i18n/strings.dart';
 import 'package:angel/models/chat_conversation.dart';
+import 'package:angel/models/check_in.dart';
 import 'package:angel/screens/auth_screen.dart';
+import 'package:angel/screens/check_in_flow.dart';
 import 'package:angel/screens/health_ai_screen.dart';
 import 'package:angel/screens/home_shell.dart';
+import 'package:angel/screens/journal_screen.dart';
 import 'package:angel/screens/onboarding_screen.dart';
 import 'package:angel/services/api_service.dart';
 import 'package:angel/services/rag_service.dart';
@@ -473,5 +476,147 @@ void main() {
     await state.deleteChatConversation(conv.id);
     expect(state.chatConversations.any((c) => c.id == conv.id), isFalse);
     expect(deletedIds, contains(conv.id));
+  });
+
+  testWidgets(
+      'CheckInFlow allows discard and re-pick, and JournalScreen shows Check-In CTA plus Edit/Delete',
+      (tester) async {
+    final deletedCheckIns = <String>[];
+    final deletedReflections = <String>[];
+    final jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
+
+    final mockClient = MockClient((req) async {
+      if (req.url.path == '/api/auth/login') {
+        return http.Response(
+          jsonEncode({
+            'token': 'jwt-test',
+            'user': {
+              'id': 'u1',
+              'name': 'hung',
+              'email': 'hung@example.com',
+              'emailVerified': true,
+              'lang': 'vi',
+            },
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/sync') {
+        return http.Response(
+          jsonEncode({'checkIns': [], 'dailyReflections': {}, 'chatConversations': []}),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.method == 'POST' && req.url.path == '/api/check-ins') {
+        return http.Response(jsonEncode({'checkIn': jsonDecode(req.body)}), 201,
+            headers: jsonHeaders);
+      }
+      if (req.method == 'DELETE' && req.url.path.startsWith('/api/check-ins/')) {
+        deletedCheckIns.add(req.url.path.split('/').last);
+        return http.Response(jsonEncode({'ok': true}), 200, headers: jsonHeaders);
+      }
+      if (req.method == 'DELETE' &&
+          req.url.path.startsWith('/api/daily-reflections/')) {
+        deletedReflections.add(req.url.path.split('/').last);
+        return http.Response(jsonEncode({'ok': true}), 200, headers: jsonHeaders);
+      }
+      return http.Response('{}', 200, headers: jsonHeaders);
+    });
+
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final api = ApiService(baseUrl: 'https://example.com', client: mockClient);
+    final state = AppState(apiService: api);
+    await state.load();
+    await state.login(email: 'hung@example.com', password: 'password123');
+
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    var ctaTapped = false;
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: MaterialApp(
+          home: JournalScreen(
+            onStartCheckIn: () => ctaTapped = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Empty today -> shows direct CTA link to start Energy Check-In
+    expect(find.text('Hôm nay chưa có ghi nhận năng lượng'), findsOneWidget);
+    expect(find.text('Đi tới ghi nhận năng lượng'), findsOneWidget);
+    await tester.tap(find.text('Đi tới ghi nhận năng lượng'));
+    expect(ctaTapped, isTrue);
+
+    // Add today's check-in and daily reflection
+    final today = dateKey(DateTime.now());
+    final ci = CheckIn(
+      id: 'ci-test-1',
+      date: today,
+      time: '16:40',
+      timeOfDay: 'Afternoon',
+      emotion: 'Neutral',
+      emotionEmoji: '',
+      score: 250,
+      triggers: const ['Work'],
+      reflection: 'Nhật ký ban đầu',
+    );
+    await state.addCheckIn(ci);
+    await state.saveDailyReflection('Tổng kết cuối ngày', date: today);
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Edit check-in journal note from JournalScreen
+    expect(find.text('Nhật ký cuối ngày'), findsOneWidget);
+    expect(find.text('Sửa nhật ký'), findsOneWidget);
+    await tester.tap(find.text('Sửa nhật ký'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Chỉnh sửa nhật ký ghi nhận'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Nhật ký đã sửa xong');
+    await tester.tap(find.text('Lưu thay đổi'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(state.todayCheckIns.first.reflection, 'Nhật ký đã sửa xong');
+
+    // Delete daily reflection & check-in cleanly
+    await state.deleteDailyReflection(date: today);
+    await state.deleteCheckIn('ci-test-1');
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(state.todayCheckIns, isEmpty);
+    expect(deletedCheckIns, contains('ci-test-1'));
+    expect(deletedReflections, contains(today));
+
+    // CheckInFlow shows Chọn lại & Bỏ ghi nhận before saving
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: CheckInFlow()),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Bỏ ghi nhận'), findsOneWidget);
+    await tester.tap(find.text(viStrings.emotionLabel('Shame')));
+    await tester.pump();
+    await tester.tap(find.text(viStrings.emotionContinueWith(viStrings.emotionLabel('Shame'))));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Chọn lại'), findsOneWidget);
+    expect(find.text('Bỏ ghi nhận'), findsOneWidget);
+    await tester.tap(find.text('Chọn lại'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    // Back on Emotion step with selection cleared
+    expect(find.text(viStrings.emotionSelectPrompt), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

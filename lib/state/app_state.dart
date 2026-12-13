@@ -525,6 +525,39 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> updateCheckIn(CheckIn checkIn) async {
+    final idx = _checkIns.indexWhere((c) => c.id == checkIn.id);
+    if (idx >= 0) {
+      _checkIns[idx] = checkIn;
+    } else {
+      _checkIns.add(checkIn);
+    }
+    await _persistCheckIns();
+    notifyListeners();
+
+    if (isAuthenticated) {
+      unawaited(_pushCheckInToCloud(checkIn));
+    }
+  }
+
+  Future<void> deleteCheckIn(String checkInId) async {
+    _checkIns.removeWhere((c) => c.id == checkInId);
+    await _persistCheckIns();
+    notifyListeners();
+
+    if (isAuthenticated && _token != null) {
+      try {
+        await _api.deleteCheckIn(_token!, checkInId);
+        _lastSyncedAt = DateTime.now();
+        _lastSyncError = null;
+        notifyListeners();
+      } on ApiException catch (e) {
+        _lastSyncError = e.message;
+        notifyListeners();
+      } catch (_) {}
+    }
+  }
+
   Future<void> _pushCheckInToCloud(CheckIn checkIn) async {
     try {
       await _api.upsertCheckIn(_token!, checkIn);
@@ -537,20 +570,39 @@ class AppState extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> saveDailyReflection(String reflectionText) async {
+  Future<void> saveDailyReflection(String reflectionText, {String? date}) async {
     final trimmed = reflectionText.trim();
+    final targetDate = (date != null && date.trim().isNotEmpty) ? date.trim() : _today;
     if (trimmed.isNotEmpty) {
-      final date = _today;
-      _dailyReflections[date] = reflectionText;
+      _dailyReflections[targetDate] = reflectionText;
       await _persistDailyReflections();
       notifyListeners();
 
       if (isAuthenticated) {
-        unawaited(_pushReflectionToCloud(date, reflectionText));
+        unawaited(_pushReflectionToCloud(targetDate, reflectionText));
       }
       return;
     }
     notifyListeners();
+  }
+
+  Future<void> deleteDailyReflection({String? date}) async {
+    final targetDate = (date != null && date.trim().isNotEmpty) ? date.trim() : _today;
+    if (_dailyReflections.remove(targetDate) == null) return;
+    await _persistDailyReflections();
+    notifyListeners();
+
+    if (isAuthenticated && _token != null) {
+      try {
+        await _api.deleteDailyReflection(_token!, targetDate);
+        _lastSyncedAt = DateTime.now();
+        _lastSyncError = null;
+        notifyListeners();
+      } on ApiException catch (e) {
+        _lastSyncError = e.message;
+        notifyListeners();
+      } catch (_) {}
+    }
   }
 
   Future<void> _pushReflectionToCloud(String date, String text) async {

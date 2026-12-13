@@ -1036,6 +1036,17 @@ export default async (req: Request): Promise<Response> => {
       return jsonRes({ checkIn: (doc as any).toClientJSON() }, 201);
     }
 
+    // DELETE /api/check-ins/:id
+    const checkInDeleteMatch = path.match(/^\/api\/check-ins\/([^/]+)$/);
+    if (method === "DELETE" && checkInDeleteMatch) {
+      const clientId = decodeURIComponent(checkInDeleteMatch[1] || "").trim();
+      if (!clientId) {
+        return jsonRes({ error: "Missing check-in id" }, 400);
+      }
+      await CheckIn.deleteOne({ userId, clientId });
+      return jsonRes({ ok: true, id: clientId });
+    }
+
     // PUT /api/daily-reflections/:date
     const reflMatch = path.match(/^\/api\/daily-reflections\/([^/]+)$/);
     if (method === "PUT" && reflMatch) {
@@ -1052,6 +1063,16 @@ export default async (req: Request): Promise<Response> => {
         { upsert: true, new: true }
       );
       return jsonRes({ date, text });
+    }
+
+    // DELETE /api/daily-reflections/:date
+    if (method === "DELETE" && reflMatch) {
+      const date = decodeURIComponent(reflMatch[1] || "").trim();
+      if (!date) {
+        return jsonRes({ error: "Date is required" }, 400);
+      }
+      await DailyReflection.deleteOne({ userId, date });
+      return jsonRes({ ok: true, date });
     }
 
     // GET /api/chat-conversations

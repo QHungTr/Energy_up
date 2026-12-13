@@ -123,6 +123,20 @@ router.post('/check-ins', async (req, res, next) => {
   }
 });
 
+// DELETE /api/check-ins/:id
+router.delete('/check-ins/:id', async (req, res, next) => {
+  try {
+    const clientId = String(req.params.id || '').trim();
+    if (!clientId) {
+      return res.status(400).json({ error: 'Missing check-in id' });
+    }
+    await CheckIn.deleteOne({ userId: req.userId, clientId });
+    return res.json({ ok: true, id: clientId });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // PUT /api/daily-reflections/:date
 router.put('/daily-reflections/:date', async (req, res, next) => {
   try {
@@ -139,6 +153,20 @@ router.put('/daily-reflections/:date', async (req, res, next) => {
     );
 
     return res.json({ date, text });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// DELETE /api/daily-reflections/:date
+router.delete('/daily-reflections/:date', async (req, res, next) => {
+  try {
+    const date = String(req.params.date || '').trim();
+    if (!date) {
+      return res.status(400).json({ error: 'Date is required' });
+    }
+    await DailyReflection.deleteOne({ userId: req.userId, date });
+    return res.json({ ok: true, date });
   } catch (err) {
     return next(err);
   }

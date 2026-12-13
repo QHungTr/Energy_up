@@ -16,13 +16,65 @@ class TodayScreen extends StatelessWidget {
   final VoidCallback onStartCheckIn;
   final VoidCallback onCloseTheDay;
   final VoidCallback onOpenProfile;
+  final void Function(CheckIn)? onEditCheckIn;
 
   const TodayScreen({
     super.key,
     required this.onStartCheckIn,
     required this.onCloseTheDay,
     required this.onOpenProfile,
+    this.onEditCheckIn,
   });
+
+  Future<void> _confirmDiscardCheckIn(
+    BuildContext context,
+    CheckIn checkIn,
+    bool isVi,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.paper,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          isVi ? 'Bỏ ghi nhận năng lượng?' : 'Discard energy check-in?',
+          style: AppText.serif(size: 18, weight: FontWeight.w600),
+        ),
+        content: Text(
+          isVi
+              ? 'Ghi nhận lúc ${formatTime(checkIn.time)} (${checkIn.score}) sẽ được gỡ bỏ để bạn có thể chọn lại từ đầu.'
+              : 'Your ${formatTime(checkIn.time)} (${checkIn.score}) check-in will be removed so you can pick again.',
+          style: AppText.sans(size: 13.5, color: AppColors.textSoft, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              isVi ? 'Giữ lại' : 'Keep',
+              style: AppText.sans(size: 13, color: AppColors.muted),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.pink,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+            child: Text(
+              isVi ? 'Bỏ ghi nhận' : 'Discard',
+              style: AppText.sans(
+                  size: 13, weight: FontWeight.w600, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && context.mounted) {
+      await context.read<AppState>().deleteCheckIn(checkIn.id);
+    }
+  }
 
   static const _monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   static const _monthsVi = ['Th1', 'Th2', 'Th3', 'Th4', 'Th5', 'Th6', 'Th7', 'Th8', 'Th9', 'Th10', 'Th11', 'Th12'];
@@ -118,7 +170,8 @@ class TodayScreen extends StatelessWidget {
             if (!hasCheckIns)
               _emptyState(context, s)
             else
-              ..._content(context, s, checkIns, currentScore, dailyEnergy, isAbove, latest!),
+              ..._content(context, s, isVi, checkIns, currentScore, dailyEnergy,
+                  isAbove, latest!),
             _gentleMoments(context, s, checkIns),
             const SizedBox(height: 24),
           ],
@@ -181,8 +234,15 @@ class TodayScreen extends StatelessWidget {
     );
   }
 
-  List<Widget> _content(BuildContext context, Strings s, List<CheckIn> checkIns,
-      int currentScore, int dailyEnergy, bool isAbove, CheckIn latest) {
+  List<Widget> _content(
+      BuildContext context,
+      Strings s,
+      bool isVi,
+      List<CheckIn> checkIns,
+      int currentScore,
+      int dailyEnergy,
+      bool isAbove,
+      CheckIn latest) {
     final currentLevel = getLevelForScore(currentScore);
     final scores = checkIns.map((c) => c.score).toList();
     final lowest = scores.reduce((a, b) => a < b ? a : b);
@@ -338,6 +398,52 @@ class TodayScreen extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                if (onEditCheckIn != null)
+                  TextButton.icon(
+                    onPressed: () => onEditCheckIn!(latest),
+                    icon: const Icon(Icons.refresh_rounded,
+                        size: 15, color: AppColors.gold),
+                    label: Text(
+                      isVi ? 'Chọn lại / Đổi' : 'Re-pick / Edit',
+                      style: AppText.sans(
+                        size: 12,
+                        weight: FontWeight.w600,
+                        color: AppColors.gold,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                  ),
+                const Spacer(),
+                TextButton.icon(
+                  onPressed: () =>
+                      _confirmDiscardCheckIn(context, latest, isVi),
+                  icon: const Icon(Icons.delete_outline_rounded,
+                      size: 15, color: AppColors.pink),
+                  label: Text(
+                    isVi ? 'Bỏ ghi nhận' : 'Discard check-in',
+                    style: AppText.sans(
+                      size: 12,
+                      weight: FontWeight.w600,
+                      color: AppColors.pink,
+                    ),
+                  ),
+                  style: TextButton.styleFrom(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -386,7 +492,8 @@ class TodayScreen extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               for (var i = 0; i < sorted.length; i++)
-                _timelineRow(s, sorted[i], i == sorted.length - 1),
+                _timelineRow(
+                    context, s, isVi, sorted[i], i == sorted.length - 1),
             ],
           ),
         ),
@@ -501,7 +608,8 @@ class TodayScreen extends StatelessWidget {
     ];
   }
 
-  Widget _timelineRow(Strings s, CheckIn c, bool isLast) {
+  Widget _timelineRow(BuildContext context, Strings s, bool isVi, CheckIn c,
+      bool isLast) {
     final lv = getLevelForScore(c.score);
     return IntrinsicHeight(
       child: Row(
@@ -544,6 +652,26 @@ class TodayScreen extends StatelessWidget {
                       const SizedBox(width: 8),
                       Text(formatTime(c.time),
                           style: AppText.sans(size: 11, color: AppColors.muted3)),
+                      const Spacer(),
+                      if (onEditCheckIn != null)
+                        InkWell(
+                          onTap: () => onEditCheckIn!(c),
+                          borderRadius: BorderRadius.circular(8),
+                          child: const Padding(
+                            padding: EdgeInsets.all(4),
+                            child: Icon(Icons.edit_outlined,
+                                size: 14, color: AppColors.muted),
+                          ),
+                        ),
+                      InkWell(
+                        onTap: () => _confirmDiscardCheckIn(context, c, isVi),
+                        borderRadius: BorderRadius.circular(8),
+                        child: const Padding(
+                          padding: EdgeInsets.all(4),
+                          child: Icon(Icons.delete_outline_rounded,
+                              size: 14, color: AppColors.pink),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 2),
