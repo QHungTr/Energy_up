@@ -105,7 +105,7 @@ class _HomeShellState extends State<HomeShell>
         visitSeq: _energyVisitSeq,
       ),
       const InsightsScreen(),
-      const JourneyScreen(),
+      JourneyScreen(isActive: _index == 4),
       const HealthAiScreen(),
       const ProfileScreen(),
     ];

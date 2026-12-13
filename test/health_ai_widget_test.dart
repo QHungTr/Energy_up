@@ -18,6 +18,7 @@ import 'package:angel/screens/energy_screen.dart';
 import 'package:angel/screens/health_ai_screen.dart';
 import 'package:angel/screens/home_shell.dart';
 import 'package:angel/screens/journal_screen.dart';
+import 'package:angel/screens/journey_screen.dart';
 import 'package:angel/screens/onboarding_screen.dart';
 import 'package:angel/screens/today_screen.dart';
 import 'package:angel/services/api_service.dart';
@@ -25,6 +26,7 @@ import 'package:angel/services/rag_service.dart';
 import 'package:angel/services/voice_service.dart';
 import 'package:angel/state/app_state.dart';
 import 'package:angel/widgets/bottom_nav.dart';
+import 'package:angel/widgets/streak_flame.dart';
 
 void main() {
   setUpAll(() {
@@ -828,6 +830,92 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('Mực năng lượng hiện tại: 150'), findsOneWidget);
     expect(find.text(viStrings.energyWeeklyInsights), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'JourneyScreen ignites Duolingo flame starting at 3 check-ins with score-dependent color',
+      (tester) async {
+    expect(flamePaletteForScore(150).outerDark, const Color(0xFFD93829));
+    expect(flamePaletteForScore(200).outerDark, const Color(0xFF26935E));
+    expect(flamePaletteForScore(500).outerDark, const Color(0xFFC23F9D));
+    expect(flamePaletteForScore(1000).outerDark, const Color(0xFFCE9216));
+
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    final today = dateKey(DateTime.now());
+    await state.addCheckIn(CheckIn(
+      id: 'j1',
+      date: today,
+      time: '08:00',
+      timeOfDay: 'Morning',
+      emotion: 'Anger',
+      emotionEmoji: '',
+      score: 150,
+      triggers: const [],
+      reflection: '',
+    ));
+    await state.addCheckIn(CheckIn(
+      id: 'j2',
+      date: today,
+      time: '12:00',
+      timeOfDay: 'Afternoon',
+      emotion: 'Anger',
+      emotionEmoji: '',
+      score: 150,
+      triggers: const [],
+      reflection: '',
+    ));
+
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: JourneyScreen(isActive: true),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+
+    // Only 2 check-ins -> flame stays dormant and shows ignition progress 2/3
+    var flame = tester.widget<StreakFlame>(find.byType(StreakFlame));
+    expect(flame.isLit, isFalse);
+    expect(find.text(viStrings.streakWaitLabel), findsOneWidget);
+    expect(find.text('2/3'), findsAtLeastNWidgets(1));
+    expect(find.text(viStrings.streakMoreToIgnite(1)), findsOneWidget);
+
+    // 3rd check-in at Peace (600) -> daily blended energy becomes 398 (~Reason) & flame ignites!
+    await state.addCheckIn(CheckIn(
+      id: 'j3',
+      date: today,
+      time: '18:00',
+      timeOfDay: 'Evening',
+      emotion: 'Peace',
+      emotionEmoji: '',
+      score: 600,
+      triggers: const [],
+      reflection: '',
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+
+    flame = tester.widget<StreakFlame>(find.byType(StreakFlame));
+    expect(flame.isLit, isTrue);
+    expect(find.text(viStrings.streakIgnitedLabel), findsOneWidget);
+
+    // Desktop viewport check with active flame
+    tester.view.physicalSize = const Size(1280, 800);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.byType(StreakFlame), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

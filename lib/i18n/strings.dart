@@ -68,6 +68,8 @@ class Strings {
   final String journeyLabel, journeyTitle, journeySub, journeyDayStreak, journeyCheckins, journeyProgress;
   final String journeyCheckedIn, journeyMissed, journeyToday, journeyMilestones;
   final String journeyFirstWeek, journeyTwoWeeks, journeyTwentyOne, journeyConsecutiveCheckins, journeyDone;
+  final String streakIgnitedLabel, streakWaitLabel, streakCurrentFlameTitle, streakIgniteTargetLabel;
+  final String Function(int) streakMoreToIgnite;
 
   // Profile
   final String profileTitle, profileName, profileSince, profilePracticeSection;
@@ -230,6 +232,11 @@ class Strings {
     required this.journeyTwentyOne,
     required this.journeyConsecutiveCheckins,
     required this.journeyDone,
+    required this.streakIgnitedLabel,
+    required this.streakWaitLabel,
+    required this.streakCurrentFlameTitle,
+    required this.streakIgniteTargetLabel,
+    required this.streakMoreToIgnite,
     required this.profileTitle,
     required this.profileName,
     required this.profileSince,
@@ -403,6 +410,13 @@ final Strings enStrings = Strings(
   journeyFirstWeek: 'First week', journeyTwoWeeks: 'Two weeks', journeyTwentyOne: '21 days',
   journeyConsecutiveCheckins: 'consecutive check-ins',
   journeyDone: '✦ Done',
+  streakIgnitedLabel: 'Flame burning',
+  streakWaitLabel: 'Starts at 3 check-ins',
+  streakCurrentFlameTitle: 'Flame color state',
+  streakIgniteTargetLabel: 'Ignition progress',
+  streakMoreToIgnite: (n) => n == 1
+      ? '1 more check-in to ignite your streak flame'
+      : '$n more check-ins to ignite your streak flame',
   profileTitle: 'Profile',
   profileName: 'Soul Seeker',
   profileSince: 'Journaling since June 2026',
@@ -624,6 +638,11 @@ final Strings viStrings = Strings(
   journeyFirstWeek: 'Tuần đầu tiên', journeyTwoWeeks: 'Hai tuần', journeyTwentyOne: '21 ngày',
   journeyConsecutiveCheckins: 'lần ghi nhận liên tiếp',
   journeyDone: '✦ Hoàn thành',
+  streakIgnitedLabel: 'Ngọn lửa đang cháy',
+  streakWaitLabel: 'Bùng lửa từ 3 lần ghi nhận',
+  streakCurrentFlameTitle: 'Màu lửa theo trạng thái',
+  streakIgniteTargetLabel: 'Tiến độ thắp lửa',
+  streakMoreToIgnite: (n) => 'Còn $n lần ghi nhận nữa để bùng lửa streak',
   profileTitle: 'Hồ sơ',
   profileName: 'Người tìm kiếm linh hồn',
   profileSince: 'Nhật ký từ tháng 6 năm 2026',

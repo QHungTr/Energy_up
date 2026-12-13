@@ -8,6 +8,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/lang_toggle.dart';
 import '../widgets/paper_background.dart';
+import '../widgets/streak_flame.dart';
 
 class _Day {
   final int dayOfMonth;
@@ -47,7 +48,19 @@ List<_Day?> _buildMonthDays(AppState app) {
 }
 
 class JourneyScreen extends StatelessWidget {
-  const JourneyScreen({super.key});
+  final bool isActive;
+  const JourneyScreen({super.key, this.isActive = true});
+
+  int? _latestEnergyScore(AppState app) {
+    if (app.todayCheckIns.isNotEmpty) {
+      return getDailyEnergy(app.todayCheckIns);
+    }
+    if (app.checkIns.isEmpty) return null;
+    final sortedDates = app.checkIns.map((c) => c.date).toList()..sort();
+    final latestDay = app.checkInsOn(sortedDates.last);
+    if (latestDay.isEmpty) return null;
+    return getDailyEnergy(latestDay);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -64,6 +77,16 @@ class JourneyScreen extends StatelessWidget {
     final longestStreak = app.longestStreak;
     final totalCheckIns = app.checkIns.length;
     final progress = (streak / 21).clamp(0.0, 1.0);
+    const minCheckInsToIgnite = 3;
+    final isFlameLit = streak > 0 && totalCheckIns >= minCheckInsToIgnite;
+    final remainingToIgnite =
+        (minCheckInsToIgnite - totalCheckIns).clamp(0, minCheckInsToIgnite);
+    final scoreForFlame = _latestEnergyScore(app);
+    final flamePalette = flamePaletteForScore(scoreForFlame);
+    final flameLevel =
+        scoreForFlame != null ? getLevelForScore(scoreForFlame) : null;
+    final flameLevelName =
+        flameLevel != null ? s.levelName(flameLevel.name) : null;
 
     final milestones = [
       [7, s.journeyFirstWeek, Icons.eco_rounded],
@@ -101,27 +124,54 @@ class JourneyScreen extends StatelessWidget {
               ),
             ),
 
-            // Streak + progress cards
+            // Duolingo-style score-colored Streak Flame Hero Card + stats
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
+              child: Column(
                 children: [
-                  Expanded(
-                    child: _statTile(
-                      icon: Icons.local_fire_department,
-                      gradient: const [Color(0xFFF5C4A0), Color(0xFFE0A870)],
-                      value: '$streak',
-                      label: s.journeyDayStreak,
-                    ),
+                  _streakFlameHeroCard(
+                    s: s,
+                    streak: streak,
+                    totalCheckIns: totalCheckIns,
+                    minCheckInsToIgnite: minCheckInsToIgnite,
+                    remainingToIgnite: remainingToIgnite,
+                    isFlameLit: isFlameLit,
+                    scoreForFlame: scoreForFlame,
+                    flameLevelName: flameLevelName,
+                    palette: flamePalette,
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: _statTile(
-                      icon: Icons.star,
-                      gradient: const [AppColors.lavender2, AppColors.lavender],
-                      value: '$totalCheckIns',
-                      label: s.journeyCheckins,
-                    ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _statTile(
+                          icon: Icons.star_rounded,
+                          gradient: const [
+                            AppColors.lavender2,
+                            AppColors.lavender,
+                          ],
+                          value: '$totalCheckIns',
+                          label: s.journeyCheckins,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _statTile(
+                          icon: isFlameLit
+                              ? Icons.local_fire_department_rounded
+                              : Icons.bolt_rounded,
+                          gradient: isFlameLit
+                              ? [flamePalette.midBright, flamePalette.outerDark]
+                              : const [Color(0xFFD5CCB9), Color(0xFFB5AA98)],
+                          value: isFlameLit && scoreForFlame != null
+                              ? '$scoreForFlame'
+                              : '${totalCheckIns.clamp(0, minCheckInsToIgnite)}/$minCheckInsToIgnite',
+                          label: isFlameLit && flameLevelName != null
+                              ? flameLevelName
+                              : s.streakIgniteTargetLabel,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -138,7 +188,10 @@ class JourneyScreen extends StatelessWidget {
                     children: [
                       Text(s.journeyProgress, style: AppText.sans(size: 12, color: AppColors.muted)),
                       Text('${(progress * 100).round()}%',
-                          style: AppText.sans(size: 12, weight: FontWeight.w600, color: AppColors.gold)),
+                          style: AppText.sans(
+                              size: 12,
+                              weight: FontWeight.w600,
+                              color: isFlameLit ? flamePalette.textColor : AppColors.gold)),
                     ],
                   ),
                   const SizedBox(height: 8),
@@ -148,7 +201,9 @@ class JourneyScreen extends StatelessWidget {
                       value: progress,
                       minHeight: 10,
                       backgroundColor: const Color(0xFFDCCDB8).withOpacity(0.2),
-                      valueColor: const AlwaysStoppedAnimation(Color(0xFFE0A870)),
+                      valueColor: AlwaysStoppedAnimation(
+                        isFlameLit ? flamePalette.outerDark : const Color(0xFFE0A870),
+                      ),
                     ),
                   ),
                 ],
@@ -321,6 +376,240 @@ class JourneyScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _streakFlameHeroCard({
+    required Strings s,
+    required int streak,
+    required int totalCheckIns,
+    required int minCheckInsToIgnite,
+    required int remainingToIgnite,
+    required bool isFlameLit,
+    required int? scoreForFlame,
+    required String? flameLevelName,
+    required FlamePalette palette,
+  }) {
+    final completedSteps = totalCheckIns.clamp(0, minCheckInsToIgnite);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isFlameLit
+              ? [
+                  AppColors.paper.withOpacity(0.96),
+                  palette.chipBg.withOpacity(0.92),
+                ]
+              : [
+                  AppColors.paper.withOpacity(0.92),
+                  const Color(0xFFF3ECE0).withOpacity(0.88),
+                ],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: isFlameLit
+              ? palette.chipBorder.withOpacity(0.85)
+              : const Color(0xFFDCCDB8).withOpacity(0.45),
+          width: 1.5,
+        ),
+        boxShadow: isFlameLit
+            ? [
+                BoxShadow(
+                  color: palette.auraColor.withOpacity(0.18),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ]
+            : null,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Container(
+            width: 82,
+            height: 92,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: isFlameLit
+                  ? RadialGradient(
+                      colors: [
+                        palette.auraColor.withOpacity(0.24),
+                        palette.auraColor.withOpacity(0.0),
+                      ],
+                    )
+                  : null,
+            ),
+            child: Center(
+              child: StreakFlame(
+                score: scoreForFlame,
+                isLit: isFlameLit,
+                animate: isActive && isFlameLit,
+                size: const Size(74, 88),
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isFlameLit
+                            ? palette.chipBg
+                            : const Color(0xFFECE4D7),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: isFlameLit
+                              ? palette.chipBorder
+                              : const Color(0xFFD4C9B6),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: isFlameLit
+                                  ? palette.outerDark
+                                  : const Color(0xFFA79D8C),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              isFlameLit
+                                  ? s.streakIgnitedLabel
+                                  : s.streakWaitLabel,
+                              style: AppText.sans(
+                                size: 11,
+                                weight: FontWeight.w600,
+                                color: isFlameLit
+                                    ? palette.textColor
+                                    : AppColors.muted,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (isFlameLit &&
+                        scoreForFlame != null &&
+                        flameLevelName != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 9, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: palette.outerDark,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '$scoreForFlame · $flameLevelName',
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.sans(
+                            size: 11,
+                            weight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      '$streak',
+                      style: AppText.serif(
+                        size: 32,
+                        weight: FontWeight.w700,
+                        color: isFlameLit
+                            ? palette.outerDark
+                            : AppColors.muted2,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        s.journeyDayStreak,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.sans(
+                          size: 14,
+                          weight: FontWeight.w600,
+                          color: AppColors.text,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                if (isFlameLit &&
+                    scoreForFlame != null &&
+                    flameLevelName != null)
+                  Text(
+                    '${s.streakCurrentFlameTitle}: $scoreForFlame · $flameLevelName',
+                    style: AppText.sans(
+                      size: 12,
+                      color: palette.textColor,
+                      weight: FontWeight.w500,
+                    ),
+                  )
+                else ...[
+                  Row(
+                    children: [
+                      for (var i = 0; i < minCheckInsToIgnite; i++) ...[
+                        Container(
+                          width: 22,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            color: i < completedSteps
+                                ? const Color(0xFFE0A870)
+                                : const Color(0xFFDCCDB8).withOpacity(0.5),
+                          ),
+                        ),
+                        if (i < minCheckInsToIgnite - 1)
+                          const SizedBox(width: 5),
+                      ],
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          '$completedSteps/$minCheckInsToIgnite',
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.sans(
+                            size: 11,
+                            weight: FontWeight.w600,
+                            color: AppColors.muted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    s.streakMoreToIgnite(remainingToIgnite),
+                    style: AppText.sans(size: 12, color: AppColors.muted),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
