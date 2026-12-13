@@ -9,14 +9,19 @@ import 'package:flutter/material.dart';
 import 'package:web/web.dart' as web;
 
 import '../theme/app_theme.dart';
+import '../widgets/avatar_crop_dialog.dart';
 
 /// Cross-browser Web avatar uploader + live WebRTC circular camera capture.
-/// Automatically center-crops and downscales chosen/snapped photos to 256x256 JPEG
-/// (~15-25 KB) so they persist reliably in SharedPreferences and MongoDB Atlas.
+/// Uploaded photos open an interactive circular adjuster modal so the user
+/// can pan, zoom, and rotate before exporting a 256x256 JPEG (~15-25 KB).
 class AvatarPickerService {
   static const int _targetSize = 256;
 
-  static Future<String?> pickImageFromDevice({bool useCamera = false}) {
+  static Future<String?> pickImageFromDevice({
+    BuildContext? context,
+    bool vi = true,
+    bool useCamera = false,
+  }) {
     final completer = Completer<String?>();
     final input = web.document.createElement('input') as web.HTMLInputElement
       ..type = 'file'
@@ -53,8 +58,19 @@ class AvatarPickerService {
           return;
         }
         try {
-          final cropped =
-              await _cropImageSourceToSquareJpeg((raw as JSString).toDart);
+          final dataUrl = (raw as JSString).toDart;
+          if (context != null && context.mounted) {
+            final rawBytes = UriData.parse(dataUrl).contentAsBytes();
+            final adjusted = await AvatarCropDialog.show(
+              context,
+              imageBytes: rawBytes,
+              vi: vi,
+              encodeFinal: _encodePngBytesToJpegDataUrl,
+            );
+            finish(adjusted);
+            return;
+          }
+          final cropped = await _cropImageSourceToSquareJpeg(dataUrl);
           finish(cropped);
         } catch (_) {
           finish(null);
@@ -81,6 +97,11 @@ class AvatarPickerService {
 
     input.click();
     return completer.future;
+  }
+
+  static Future<String?> _encodePngBytesToJpegDataUrl(Uint8List pngBytes) {
+    final pngUrl = 'data:image/png;base64,${base64Encode(pngBytes)}';
+    return _cropImageSourceToSquareJpeg(pngUrl);
   }
 
   static Future<String?> _cropImageSourceToSquareJpeg(String src) {
@@ -336,8 +357,12 @@ class _WebCameraCaptureDialogState extends State<_WebCameraCaptureDialog> {
                             borderRadius: BorderRadius.circular(12)),
                       ),
                       onPressed: () async {
-                        final picked = await AvatarPickerService
-                            .pickImageFromDevice(useCamera: true);
+                        final picked =
+                            await AvatarPickerService.pickImageFromDevice(
+                          context: context,
+                          vi: vi,
+                          useCamera: true,
+                        );
                         if (picked != null && context.mounted) {
                           Navigator.of(context).pop(picked);
                         }
@@ -406,6 +431,24 @@ class _WebCameraCaptureDialogState extends State<_WebCameraCaptureDialog> {
                 style: AppText.sans(
                     weight: FontWeight.w600, color: AppColors.gold)),
           ),
+          if (snapBytes != null)
+            TextButton(
+              onPressed: () async {
+                final adjusted = await AvatarCropDialog.show(
+                  context,
+                  imageBytes: snapBytes,
+                  vi: vi,
+                  encodeFinal:
+                      AvatarPickerService._encodePngBytesToJpegDataUrl,
+                );
+                if (adjusted != null && context.mounted) {
+                  Navigator.of(context).pop(adjusted);
+                }
+              },
+              child: Text(vi ? 'Căn chỉnh' : 'Adjust',
+                  style: AppText.sans(
+                      weight: FontWeight.w600, color: AppColors.lavender)),
+            ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: AppColors.teal),
             onPressed: () => Navigator.of(context).pop(_capturedDataUrl),

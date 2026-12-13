@@ -497,10 +497,14 @@ void _showAvatarOptionsSheet(
                 padding: const EdgeInsets.symmetric(vertical: 13),
               ),
               onPressed: () async {
+                final appState = context.read<AppState>();
                 Navigator.of(ctx).pop();
-                final photo = await AvatarPickerService.pickImageFromDevice();
+                final photo = await AvatarPickerService.pickImageFromDevice(
+                  context: context,
+                  vi: vi,
+                );
                 if (photo == null || !context.mounted) return;
-                await app.setAvatarDataUrl(photo);
+                await appState.setAvatarDataUrl(photo);
                 if (!context.mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(

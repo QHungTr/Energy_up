@@ -992,11 +992,11 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                                     child: Text(
                                       app.isAuthenticated
                                           ? (vi
-                                              ? 'Lưu rõ theo từng cuộc trò chuyện trên MongoDB'
-                                              : 'Synced per conversation to MongoDB Cloud')
+                                              ? 'Đã đồng bộ lịch sử theo từng cuộc trò chuyện'
+                                              : 'Synced per conversation to cloud')
                                           : (vi
-                                              ? 'Lưu trên thiết bị · Đăng nhập để đồng bộ MongoDB'
-                                              : 'Saved on device · Sign in to sync MongoDB'),
+                                              ? 'Lưu trên thiết bị · Đăng nhập để đồng bộ'
+                                              : 'Saved on device · Sign in to sync'),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: AppText.sans(
@@ -1012,7 +1012,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                         ),
                         if (app.isAuthenticated)
                           IconButton(
-                            tooltip: vi ? 'Đồng bộ MongoDB' : 'Sync MongoDB',
+                            tooltip: vi ? 'Đồng bộ dữ liệu' : 'Sync data',
                             onPressed: app.syncing
                                 ? null
                                 : () => app.syncWithCloud(),

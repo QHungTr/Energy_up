@@ -37,7 +37,7 @@ class _CheckInFlowState extends State<CheckInFlow> {
   int _score = 200;
   String _reflection = '';
   String? _savedCheckInId;
-  late String _timeOfDay;
+  String? _timeOfDay;
   int _flowVersion = 0;
 
   @override
@@ -58,20 +58,9 @@ class _CheckInFlowState extends State<CheckInFlow> {
         timeOfDayOrder.contains(widget.initialTimeOfDay)) {
       _timeOfDay = widget.initialTimeOfDay!;
     } else {
-      final nowSlot = getTimeOfDay(DateTime.now());
-      final existingSlots = context
-          .read<AppState>()
-          .todayCheckIns
-          .map((item) => item.timeOfDay)
-          .toSet();
-      if (!existingSlots.contains(nowSlot)) {
-        _timeOfDay = nowSlot;
-      } else {
-        _timeOfDay = timeOfDayOrder.firstWhere(
-          (slot) => !existingSlots.contains(slot),
-          orElse: () => nowSlot,
-        );
-      }
+      // Do not silently default to the current clock hour; require explicit
+      // user selection of Morning / Afternoon / Evening / Night.
+      _timeOfDay = null;
     }
   }
 
@@ -94,6 +83,8 @@ class _CheckInFlowState extends State<CheckInFlow> {
   }
 
   Future<void> _onJournal(int score, String reflection) async {
+    final slot = _timeOfDay;
+    if (slot == null) return;
     final app = context.read<AppState>();
     final now = DateTime.now();
     final existing = widget.initialCheckIn ??
@@ -110,7 +101,7 @@ class _CheckInFlowState extends State<CheckInFlow> {
           '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}',
       time: existing?.time ??
           '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-      timeOfDay: _timeOfDay,
+      timeOfDay: slot,
       emotion: _emotion!.label,
       emotionEmoji: _emotion!.emoji,
       score: score,
@@ -138,6 +129,9 @@ class _CheckInFlowState extends State<CheckInFlow> {
       _triggers = [];
       _score = 200;
       _reflection = '';
+      if (widget.initialCheckIn == null && widget.initialTimeOfDay == null) {
+        _timeOfDay = null;
+      }
       _flowVersion++;
       _step = _Step.emotion;
     });
@@ -174,6 +168,8 @@ class _CheckInFlowState extends State<CheckInFlow> {
           _Step.emotion => _EmotionStep(
               key: ValueKey('emotion_$_flowVersion'),
               initialEmotionId: _emotion?.id,
+              selectedTimeOfDay: _timeOfDay,
+              onTimeOfDayChanged: (val) => setState(() => _timeOfDay = val),
               onSelect: _onEmotion,
               onClose: () => _discardCheckIn(repick: false),
             ),
@@ -226,11 +222,15 @@ class _CheckInFlowState extends State<CheckInFlow> {
 // ---------------------------------------------------------------------------
 class _EmotionStep extends StatefulWidget {
   final String? initialEmotionId;
+  final String? selectedTimeOfDay;
+  final ValueChanged<String> onTimeOfDayChanged;
   final ValueChanged<Emotion> onSelect;
   final VoidCallback onClose;
   const _EmotionStep({
     super.key,
     this.initialEmotionId,
+    this.selectedTimeOfDay,
+    required this.onTimeOfDayChanged,
     required this.onSelect,
     required this.onClose,
   });
@@ -321,10 +321,20 @@ class _EmotionStepState extends State<_EmotionStep> {
             ),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+                padding: const EdgeInsets.fromLTRB(24, 14, 24, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    _MomentSelectorCard(
+                      selectedTimeOfDay: widget.selectedTimeOfDay,
+                      existingSlots: app.todayCheckIns
+                          .map((item) => item.timeOfDay)
+                          .toSet(),
+                      vi: vi,
+                      s: s,
+                      onChanged: widget.onTimeOfDayChanged,
+                    ),
+                    const SizedBox(height: 18),
                     _groupLabel(AppColors.pink, s.emotionBelowLabel),
                     const SizedBox(height: 12),
                     _grid(low, s, AppColors.pinkLight, const Color(0xFFFBE8DB)),
@@ -339,11 +349,12 @@ class _EmotionStepState extends State<_EmotionStep> {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
               child: GradientButton(
-                enabled: _selected != null,
-                colors: _selected != null
+                enabled: _selected != null && widget.selectedTimeOfDay != null,
+                colors: _selected != null && widget.selectedTimeOfDay != null
                     ? const [Color(0xFFC57E63), Color(0xFFD89478)]
                     : const [Color(0xFFF4E8D7), Color(0xFFF4E8D7)],
-                onTap: selectedEmotion == null
+                onTap: (selectedEmotion == null ||
+                        widget.selectedTimeOfDay == null)
                     ? null
                     : () => widget.onSelect(selectedEmotion!),
                 child: FittedBox(
@@ -353,15 +364,28 @@ class _EmotionStepState extends State<_EmotionStep> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        selectedEmotion != null
-                            ? s.emotionContinueWith(s.emotionLabel(selectedEmotion.label))
-                            : s.emotionSelectPrompt,
+                        widget.selectedTimeOfDay == null
+                            ? (selectedEmotion == null
+                                ? (vi
+                                    ? 'Chọn buổi & cảm xúc để tiếp tục'
+                                    : 'Choose time & emotion to continue')
+                                : (vi
+                                    ? 'Chọn Sáng / Chiều / Tối / Trước khi ngủ'
+                                    : 'Select Morning / Afternoon / Evening / Night'))
+                            : (selectedEmotion != null
+                                ? s.emotionContinueWith(
+                                    s.emotionLabel(selectedEmotion.label))
+                                : s.emotionSelectPrompt),
                         style: AppText.sans(
                             size: 15,
                             weight: FontWeight.w500,
-                            color: _selected != null ? Colors.white : AppColors.muted),
+                            color: _selected != null &&
+                                    widget.selectedTimeOfDay != null
+                                ? Colors.white
+                                : AppColors.muted),
                       ),
-                      if (_selected != null) ...[
+                      if (_selected != null &&
+                          widget.selectedTimeOfDay != null) ...[
                         const SizedBox(width: 8),
                         const Icon(Icons.chevron_right, size: 18),
                       ],
@@ -634,7 +658,7 @@ class _JournalStep extends StatefulWidget {
   final List<String> triggers;
   final int initialScore;
   final String initialReflection;
-  final String selectedTimeOfDay;
+  final String? selectedTimeOfDay;
   final ValueChanged<String> onTimeOfDayChanged;
   final Future<void> Function(int, String) onSubmit;
   final VoidCallback onBack;
@@ -927,14 +951,23 @@ class _JournalStepState extends State<_JournalStep> {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
               child: GradientButton(
-                colors: const [Color(0xFFE0A070), Color(0xFFF5C4A0)],
-                onTap: () => widget.onSubmit(_score, _controller.text),
+                enabled: widget.selectedTimeOfDay != null,
+                colors: widget.selectedTimeOfDay != null
+                    ? const [Color(0xFFE0A070), Color(0xFFF5C4A0)]
+                    : const [Color(0xFFF4E8D7), Color(0xFFF4E8D7)],
+                onTap: widget.selectedTimeOfDay == null
+                    ? null
+                    : () => widget.onSubmit(_score, _controller.text),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(s.journalSave,
                         style: AppText.sans(
-                            size: 15, weight: FontWeight.w500, color: Colors.white)),
+                            size: 15,
+                            weight: FontWeight.w500,
+                            color: widget.selectedTimeOfDay != null
+                                ? Colors.white
+                                : AppColors.muted)),
                     const SizedBox(width: 8),
                     const Icon(Icons.chevron_right, size: 18),
                   ],
@@ -1291,6 +1324,152 @@ class _StepTopBar extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _MomentSelectorCard extends StatelessWidget {
+  final String? selectedTimeOfDay;
+  final Set<String> existingSlots;
+  final bool vi;
+  final Strings s;
+  final ValueChanged<String> onChanged;
+
+  const _MomentSelectorCard({
+    required this.selectedTimeOfDay,
+    required this.existingSlots,
+    required this.vi,
+    required this.s,
+    required this.onChanged,
+  });
+
+  static IconData _slotIcon(String slot) => switch (slot) {
+        'Morning' => Icons.wb_twilight_rounded,
+        'Afternoon' => Icons.wb_sunny_outlined,
+        'Evening' => Icons.nights_stay_outlined,
+        _ => Icons.auto_awesome_outlined,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final missing = selectedTimeOfDay == null;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.paper.withOpacity(0.92),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: missing
+              ? AppColors.pink.withOpacity(0.45)
+              : AppColors.teal.withOpacity(0.35),
+          width: 1.3,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                missing
+                    ? Icons.schedule_rounded
+                    : Icons.check_circle_outline_rounded,
+                size: 16,
+                color: missing ? AppColors.pink : AppColors.teal,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  vi
+                      ? 'Chọn buổi ghi nhận hôm nay *'
+                      : 'Choose time of day *',
+                  style: AppText.sans(
+                    size: 13,
+                    weight: FontWeight.w700,
+                    color: AppColors.text,
+                  ),
+                ),
+              ),
+              if (missing)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.pinkLight.withOpacity(0.28),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    vi ? 'Bắt buộc' : 'Required',
+                    style: AppText.sans(
+                      size: 10.5,
+                      weight: FontWeight.w700,
+                      color: AppColors.pink,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: timeOfDayOrder.map((slot) {
+              final selected = selectedTimeOfDay == slot;
+              final done = existingSlots.contains(slot);
+              final label =
+                  slot == 'Night' ? s.todayBeforeSleep : s.tod(slot);
+              return GestureDetector(
+                onTap: () => onChanged(slot),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? AppColors.pink
+                        : AppColors.canvas.withOpacity(0.9),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: selected
+                          ? AppColors.pink
+                          : AppColors.pinkLight.withOpacity(0.45),
+                      width: selected ? 1.5 : 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _slotIcon(slot),
+                        size: 15,
+                        color: selected ? Colors.white : AppColors.textSoft,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: AppText.sans(
+                          size: 12.5,
+                          weight: FontWeight.w600,
+                          color: selected ? Colors.white : AppColors.text,
+                        ),
+                      ),
+                      if (done) ...[
+                        const SizedBox(width: 5),
+                        Icon(
+                          Icons.check_rounded,
+                          size: 13,
+                          color: selected ? Colors.white70 : AppColors.teal,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
     );
   }
 }

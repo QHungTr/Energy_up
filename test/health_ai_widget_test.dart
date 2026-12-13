@@ -27,6 +27,7 @@ import 'package:angel/services/emotion_analyzer.dart';
 import 'package:angel/services/rag_service.dart';
 import 'package:angel/services/voice_service.dart';
 import 'package:angel/state/app_state.dart';
+import 'package:angel/widgets/avatar_crop_dialog.dart';
 import 'package:angel/widgets/bottom_nav.dart';
 import 'package:angel/widgets/chibi_3d_view.dart';
 import 'package:angel/widgets/streak_flame.dart';
@@ -603,7 +604,7 @@ void main() {
     expect(deletedCheckIns, contains('ci-test-1'));
     expect(deletedReflections, contains(today));
 
-    // CheckInFlow shows Chọn lại & Bỏ ghi nhận before saving
+    // CheckInFlow without initialTimeOfDay requires choosing Morning/Afternoon/Evening/Night
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: state,
@@ -612,7 +613,18 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Bỏ ghi nhận'), findsOneWidget);
+    expect(find.text('Chọn buổi ghi nhận hôm nay *'), findsOneWidget);
     await tester.tap(find.text(viStrings.emotionLabel('Shame')));
+    await tester.pump();
+    // Should NOT allow continuing without picking a moment
+    expect(find.text('Chọn Sáng / Chiều / Tối / Trước khi ngủ'), findsOneWidget);
+    expect(
+      find.text(viStrings.emotionContinueWith(viStrings.emotionLabel('Shame'))),
+      findsNothing,
+    );
+
+    // Pick Buổi sáng -> unlocks continue button
+    await tester.tap(find.text(viStrings.tod('Morning')));
     await tester.pump();
     await tester.tap(find.text(viStrings.emotionContinueWith(viStrings.emotionLabel('Shame'))));
     for (var i = 0; i < 5; i++) {
@@ -624,8 +636,8 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
-    // Back on Emotion step with selection cleared
-    expect(find.text(viStrings.emotionSelectPrompt), findsOneWidget);
+    // Back on Emotion step with both moment & emotion cleared
+    expect(find.text('Chọn buổi & cảm xúc để tiếp tục'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1325,6 +1337,87 @@ void main() {
     await tester.pumpAndSettle();
     expect(state.avatarDataUrl, isEmpty);
     expect(find.byType(Image), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'HealthAiScreen history hides internal MongoDB terminology and AvatarCropDialog crops/adjusts photo cleanly',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: Scaffold(body: HealthAiScreen())),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.tap(find.text('Lịch sử').first);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Lịch sử trò chuyện AI'), findsOneWidget);
+    expect(find.textContaining('MongoDB'), findsNothing);
+    expect(find.text('Lưu trên thiết bị · Đăng nhập để đồng bộ'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Lịch sử trò chuyện AI'))).pop();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    // Test interactive AvatarCropDialog with real PNG bytes
+    final pngBytes = UriData.parse(
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    ).contentAsBytes();
+
+    String? croppedResult;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (ctx) => Scaffold(
+            body: ElevatedButton(
+              onPressed: () async {
+                croppedResult = await AvatarCropDialog.show(
+                  ctx,
+                  imageBytes: pngBytes,
+                  vi: true,
+                );
+              },
+              child: const Text('Open Cropper'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open Cropper'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)));
+    await tester.pump();
+
+    expect(find.text('Chỉnh ảnh cho vừa avatar'), findsOneWidget);
+    expect(find.text('Xoay 90°'), findsOneWidget);
+    expect(find.text('Dùng ảnh này'), findsOneWidget);
+
+    await tester.tap(find.text('Xoay 90°'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Phóng to'));
+    await tester.pump();
+    await tester.tap(find.text('Dùng ảnh này'));
+    await tester.pump();
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 250)));
+    await tester.pumpAndSettle();
+    expect(croppedResult, startsWith('data:image/png;base64,'));
     expect(tester.takeException(), isNull);
   });
 }

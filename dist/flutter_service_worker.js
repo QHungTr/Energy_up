@@ -1,21 +1,31 @@
-// Self-destructing service worker to clear legacy cached Flutter bundles
-self.addEventListener('install', function () {
+'use strict';
+
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
-self.addEventListener('activate', function (event) {
+
+self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then(function (keys) {
-      return Promise.all(keys.map(function (k) { return caches.delete(k); }));
-    }).then(function () {
-      return self.registration.unregister();
-    }).then(function () {
-      return self.clients.matchAll({ type: 'window' });
-    }).then(function (clients) {
-      clients.forEach(function (c) {
-        if (c && 'navigate' in c) {
-          c.navigate(c.url).catch(function () {});
-        }
-      });
-    }).catch(function () {})
+    (async () => {
+      try {
+        await self.registration.unregister();
+      } catch (e) {
+        console.warn('Failed to unregister the service worker:', e);
+      }
+
+      try {
+        const clients = await self.clients.matchAll({
+          type: 'window',
+        });
+        // Reload clients to ensure they are not using the old service worker.
+        clients.forEach((client) => {
+          if (client.url && 'navigate' in client) {
+            client.navigate(client.url);
+          }
+        });
+      } catch (e) {
+        console.warn('Failed to navigate some service worker clients:', e);
+      }
+    })()
   );
 });
