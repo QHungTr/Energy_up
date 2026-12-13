@@ -1709,6 +1709,59 @@ void main() {
     expect(sentToSearchUser, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'Mobile BottomNav supports iPhone-style press-and-hold Liquid Glass scrubbing across tabs cleanly',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    tester.view.physicalSize = const Size(375, 667);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    var currentTab = 0;
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: MaterialApp(
+          home: StatefulBuilder(
+            builder: (ctx, setState) => Scaffold(
+              body: const SizedBox.expand(),
+              bottomNavigationBar: BottomNav(
+                activeIndex: currentTab,
+                onTap: (idx) => setState(() => currentTab = idx),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final startCenter = tester.getCenter(find.text(viStrings.navToday));
+    final friendsCenter = tester.getCenter(find.text(viStrings.navFriends));
+
+    // Press & hold for 140ms to summon Liquid Glass lens + floating tooltip
+    final gesture = await tester.startGesture(startCenter);
+    await tester.pump(const Duration(milliseconds: 140));
+    // While scrubbing on Today, floating glass bubble duplicates the label "Hôm nay"
+    expect(find.text(viStrings.navToday), findsNWidgets(2));
+
+    // Slide finger smoothly across tabs to Bạn bè (index 6)
+    await gesture.moveTo(friendsCenter);
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.text(viStrings.navFriends), findsNWidgets(2));
+
+    // Release finger -> commits navigation to Bạn bè (index 6) and dismisses lens
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(currentTab, 6);
+    expect(find.text(viStrings.navFriends), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _FakeHandsFreeVoiceService extends VoiceService {
