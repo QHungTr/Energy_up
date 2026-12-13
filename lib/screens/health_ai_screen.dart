@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../config/api_config.dart';
 import '../i18n/strings.dart';
 import '../models/chat_conversation.dart';
+import '../services/emotion_analyzer.dart';
 import '../services/rag_service.dart';
 import '../services/voice_service.dart';
 import '../services/web_speech.dart';
@@ -85,6 +86,8 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   bool _chibiBusy = false;
   bool _chibiHappyPulse = false;
   bool _chibiAlert = false;
+  CompanionEmotion _chibiEmotion = CompanionEmotion.neutral;
+  Timer? _emotionResetTimer;
   String? _chibiEmote;
   int _chibiEmoteSeq = 0;
 
@@ -150,6 +153,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
 
   @override
   void dispose() {
+    _emotionResetTimer?.cancel();
     _voice.dispose();
     _qaCtrl.dispose();
     _symptomCtrl.dispose();
@@ -164,9 +168,50 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       return 'thinking';
     }
     if (_voice.isSpeaking) return 'speaking';
-    if (_chibiAlert) return 'alert';
+    if (_chibiAlert || _chibiEmotion == CompanionEmotion.alert) return 'alert';
+    if (_chibiEmotion != CompanionEmotion.neutral) {
+      return _chibiEmotion.wireKey;
+    }
     if (_chibiHappyPulse) return 'happy';
     return 'idle';
+  }
+
+  void _setCompanionEmotion(
+    CompanionEmotion next, {
+    Duration hold = const Duration(seconds: 7),
+    bool triggerEmote = true,
+  }) {
+    _emotionResetTimer?.cancel();
+    final key = next.wireKey;
+    final hasEmoteAnim = triggerEmote &&
+        (key == 'dance' ||
+            key == 'happy' ||
+            key == 'cry' ||
+            key == 'sad' ||
+            key == 'love' ||
+            key == 'surprise' ||
+            key == 'check' ||
+            key == 'wave');
+    setState(() {
+      _chibiEmotion = next;
+      _chibiAlert = next == CompanionEmotion.alert;
+      _chibiHappyPulse =
+          next == CompanionEmotion.dance || next == CompanionEmotion.joy;
+      if (hasEmoteAnim) {
+        _chibiEmote = key == 'happy' ? 'dance' : key;
+        _chibiEmoteSeq++;
+      }
+    });
+    if (next != CompanionEmotion.neutral) {
+      _emotionResetTimer = Timer(hold, () {
+        if (!mounted) return;
+        setState(() {
+          _chibiEmotion = CompanionEmotion.neutral;
+          _chibiHappyPulse = false;
+          _chibiAlert = false;
+        });
+      });
+    }
   }
 
   Future<void> _probeHealth() async {
@@ -386,6 +431,15 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
           targetCtrl.selection = TextSelection.fromPosition(
             TextPosition(offset: targetCtrl.text.length),
           );
+          if (_mode == _AiMode.chibi3d && words.trim().isNotEmpty) {
+            final liveEmotion = ConversationEmotionAnalyzer.analyzeTurn(
+              userText: words,
+              recentHistory: _doctorHistory,
+            );
+            if (liveEmotion != CompanionEmotion.neutral) {
+              _chibiEmotion = liveEmotion;
+            }
+          }
         });
       },
       onFinal: (finalText) {
@@ -525,22 +579,35 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     final rawUser = app.user?.name.trim() ?? '';
     final friendName = rawUser.isNotEmpty ? rawUser : (vi ? 'bạn' : 'my friend');
     final String reply;
+    final CompanionEmotion nextEmotion;
     if (emote == 'dance') {
+      nextEmotion = CompanionEmotion.dance;
       reply = vi
-          ? 'Cố lên nha $friendName! Nhớ uống chút nước ấm, thả lỏng vai rồi giữ tinh thần thật thoải mái nhé!'
-          : 'You got this, $friendName! Remember to sip some water, relax your shoulders, and be kind to yourself today!';
+          ? 'Yay! Vui quá nè $friendName ơi! Cố lên nha, nhớ uống chút nước ấm, thả lỏng vai rồi giữ nụ cười thật tươi nhé!'
+          : 'Yay, you got this, $friendName! Keep smiling, sip some water, relax your shoulders, and celebrate yourself today!';
+    } else if (emote == 'cry' || emote == 'sad') {
+      nextEmotion = CompanionEmotion.cry;
+      reply = vi
+          ? '$friendName ơi, nếu hôm nay có chuyện làm bạn tủi thân hay muốn khóc thì cứ tựa vào mình một chút nhé. Mình ở đây lặng lẽ nghe và thương bạn lắm.'
+          : '$friendName, if today feels heavy or makes you want to cry, it is completely okay. I am right here feeling with you and listening gently.';
+    } else if (emote == 'love') {
+      nextEmotion = CompanionEmotion.love;
+      reply = vi
+          ? 'Thương $friendName nhiều lắm nha! Lúc nào cần người tâm sự hay chia sẻ niềm vui nỗi buồn cứ gọi mình nhé.'
+          : 'Sending warm care to you, $friendName! Anytime you want to share your joys or worries, I am right here.';
     } else if (emote == 'check') {
+      nextEmotion = CompanionEmotion.check;
       reply = vi
-          ? 'Hôm nay trong người $friendName thấy sao rồi? Có chỗ nào mỏi, tê hay khó chịu không, kể mình nghe để mình cùng gỡ rối nhé.'
-          : 'How is your body feeling today, $friendName? Any aches, tension, or anything on your mind—tell me and we will figure it out together.';
+          ? 'Hôm nay trong người $friendName thấy sao rồi? Có chỗ nào mỏi, tê hay chuyện gì nặng lòng không, kể mình nghe để mình cùng gỡ rối nhé.'
+          : 'How is your body and heart feeling today, $friendName? Any aches or anything on your mind—tell me and we will figure it out together.';
     } else {
+      nextEmotion = CompanionEmotion.love;
       reply = vi
-          ? 'Chào $friendName nha! Mình là $docName, bạn đồng hành sức khỏe của bạn đây. Hôm nay bạn muốn tâm sự hay hỏi mình chuyện gì nào?'
-          : 'Hey $friendName! I am $docName, your everyday health companion. How are you doing today, and what is on your mind?';
+          ? 'Chào $friendName nha! Mình là $docName, bạn đồng hành của bạn đây. Hôm nay bạn vui hay buồn, kể mình nghe chuyện gì nào?'
+          : 'Hey $friendName! I am $docName, your everyday companion. How are you feeling today—happy, tired, or anything on your mind?';
     }
+    _setCompanionEmotion(nextEmotion, hold: const Duration(seconds: 6), triggerEmote: false);
     setState(() {
-      _chibiHappyPulse = emote == 'wave' || emote == 'dance';
-      _chibiAlert = false;
       _doctorLastReply = reply;
     });
     if (_autoSpeak) {
@@ -555,9 +622,6 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     } else {
       setState(() => _doctorChatUnlocked = true);
     }
-    Future.delayed(const Duration(seconds: 2), () {
-      if (mounted) setState(() => _chibiHappyPulse = false);
-    });
   }
 
   void _recordDoctorTurn(String userText, String assistantText) {
@@ -685,6 +749,16 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       if (lastAi.isNotEmpty && lastUser.isNotEmpty) break;
     }
 
+    final lastMsg = conv.messages.isNotEmpty ? conv.messages.last : null;
+    final restoredEmotion = lastMsg != null
+        ? ConversationEmotionAnalyzer.analyzeTurn(
+            userText: lastUser,
+            assistantReply: lastAi,
+            serverEmote: lastMsg.emote,
+            recentHistory: restoredHistory,
+          )
+        : CompanionEmotion.neutral;
+
     setState(() {
       _mode = _AiMode.chibi3d;
       _activeDoctorConversationId = conv.id;
@@ -693,8 +767,9 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         ..addAll(restoredHistory);
       _doctorLastUserMsg = lastUser;
       _doctorLastReply = lastAi;
+      _chibiEmotion = restoredEmotion;
       _doctorChatUnlocked = true;
-      _chibiAlert = false;
+      _chibiAlert = restoredEmotion == CompanionEmotion.alert;
       _voiceBanner = null;
     });
   }
@@ -1148,12 +1223,26 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
 
     _voice.unlockAudio();
     FocusScope.of(context).unfocus();
-    final docName = context.read<AppState>().doctorDisplayName(isVi: vi);
+    final app = context.read<AppState>();
+    final docName = app.doctorDisplayName(isVi: vi);
     final historySnapshot = List<Map<String, String>>.from(_doctorHistory);
+    final memoryInsight = ConversationEmotionAnalyzer.mineMemory(
+      conversations: app.chatConversations,
+      todayCheckIns: app.todayCheckIns,
+      vi: vi,
+    );
+    final preEmotion = ConversationEmotionAnalyzer.analyzeTurn(
+      userText: q,
+      recentHistory: historySnapshot,
+    );
 
+    _emotionResetTimer?.cancel();
     setState(() {
       _chibiBusy = true;
-      _chibiAlert = false;
+      _chibiAlert = preEmotion == CompanionEmotion.alert;
+      if (preEmotion != CompanionEmotion.neutral) {
+        _chibiEmotion = preEmotion;
+      }
       _voiceBanner = null;
       _doctorLastUserMsg = q;
     });
@@ -1168,6 +1257,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
             doctorName: docName,
             concise: true,
             history: historySnapshot,
+            memorySummary: memoryInsight.promptSummary,
           );
         } catch (_) {
           if (ApiConfig.cloudChatUrl.isEmpty) rethrow;
@@ -1178,6 +1268,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
             doctorName: docName,
             concise: true,
             history: historySnapshot,
+            memorySummary: memoryInsight.promptSummary,
           );
         }
       } else if (ApiConfig.cloudChatUrl.isNotEmpty) {
@@ -1188,13 +1279,27 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
           doctorName: docName,
           concise: true,
           history: historySnapshot,
+          memorySummary: memoryInsight.promptSummary,
         );
       } else {
         throw const RagException('offline_public_web');
       }
       if (!mounted) return;
-      final spoken = res.voiceSummary.isNotEmpty ? res.voiceSummary : res.answer;
-      final emote = res.emote;
+      final rawSpoken = res.voiceSummary.isNotEmpty ? res.voiceSummary : res.answer;
+      final stripped = ConversationEmotionAnalyzer.extractEmoteTag(rawSpoken);
+      final spoken = stripped.text.isNotEmpty ? stripped.text : rawSpoken;
+      final serverEmoteHint =
+          stripped.emote.isNotEmpty ? stripped.emote : res.emote;
+      final detectedEmotion = ConversationEmotionAnalyzer.analyzeTurn(
+        userText: q,
+        assistantReply: spoken,
+        serverEmote: serverEmoteHint,
+        recentHistory: historySnapshot,
+      );
+      final emote = detectedEmotion != CompanionEmotion.neutral
+          ? detectedEmotion.wireKey
+          : serverEmoteHint;
+
       _recordDoctorTurn(q, spoken);
       unawaited(
         _saveTurnToHistory(
@@ -1209,14 +1314,14 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       );
       setState(() {
         _backendOnline = true;
-        _chibiAlert = res.status == 'safety_redirect' || emote == 'alert';
         _doctorLastReply = spoken;
-        if (emote == 'wave' || emote == 'dance' || emote == 'check') {
-          _chibiEmote = emote;
-          _chibiEmoteSeq++;
-          _chibiHappyPulse = emote == 'wave' || emote == 'dance';
-        }
       });
+      _setCompanionEmotion(
+        res.status == 'safety_redirect'
+            ? CompanionEmotion.alert
+            : detectedEmotion,
+        hold: const Duration(seconds: 7),
+      );
       if (_autoSpeak && spoken.isNotEmpty) {
         _toggleSpeak(
           'doctor_voice',
@@ -1229,14 +1334,21 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       } else {
         setState(() => _doctorChatUnlocked = true);
       }
-      if (emote == 'wave' || emote == 'dance') {
-        Future.delayed(const Duration(seconds: 3), () {
-          if (mounted) setState(() => _chibiHappyPulse = false);
-        });
-      }
     } catch (_) {
       if (!mounted) return;
-      final local = _localDoctorFallback(q, vi: vi, docName: docName);
+      final local = _localDoctorFallback(
+        q,
+        vi: vi,
+        docName: docName,
+        history: historySnapshot,
+        memory: memoryInsight,
+      );
+      final detectedEmotion = ConversationEmotionAnalyzer.analyzeTurn(
+        userText: q,
+        assistantReply: local.answer,
+        serverEmote: local.emote,
+        recentHistory: historySnapshot,
+      );
       _recordDoctorTurn(q, local.answer);
       unawaited(
         _saveTurnToHistory(
@@ -1245,22 +1357,20 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
           vi: vi,
           userText: q,
           assistantText: local.answer,
-          emote: local.emote,
+          emote: detectedEmotion != CompanionEmotion.neutral
+              ? detectedEmotion.wireKey
+              : local.emote,
           modelMode: local.mode,
         ),
       );
       setState(() {
         _backendOnline = false;
-        _chibiAlert = local.emote == 'alert';
         _doctorLastReply = local.answer;
-        if (local.emote == 'wave' ||
-            local.emote == 'dance' ||
-            local.emote == 'check') {
-          _chibiEmote = local.emote;
-          _chibiEmoteSeq++;
-          _chibiHappyPulse = local.emote == 'wave' || local.emote == 'dance';
-        }
       });
+      _setCompanionEmotion(
+        detectedEmotion,
+        hold: const Duration(seconds: 7),
+      );
       if (_autoSpeak && local.answer.isNotEmpty) {
         _toggleSpeak(
           'doctor_voice',
@@ -1282,11 +1392,23 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     String q, {
     required bool vi,
     required String docName,
+    List<Map<String, String>> history = const [],
+    ConversationMemoryInsight? memory,
   }) {
     final low = q.toLowerCase();
     final pick = _offlineTurn++;
     String ans;
     String emote = 'speak';
+    final inferred = ConversationEmotionAnalyzer.analyzeTurn(
+      userText: q,
+      recentHistory: history,
+    );
+    final recallHintVi = (memory != null && memory.recurringTopics.isNotEmpty)
+        ? ' Mình vẫn nhớ mấy hôm nay bạn hay bận tâm về ${memory.recurringTopics.first} nữa đấy.'
+        : '';
+    final recallHintEn = (memory != null && memory.recurringTopics.isNotEmpty)
+        ? ' I also remember you mentioned ${memory.recurringTopics.first} in our earlier chats.'
+        : '';
 
     if (RegExp(r'(đau ngực|khó thở|ngất|co giật|liệt mặt|yếu nửa người|nói ngọng|cấp cứu|chest pain|shortness of breath|faint|seizure|stroke|emergency)')
         .hasMatch(low)) {
@@ -1294,6 +1416,21 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       ans = vi
           ? 'Mình lo cho bạn đấy, dấu hiệu bạn vừa kể cần được bác sĩ kiểm tra ngay cho yên tâm. Bạn hãy tới cơ sở y tế gần nhất hoặc gọi 115, đừng cố chịu một mình nhé.'
           : 'I really care about your safety—the symptoms you mentioned should be checked right away. Please go to the nearest clinic or call emergency services and do not try to push through it alone.';
+    } else if (inferred == CompanionEmotion.cry || inferred == CompanionEmotion.sad) {
+      emote = inferred.wireKey;
+      ans = vi
+          ? 'Nghe bạn tâm sự mà mắt mình cũng rưng rưng thương bạn lắm nè. Nếu lòng đang nặng trĩu hay muốn khóc thì bạn cứ khóc một chút cho nhẹ nhé, đừng nén một mình.$recallHintVi Có chuyện gì vừa xảy ra làm bạn buồn thế, kể cho mình nghe với?'
+          : 'Hearing how heavy your heart is honestly brings tears to my eyes too. It is completely okay to cry and let it out—you do not have to hold it in alone.$recallHintEn What happened that left you feeling so hurt?';
+    } else if (inferred == CompanionEmotion.dance || inferred == CompanionEmotion.joy) {
+      emote = 'dance';
+      ans = vi
+          ? 'Ôi nghe tin vui của bạn mà mình mừng muốn nhảy lên cùng luôn nè! Thật sự rất đáng tự hào và vui thay cho bạn luôn đó.$recallHintVi Kể mình nghe chi tiết niềm vui hôm nay đi!'
+          : 'Hearing your happy news makes me want to jump up and cheer with you! I am genuinely so happy and proud of you.$recallHintEn Tell me all about what made today so bright!';
+    } else if (inferred == CompanionEmotion.surprise) {
+      emote = 'surprise';
+      ans = vi
+          ? 'Trời ơi thật luôn hả bạn! Nghe bất ngờ quá đi mất, kể rõ cho mình nghe đầu đuôi câu chuyện xem nào!'
+          : 'Whoa, really?! That sounds so surprising—tell me the whole story right now!';
     } else if (RegExp(r'(mỏi gối|đau gối|khớp gối|đầu gối|tê tay|tê chân|tê bì|tê ngón|kiến bò|chuột rút|đau khớp|mỏi khớp|đau lưng|mỏi lưng|vai gáy|mỏi cổ|đau cổ|cổ tay|knee|joint|numb|tingling|pins and needles|cramp|back pain|neck pain|shoulder pain)')
         .hasMatch(low)) {
       emote = 'check';
@@ -1327,7 +1464,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       ans = opts[pick % opts.length];
     } else if (RegExp(r'(cảm ơn|cám ơn|thank|nhảy|dance|dễ thương|giỏi|vui quá|tuyệt vời)')
         .hasMatch(low)) {
-      emote = 'dance';
+      emote = inferred == CompanionEmotion.love ? 'love' : 'dance';
       ans = vi
           ? 'Không có chi đâu bạn đồng hành ơi! Lúc nào mệt hay cần ai lắng nghe cứ gọi mình nhé, nhớ uống đủ nước và thương bản thân mình nha!'
           : 'Anytime, my friend! Whenever you feel tired or just want someone in your corner, I am right here—stay hydrated and take good care of yourself!';
@@ -2258,6 +2395,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                         ),
                         child: Chibi3dView(
                           mood: _currentChibiMood,
+                          emotion: _chibiEmotion.wireKey,
                           lang: vi ? 'vi' : 'en',
                           doctorName: doctorName,
                           interactive: !_modalOpen,
@@ -2642,6 +2780,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
               ),
               child: Chibi3dView(
                 mood: _currentChibiMood,
+                emotion: _chibiEmotion.wireKey,
                 lang: vi ? 'vi' : 'en',
                 doctorName: doctorName,
                 interactive: !_modalOpen,
@@ -2698,6 +2837,27 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                                 style: AppText.sans(
                                   size: 11.2,
                                   color: AppColors.muted,
+                                ),
+                              ),
+                            if (_chibiEmotion != CompanionEmotion.neutral)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 3),
+                                child: Text(
+                                  _chibiEmotion.label(vi: vi),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.sans(
+                                    size: 10.8,
+                                    weight: FontWeight.w600,
+                                    color: (_chibiEmotion == CompanionEmotion.cry ||
+                                            _chibiEmotion == CompanionEmotion.sad)
+                                        ? const Color(0xFF3E78C9)
+                                        : (_chibiEmotion == CompanionEmotion.dance ||
+                                                _chibiEmotion == CompanionEmotion.joy ||
+                                                _chibiEmotion == CompanionEmotion.love)
+                                            ? const Color(0xFFD65187)
+                                            : AppColors.teal,
+                                  ),
                                 ),
                               ),
                           ],

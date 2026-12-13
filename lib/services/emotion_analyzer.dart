@@ -1,0 +1,307 @@
+import '../models/chat_conversation.dart';
+import '../models/check_in.dart';
+
+/// Emotion states extracted from live messages and conversation history to
+/// drive the 3D Companion's facial expression, body language, and empathy.
+enum CompanionEmotion {
+  neutral,
+  joy,
+  dance,
+  sad,
+  cry,
+  care,
+  love,
+  surprise,
+  check,
+  alert,
+}
+
+extension CompanionEmotionX on CompanionEmotion {
+  /// String key understood by `web/chibi_3d.html` (`emote` / `emotion`).
+  String get wireKey {
+    switch (this) {
+      case CompanionEmotion.joy:
+        return 'happy';
+      case CompanionEmotion.dance:
+        return 'dance';
+      case CompanionEmotion.sad:
+        return 'sad';
+      case CompanionEmotion.cry:
+        return 'cry';
+      case CompanionEmotion.care:
+        return 'care';
+      case CompanionEmotion.love:
+        return 'love';
+      case CompanionEmotion.surprise:
+        return 'surprise';
+      case CompanionEmotion.check:
+        return 'check';
+      case CompanionEmotion.alert:
+        return 'alert';
+      case CompanionEmotion.neutral:
+        return 'neutral';
+    }
+  }
+
+  /// Localized human-readable badge shown next to the 3D Companion.
+  String label({required bool vi}) {
+    switch (this) {
+      case CompanionEmotion.dance:
+      case CompanionEmotion.joy:
+        return vi ? 'Vui vẻ · Cười nhảy' : 'Joyful · Happy bounce';
+      case CompanionEmotion.cry:
+        return vi ? 'Đồng cảm · Rưng rưng' : 'Tearful empathy';
+      case CompanionEmotion.sad:
+        return vi ? 'Buồn · Lắng nghe sâu' : 'Gentle sadness';
+      case CompanionEmotion.care:
+        return vi ? 'Dịu dàng · An ủi' : 'Warm comfort';
+      case CompanionEmotion.love:
+        return vi ? 'Ấm áp · Yêu thương' : 'Affectionate';
+      case CompanionEmotion.surprise:
+        return vi ? 'Ngạc nhiên · Chú ý' : 'Surprised';
+      case CompanionEmotion.check:
+        return vi ? 'Quan tâm · Hỏi thăm' : 'Attentive check-in';
+      case CompanionEmotion.alert:
+        return vi ? 'Lo lắng · Nhắc đi khám' : 'Caring alert';
+      case CompanionEmotion.neutral:
+        return vi ? 'Thư thái · Sẵn sàng' : 'Calm · Ready';
+    }
+  }
+}
+
+class ConversationMemoryInsight {
+  final CompanionEmotion dominantMood;
+  final List<String> recurringTopics;
+  final String promptSummary;
+
+  const ConversationMemoryInsight({
+    required this.dominantMood,
+    required this.recurringTopics,
+    required this.promptSummary,
+  });
+}
+
+class ConversationEmotionAnalyzer {
+  static final _alertPattern = RegExp(
+    r'(cấp cứu|đau ngực|khó thở|ngất|co giật|liệt mặt|yếu nửa người|nói ngọng|tự tử|tự hại|muốn chết|emergency|chest pain|shortness of breath|stroke|seizure|suicid|self-harm)',
+  );
+
+  static final _cryPattern = RegExp(
+    r'(khóc|nước mắt|òa khóc|bật khóc|buồn quá|tủi thân|đau lòng|tan nát|chia tay|mất mát|tang|thất tình|tuyệt vọng|cô đơn quá|bế tắc|chịu không nổi|khổ quá|cry|crying|tears|sobbing|heartbroken|devastated|grief|hopeless|miserable|feel like crying|:\(|T_T|😭|😢)',
+  );
+
+  static final _sadPattern = RegExp(
+    r'(buồn|chán|nản|trống rỗng|thất vọng|cô đơn|mất hứng|tụt mood|hụt hẫng|lo âu|u buồn|sad|down|lonely|upset|unhappy|depressed|blue|discouraged|disappointed)',
+  );
+
+  static final _joyDancePattern = RegExp(
+    r'(vui quá|hạnh phúc quá|tuyệt vời|quá đỉnh|đậu rồi|thành công rồi|trúng tuyển|thắng rồi|khỏe hẳn|hết đau rồi|cười|nhảy|múa|yêu đời|hào hứng|phấn khích|quá đã|may quá|thích quá|haha|hehe|hihi|yay|woohoo|awesome|amazing|celebrate|overjoyed|so happy|laugh|dance|thrilled|😄|😁|🥳|🎉)',
+  );
+
+  static final _joyPattern = RegExp(
+    r'(vui|ổn hơn|đỡ hơn|thoải mái|nhẹ nhõm|tích cực|ngủ ngon|hài lòng|thư giãn|tươi tỉnh|happy|glad|good news|better|relieved|cheerful|smiling|great|nice)',
+  );
+
+  static final _lovePattern = RegExp(
+    r'(cảm ơn|cám ơn|thương|yêu quá|quý|biết ơn|dễ thương|tuyệt|thank|thanks|grateful|appreciate|love you|sweet|kind|cute|💖|❤️|🥰)',
+  );
+
+  static final _surprisePattern = RegExp(
+    r'(thật hả|thật sao|trời ơi|bất ngờ|ngạc nhiên|không ngờ|úi|ủa|sốc|omg|wow|really|surprised|shocked|unbelievable|no way|😮|😲)',
+  );
+
+  static final _carePattern = RegExp(
+    r'(mệt|đuối|uể oải|kiệt sức|căng thẳng|stress|áp lực|lo lắng|mất ngủ|khó ngủ|nhức đầu|chóng mặt|oải|tired|exhausted|stressed|anxious|overwhelmed|insomnia|burnout)',
+  );
+
+  static final _checkPattern = RegExp(
+    r'(đau|mỏi|tê|nhức|sốt|ho|bụng|dạ dày|khớp|gối|lưng|vai|cổ|ngứa|mẩn|pain|ache|fever|cough|numb|knee|joint|stomach|dizzy|symptom)',
+  );
+
+  /// Detects the appropriate 3D expression from user text, optional assistant reply,
+  /// optional server emote hint, and recent chat turns.
+  static CompanionEmotion analyzeTurn({
+    required String userText,
+    String assistantReply = '',
+    String serverEmote = '',
+    List<Map<String, String>> recentHistory = const [],
+  }) {
+    final u = userText.toLowerCase().trim();
+    final combined = '$u ${assistantReply.toLowerCase()}';
+
+    if (_alertPattern.hasMatch(combined) || serverEmote == 'alert') {
+      return CompanionEmotion.alert;
+    }
+
+    // Check explicit expressive triggers on the user's current words first!
+    if (_cryPattern.hasMatch(u) || serverEmote == 'cry') {
+      return CompanionEmotion.cry;
+    }
+    if (_joyDancePattern.hasMatch(u) || serverEmote == 'dance') {
+      return CompanionEmotion.dance;
+    }
+    if (_surprisePattern.hasMatch(u) || serverEmote == 'surprise') {
+      return CompanionEmotion.surprise;
+    }
+    if (_sadPattern.hasMatch(u) || serverEmote == 'sad') {
+      // Escalate to cry if recent history shows sustained sadness across turns
+      var priorSadTurns = 0;
+      for (final turn in recentHistory.reversed.take(4)) {
+        if (turn['role'] == 'user') {
+          final prev = (turn['content'] ?? '').toLowerCase();
+          if (_sadPattern.hasMatch(prev) || _cryPattern.hasMatch(prev)) {
+            priorSadTurns++;
+          }
+        }
+      }
+      return priorSadTurns >= 1 ? CompanionEmotion.cry : CompanionEmotion.sad;
+    }
+    if (_lovePattern.hasMatch(u) || serverEmote == 'love') {
+      return CompanionEmotion.love;
+    }
+    if (_joyPattern.hasMatch(u) ||
+        serverEmote == 'happy' ||
+        serverEmote == 'joy') {
+      return CompanionEmotion.joy;
+    }
+    if (_carePattern.hasMatch(u) || serverEmote == 'care') {
+      return CompanionEmotion.care;
+    }
+    if (_checkPattern.hasMatch(u) || serverEmote == 'check') {
+      return CompanionEmotion.check;
+    }
+
+    // Inspect assistant reply nuance if user phrasing was short/ambiguous
+    final r = assistantReply.toLowerCase();
+    if (RegExp(r'(chúc mừng|tuyệt vời quá|vui quá|hạnh phúc|congratulations|proud of you)')
+        .hasMatch(r)) {
+      return CompanionEmotion.dance;
+    }
+    if (RegExp(r'(thương bạn|đừng khóc|mình ôm|đau lòng|here for you|it is okay to cry)')
+        .hasMatch(r)) {
+      return CompanionEmotion.cry;
+    }
+
+    if (serverEmote == 'wave') return CompanionEmotion.love;
+    return CompanionEmotion.neutral;
+  }
+
+  /// Mines emotion trends and recurring themes from saved conversations and
+  /// today's energy check-ins so the 3D AI remembers how the user has been doing.
+  static ConversationMemoryInsight mineMemory({
+    required List<ChatConversation> conversations,
+    required List<CheckIn> todayCheckIns,
+    required bool vi,
+  }) {
+    final userLines = <String>[];
+    for (final conv in conversations.take(6)) {
+      for (final m in conv.messages) {
+        if (m.isUser && m.content.trim().isNotEmpty) {
+          userLines.add(m.content.trim());
+        }
+      }
+    }
+
+    var joyScore = 0;
+    var sadScore = 0;
+    var stressScore = 0;
+    final topics = <String>[];
+
+    void addTopic(String label) {
+      if (!topics.contains(label)) topics.add(label);
+    }
+
+    for (final line in userLines) {
+      final low = line.toLowerCase();
+      if (_joyDancePattern.hasMatch(low) || _joyPattern.hasMatch(low)) {
+        joyScore++;
+      }
+      if (_cryPattern.hasMatch(low) || _sadPattern.hasMatch(low)) {
+        sadScore++;
+      }
+      if (_carePattern.hasMatch(low)) {
+        stressScore++;
+      }
+      if (RegExp(r'(ngủ|mất ngủ|insomnia|sleep)').hasMatch(low)) {
+        addTopic(vi ? 'giấc ngủ' : 'sleep');
+      }
+      if (RegExp(r'(mỏi gối|tê tay|đau lưng|vai gáy|nhức đầu|knee|numb|headache)')
+          .hasMatch(low)) {
+        addTopic(vi ? 'nhức mỏi cơ khớp' : 'body soreness/aches');
+      }
+      if (RegExp(r'(công việc|học|thi|áp lực|stress|work|exam|pressure)')
+          .hasMatch(low)) {
+        addTopic(vi ? 'công việc & áp lực' : 'work/study stress');
+      }
+      if (RegExp(r'(vui|hạnh phúc|thành công|tốt|happy|good news|grateful)')
+          .hasMatch(low)) {
+        addTopic(vi ? 'tin vui & niềm vui' : 'happy moments');
+      }
+      if (RegExp(r'(buồn|khóc|cô đơn|sad|cry|lonely)').hasMatch(low)) {
+        addTopic(vi ? 'nỗi buồn cần sẻ chia' : 'sadness/heavy feelings');
+      }
+    }
+
+    CompanionEmotion dominant = CompanionEmotion.neutral;
+    if (sadScore > joyScore && sadScore >= 2) {
+      dominant = CompanionEmotion.cry;
+    } else if (sadScore > joyScore && sadScore == 1) {
+      dominant = CompanionEmotion.sad;
+    } else if (joyScore > sadScore && joyScore >= 1) {
+      dominant = CompanionEmotion.joy;
+    } else if (stressScore >= 1) {
+      dominant = CompanionEmotion.care;
+    }
+
+    // Factor in today's Hawkins energy check-ins if any exist
+    String energySnippet = '';
+    if (todayCheckIns.isNotEmpty) {
+      final avg = getDailyEnergy(todayCheckIns);
+      final latest = todayCheckIns.last;
+      if (avg < 150 && dominant == CompanionEmotion.neutral) {
+        dominant = CompanionEmotion.care;
+      } else if (avg >= 500 && dominant == CompanionEmotion.neutral) {
+        dominant = CompanionEmotion.joy;
+      }
+      energySnippet = vi
+          ? 'Điểm năng lượng hôm nay: $avg (${latest.emotion}).'
+          : "Today's energy score: $avg (${latest.emotion}).";
+    }
+
+    final snippets = userLines.take(3).map((s) {
+      final clean = s.replaceAll(RegExp(r'\s+'), ' ');
+      return clean.length > 75 ? '${clean.substring(0, 75)}...' : clean;
+    }).toList();
+
+    final parts = <String>[];
+    if (topics.isNotEmpty) {
+      parts.add(vi
+          ? 'Chủ đề gần đây từ các cuộc trò chuyện: ${topics.join(', ')}.'
+          : 'Recent conversation themes: ${topics.join(', ')}.');
+    }
+    if (snippets.isNotEmpty) {
+      parts.add(vi
+          ? 'Điều người dùng từng tâm sự: "${snippets.join('" | "')}".'
+          : 'Previous things shared: "${snippets.join('" | "')}".');
+    }
+    if (energySnippet.isNotEmpty) {
+      parts.add(energySnippet);
+    }
+
+    return ConversationMemoryInsight(
+      dominantMood: dominant,
+      recurringTopics: topics,
+      promptSummary: parts.join(' '),
+    );
+  }
+
+  /// Strips an optional `[EMOTE:xyz]` marker from an LLM response while
+  /// returning both the clean spoken text and extracted emote tag.
+  static ({String text, String emote}) extractEmoteTag(String raw) {
+    final re = RegExp(r'\[EMOTE\s*:\s*([a-zA-Z_]+)\s*\]', caseSensitive: false);
+    final match = re.firstMatch(raw);
+    final tag = match?.group(1)?.toLowerCase().trim() ?? '';
+    final cleaned = raw.replaceAll(re, '').replaceAll(RegExp(r'\s+'), ' ').trim();
+    return (text: cleaned, emote: tag);
+  }
+}

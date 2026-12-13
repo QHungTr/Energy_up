@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 /// Interactive 3D-perspective Doctor card used on Android & headless widget tests.
 class Chibi3dView extends StatefulWidget {
   final String mood;
+  final String emotion;
   final String lang;
   final String doctorName;
   final bool interactive;
@@ -19,6 +20,7 @@ class Chibi3dView extends StatefulWidget {
   const Chibi3dView({
     super.key,
     required this.mood,
+    this.emotion = 'neutral',
     required this.lang,
     this.doctorName = '',
     this.interactive = true,
@@ -62,9 +64,15 @@ class _Chibi3dViewState extends State<Chibi3dView>
         : (en ? 'Your Doctor' : 'Bác sĩ của bạn');
     final moodColor = widget.mood == 'listening' || widget.mood == 'alert'
         ? AppColors.pink
-        : widget.mood == 'thinking'
-            ? AppColors.gold
-            : AppColors.teal;
+        : (widget.emotion == 'cry' || widget.emotion == 'sad')
+            ? const Color(0xFF4E8BE0)
+            : (widget.emotion == 'happy' ||
+                    widget.emotion == 'dance' ||
+                    widget.emotion == 'love')
+                ? const Color(0xFFEC7FA9)
+                : widget.mood == 'thinking'
+                    ? AppColors.gold
+                    : AppColors.teal;
 
     return GestureDetector(
       onPanUpdate: (d) {

@@ -22,10 +22,12 @@ import 'package:angel/screens/journey_screen.dart';
 import 'package:angel/screens/onboarding_screen.dart';
 import 'package:angel/screens/today_screen.dart';
 import 'package:angel/services/api_service.dart';
+import 'package:angel/services/emotion_analyzer.dart';
 import 'package:angel/services/rag_service.dart';
 import 'package:angel/services/voice_service.dart';
 import 'package:angel/state/app_state.dart';
 import 'package:angel/widgets/bottom_nav.dart';
+import 'package:angel/widgets/chibi_3d_view.dart';
 import 'package:angel/widgets/streak_flame.dart';
 
 void main() {
@@ -916,6 +918,98 @@ void main() {
     tester.view.physicalSize = const Size(1280, 800);
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.byType(StreakFlame), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      '3D Companion mines conversation history and switches to joy dance or crying empathy',
+      (tester) async {
+    expect(
+      ConversationEmotionAnalyzer.analyzeTurn(
+        userText: 'Hôm nay mình vui quá vừa đậu kỳ thi rồi!',
+      ),
+      CompanionEmotion.dance,
+    );
+    expect(
+      ConversationEmotionAnalyzer.analyzeTurn(
+        userText: 'Mình buồn quá muốn khóc thôi',
+      ),
+      CompanionEmotion.cry,
+    );
+    expect(
+      ConversationEmotionAnalyzer.analyzeTurn(
+        userText: 'Hôm nay hơi buồn chút',
+        recentHistory: const [
+          {'role': 'user', 'content': 'Mình thấy buồn từ hôm qua'},
+        ],
+      ),
+      CompanionEmotion.cry,
+    );
+
+    final stripped = ConversationEmotionAnalyzer.extractEmoteTag(
+      'Mình mừng cho bạn lắm! [EMOTE:dance]',
+    );
+    expect(stripped.text, 'Mình mừng cho bạn lắm!');
+    expect(stripped.emote, 'dance');
+
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    // Seed prior conversation history to verify mining
+    await state.appendAiChatTurn(
+      mode: 'chibi3d',
+      doctorName: 'Bác sĩ của bạn',
+      lang: 'vi',
+      userMessage: 'Mấy hôm nay mình mất ngủ quá',
+      assistantMessage: 'Thử hít thở chậm trước khi ngủ nhé.',
+      emote: 'care',
+      modelMode: 'test',
+    );
+    final insight = ConversationEmotionAnalyzer.mineMemory(
+      conversations: state.chatConversations,
+      todayCheckIns: state.todayCheckIns,
+      vi: true,
+    );
+    expect(insight.recurringTopics, contains('giấc ngủ'));
+    expect(insight.promptSummary, contains('giấc ngủ'));
+
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(
+          home: Scaffold(body: HealthAiScreen()),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // On desktop studio, chat box & send button are already visible
+    final chatField = find.byType(TextField).last;
+    await tester.enterText(chatField, 'Hôm nay mình vui quá vừa đậu kỳ thi!');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    var chibi = tester.widget<Chibi3dView>(find.byType(Chibi3dView));
+    expect(chibi.emotion, 'dance');
+    expect(find.text('Vui vẻ · Cười nhảy'), findsOneWidget);
+
+    // Next type heartbreaking sadness -> cry expression
+    await tester.enterText(find.byType(TextField).last, 'Tự nhiên hôm nay buồn quá muốn khóc');
+    await tester.tap(find.byIcon(Icons.send_rounded));
+    await tester.pump(const Duration(milliseconds: 500));
+
+    chibi = tester.widget<Chibi3dView>(find.byType(Chibi3dView));
+    expect(chibi.emotion, 'cry');
+    expect(find.text('Đồng cảm · Rưng rưng'), findsOneWidget);
+
+    // Advance past hold timer cleanly so no pending timers fail teardown
+    await tester.pump(const Duration(seconds: 8));
     expect(tester.takeException(), isNull);
   });
 }

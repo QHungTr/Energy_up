@@ -295,6 +295,7 @@ class RagService {
     String doctorName = '',
     bool concise = false,
     List<Map<String, String>> history = const [],
+    String memorySummary = '',
   }) async {
     http.Response res;
     try {
@@ -312,6 +313,7 @@ class RagService {
               'doctor_name': doctorName,
               'concise': concise,
               'history': history,
+              if (memorySummary.isNotEmpty) 'memory_summary': memorySummary,
             }),
           )
           .timeout(_timeout);
@@ -349,6 +351,7 @@ class RagService {
     String doctorName = '',
     bool concise = true,
     List<Map<String, String>> history = const [],
+    String memorySummary = '',
   }) async {
     http.Response res;
     try {
@@ -365,6 +368,7 @@ class RagService {
               'doctor_name': doctorName,
               'concise': concise,
               'history': history,
+              if (memorySummary.isNotEmpty) 'memory_summary': memorySummary,
             }),
           )
           .timeout(const Duration(seconds: 22));

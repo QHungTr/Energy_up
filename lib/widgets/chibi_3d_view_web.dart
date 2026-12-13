@@ -7,11 +7,12 @@ import 'package:web/web.dart' as web;
 
 /// Real-time interactive Three.js 3D Doctor companion embedded on Flutter Web.
 class Chibi3dView extends StatefulWidget {
-  final String mood; // idle | listening | thinking | speaking | happy | alert | care | check | dance
+  final String mood; // idle | listening | thinking | speaking | happy | alert | care | check | dance | sad | cry | love | surprise
+  final String emotion; // neutral | happy | dance | sad | cry | care | love | surprise | check | alert
   final String lang; // vi | en
   final String doctorName;
   final bool interactive;
-  final String? emote; // wave | dance | check | reset
+  final String? emote; // wave | dance | cry | love | surprise | check | reset
   final int emoteSeq;
   final double height;
   final VoidCallback? onTap;
@@ -20,6 +21,7 @@ class Chibi3dView extends StatefulWidget {
   const Chibi3dView({
     super.key,
     required this.mood,
+    this.emotion = 'neutral',
     required this.lang,
     this.doctorName = '',
     this.interactive = true,
@@ -48,7 +50,7 @@ class _Chibi3dViewState extends State<Chibi3dView> {
 
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) {
       final el = web.HTMLIFrameElement()
-        ..src = './chibi_3d.html?v=4'
+        ..src = './chibi_3d.html?v=5'
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%'
@@ -98,6 +100,7 @@ class _Chibi3dViewState extends State<Chibi3dView> {
       _applyPointerEvents();
     }
     if (oldWidget.mood != widget.mood ||
+        oldWidget.emotion != widget.emotion ||
         oldWidget.lang != widget.lang ||
         oldWidget.doctorName != widget.doctorName) {
       _syncState();
@@ -113,6 +116,7 @@ class _Chibi3dViewState extends State<Chibi3dView> {
     final payload = <String, Object>{
       'type': 'state',
       'mood': widget.mood,
+      'emotion': widget.emotion,
       'lang': widget.lang,
       'doctorName': widget.doctorName,
     }.jsify();
