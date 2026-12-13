@@ -263,6 +263,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> updateUserName(String newName) async {
+    final trimmed = newName.trim();
+    if (trimmed.length < 2) return false;
+    if (isAuthenticated && _token != null) {
+      final updated = await _api.updateProfile(_token!, name: trimmed);
+      _user = updated;
+      await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
+      notifyListeners();
+      return true;
+    }
+    return false;
+  }
+
   Future<void> completeOnboarding() async {
     _onboarded = true;
     await _prefs?.setBool(_kOnboarded, true);

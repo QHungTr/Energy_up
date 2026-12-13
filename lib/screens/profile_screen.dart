@@ -51,14 +51,45 @@ class ProfileScreen extends StatelessWidget {
                   child: const Center(child: Icon(Icons.spa_rounded, size: 36, color: Colors.white)),
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  app.user?.name.isNotEmpty == true ? app.user!.name : s.profileName,
-                  style: AppText.serif(size: 18, color: AppColors.text),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        app.user?.name.isNotEmpty == true
+                            ? app.user!.name
+                            : (app.isGuest
+                                ? (vi ? 'Bạn đồng hành (Khách)' : 'Guest Companion')
+                                : s.profileName),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.serif(size: 19, color: AppColors.text),
+                      ),
+                    ),
+                    if (app.isAuthenticated) ...[
+                      const SizedBox(width: 6),
+                      GestureDetector(
+                        onTap: () => _editDisplayName(context, vi, app.user?.name ?? ''),
+                        child: Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: AppColors.lavender.withOpacity(0.14),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.edit_rounded,
+                              size: 14, color: AppColors.lavender),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 Text(
                   app.user?.contactLabel.isNotEmpty == true
                       ? app.user!.contactLabel
-                      : s.profileSince,
+                      : (app.isGuest
+                          ? (vi ? 'Lưu cục bộ trên thiết bị' : 'Saved locally on device')
+                          : s.profileSince),
                   style: AppText.sans(size: 13, color: AppColors.muted),
                 ),
               ],
@@ -450,5 +481,78 @@ Future<void> _confirmLogout(BuildContext context, bool vi) async {
 
   if (ok == true && context.mounted) {
     await context.read<AppState>().logout();
+  }
+}
+
+Future<void> _editDisplayName(
+  BuildContext context,
+  bool vi,
+  String currentName,
+) async {
+  final ctrl = TextEditingController(text: currentName);
+  final result = await showDialog<String?>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppColors.paper,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(
+        vi ? 'Đổi tên hiển thị' : 'Edit display name',
+        style: AppText.serif(size: 18, color: AppColors.text),
+      ),
+      content: TextField(
+        controller: ctrl,
+        autofocus: true,
+        maxLength: 80,
+        textCapitalization: TextCapitalization.words,
+        style: AppText.sans(size: 14, color: AppColors.text),
+        decoration: InputDecoration(
+          hintText: vi ? 'Nhập tên của bạn...' : 'Enter your name...',
+          filled: true,
+          fillColor: AppColors.canvas,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        onSubmitted: (v) => Navigator.of(ctx).pop(v),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(null),
+          child: Text(vi ? 'Hủy' : 'Cancel',
+              style: AppText.sans(size: 13, color: AppColors.muted)),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.lavender),
+          onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+          child: Text(vi ? 'Lưu' : 'Save',
+              style: AppText.sans(
+                  size: 13, weight: FontWeight.w600, color: Colors.white)),
+        ),
+      ],
+    ),
+  );
+  ctrl.dispose();
+
+  if (result == null || !context.mounted) return;
+  final trimmed = result.trim();
+  if (trimmed.length < 2) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          vi ? 'Tên cần ít nhất 2 ký tự.' : 'Name must be at least 2 characters.',
+        ),
+      ),
+    );
+    return;
+  }
+  try {
+    await context.read<AppState>().updateUserName(trimmed);
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          vi ? 'Không cập nhật được tên lúc này.' : 'Could not update name right now.',
+        ),
+      ),
+    );
   }
 }

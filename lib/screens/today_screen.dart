@@ -56,6 +56,9 @@ class TodayScreen extends StatelessWidget {
     final currentScore = latest?.score ?? 0;
     final dailyEnergy = getDailyEnergy(checkIns);
     final isAbove = currentScore >= 200;
+    final rawName = app.user?.name.trim() ?? '';
+    final displayName =
+        rawName.isNotEmpty ? rawName : (isVi ? 'bạn' : 'friend');
 
     return PaperBackground(
       tint: const Color(0xFFF7ECDB),
@@ -78,7 +81,9 @@ class TodayScreen extends StatelessWidget {
                         Text(dateStr,
                             style: AppText.sans(
                                 size: 12, color: AppColors.muted, letterSpacing: 0.7)),
-                        Text('${_greeting(s)}, Minh ✦',
+                        Text('${_greeting(s)}, $displayName',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: AppText.serif(size: 24, color: AppColors.text, height: 1.2)),
                         if (hasCheckIns)
                           Padding(
@@ -446,7 +451,11 @@ class TodayScreen extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('✦', style: TextStyle(fontSize: 20)),
+            const Padding(
+              padding: EdgeInsets.only(top: 2),
+              child: Icon(Icons.auto_awesome_rounded,
+                  size: 19, color: AppColors.lavender),
+            ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -574,10 +583,10 @@ class TodayScreen extends StatelessWidget {
 
   Widget _gentleMoments(BuildContext context, Strings s, List<CheckIn> checkIns) {
     final moments = [
-      ['Morning', s.tod('Morning'), '🌅', s.todayMorningQ],
-      ['Afternoon', s.tod('Afternoon'), '☀️', s.todayAfternoonQ],
-      ['Evening', s.tod('Evening'), '🌙', s.todayEveningQ],
-      ['Night', s.todayBeforeSleep, '✨', s.todayNightQ],
+      ('Morning', s.tod('Morning'), Icons.wb_twilight_rounded, AppColors.gold, s.todayMorningQ),
+      ('Afternoon', s.tod('Afternoon'), Icons.wb_sunny_rounded, AppColors.lavender, s.todayAfternoonQ),
+      ('Evening', s.tod('Evening'), Icons.nights_stay_rounded, AppColors.pink, s.todayEveningQ),
+      ('Night', s.todayBeforeSleep, Icons.auto_awesome_rounded, AppColors.teal, s.todayNightQ),
     ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
@@ -595,7 +604,7 @@ class TodayScreen extends StatelessWidget {
             crossAxisSpacing: 8,
             childAspectRatio: 2.2,
             children: moments.map((m) {
-              final done = checkIns.any((c) => c.timeOfDay == m[0]);
+              final done = checkIns.any((c) => c.timeOfDay == m.$1);
               return GestureDetector(
                 onTap: onStartCheckIn,
                 child: Container(
@@ -615,19 +624,23 @@ class TodayScreen extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(done ? '✓' : m[2], style: const TextStyle(fontSize: 20)),
+                      Icon(
+                        done ? Icons.check_circle_rounded : m.$3,
+                        size: 20,
+                        color: done ? AppColors.aboveText : m.$4,
+                      ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(m[1],
+                            Text(m.$2,
                                 style: AppText.sans(
                                     size: 13,
                                     weight: FontWeight.w600,
                                     color: done ? AppColors.aboveText : AppColors.text)),
-                            Text(m[3],
+                            Text(m.$5,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppText.sans(

@@ -515,20 +515,23 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
 
   void _onChibiEmote(String emote, bool vi) {
     _voice.unlockAudio();
-    final docName = context.read<AppState>().doctorDisplayName(isVi: vi);
+    final app = context.read<AppState>();
+    final docName = app.doctorDisplayName(isVi: vi);
+    final rawUser = app.user?.name.trim() ?? '';
+    final friendName = rawUser.isNotEmpty ? rawUser : (vi ? 'bạn' : 'my friend');
     final String reply;
     if (emote == 'dance') {
       reply = vi
-          ? 'Cố lên nha bạn đồng hành của mình! Nhớ uống chút nước ấm, thả lỏng vai rồi giữ tinh thần thật thoải mái nhé!'
-          : 'You got this, my friend! Remember to sip some water, relax your shoulders, and be kind to yourself today!';
+          ? 'Cố lên nha $friendName! Nhớ uống chút nước ấm, thả lỏng vai rồi giữ tinh thần thật thoải mái nhé!'
+          : 'You got this, $friendName! Remember to sip some water, relax your shoulders, and be kind to yourself today!';
     } else if (emote == 'check') {
       reply = vi
-          ? 'Hôm nay trong người bạn thấy sao rồi? Có chỗ nào mỏi, tê hay khó chịu không, kể mình nghe để mình cùng gỡ rối nhé.'
-          : 'How is your body feeling today? Any aches, tension, or anything on your mind—tell me and we will figure it out together.';
+          ? 'Hôm nay trong người $friendName thấy sao rồi? Có chỗ nào mỏi, tê hay khó chịu không, kể mình nghe để mình cùng gỡ rối nhé.'
+          : 'How is your body feeling today, $friendName? Any aches, tension, or anything on your mind—tell me and we will figure it out together.';
     } else {
       reply = vi
-          ? 'Chào bạn nha! Mình là $docName, bạn đồng hành sức khỏe của bạn đây. Hôm nay bạn muốn tâm sự hay hỏi mình chuyện gì nào?'
-          : 'Hey there! I am $docName, your everyday health companion. How are you doing today, and what is on your mind?';
+          ? 'Chào $friendName nha! Mình là $docName, bạn đồng hành sức khỏe của bạn đây. Hôm nay bạn muốn tâm sự hay hỏi mình chuyện gì nào?'
+          : 'Hey $friendName! I am $docName, your everyday health companion. How are you doing today, and what is on your mind?';
     }
     setState(() {
       _chibiHappyPulse = emote == 'wave' || emote == 'dance';

@@ -296,6 +296,7 @@ void main() {
     );
     await tester.pump();
     expect(tester.takeException(), isNull);
+    expect(find.textContaining('Minh'), findsNothing);
     expect(find.byType(DesktopNavSidebar), findsOneWidget);
     expect(find.byType(BottomNav), findsNothing);
 
