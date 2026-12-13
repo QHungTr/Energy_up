@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/api_config.dart';
 import '../i18n/strings.dart';
+import '../models/chat_conversation.dart';
 import '../services/rag_service.dart';
 import '../services/voice_service.dart';
 import '../services/web_speech.dart';
@@ -74,6 +77,8 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   String _doctorLastUserMsg = '';
   String _doctorLastReply = '';
   String? _llmModelName;
+  String? _activeDoctorConversationId;
+  String? _activeAssistantConversationId;
   final List<Map<String, String>> _doctorHistory = [];
   bool _doctorChatUnlocked = false;
   bool _modalOpen = false;
@@ -567,6 +572,575 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     }
   }
 
+  Future<void> _saveTurnToHistory({
+    required bool isDoctorMode,
+    required String doctorName,
+    required bool vi,
+    required String userText,
+    required String assistantText,
+    String emote = '',
+    String modelMode = '',
+  }) async {
+    if (!mounted) return;
+    final app = context.read<AppState>();
+    final conv = await app.appendAiChatTurn(
+      conversationId:
+          isDoctorMode ? _activeDoctorConversationId : _activeAssistantConversationId,
+      mode: isDoctorMode ? 'chibi3d' : 'assistant',
+      doctorName: doctorName,
+      lang: vi ? 'vi' : 'en',
+      userMessage: userText,
+      assistantMessage: assistantText,
+      emote: emote,
+      modelMode: modelMode,
+    );
+    if (!mounted) return;
+    setState(() {
+      if (isDoctorMode) {
+        _activeDoctorConversationId = conv.id;
+      } else {
+        _activeAssistantConversationId = conv.id;
+      }
+    });
+  }
+
+  void _startNewConversation(_AiMode targetMode) {
+    _voice.stopSpeaking();
+    _voice.stopListening(submit: false);
+    setState(() {
+      _voiceBanner = null;
+      if (targetMode == _AiMode.assistant) {
+        _activeAssistantConversationId = null;
+        _exchanges.clear();
+      } else {
+        _mode = _AiMode.chibi3d;
+        _activeDoctorConversationId = null;
+        _doctorHistory.clear();
+        _doctorLastUserMsg = '';
+        _doctorLastReply = '';
+        _chibiAlert = false;
+        _doctorChatUnlocked = true;
+      }
+    });
+  }
+
+  void _openConversation(ChatConversation conv, bool vi) {
+    _voice.stopSpeaking();
+    _voice.stopListening(submit: false);
+
+    if (conv.mode == 'assistant') {
+      final restored = <_ChatExchange>[];
+      String? pendingQuestion;
+      for (final msg in conv.messages) {
+        if (msg.isUser) {
+          if (pendingQuestion != null) {
+            restored.add(_ChatExchange(question: pendingQuestion));
+          }
+          pendingQuestion = msg.content;
+        } else {
+          final q = pendingQuestion ?? (vi ? '(Tiếp tục)' : '(Follow-up)');
+          pendingQuestion = null;
+          restored.add(
+            _ChatExchange(
+              question: q,
+              response: RagAnswer(
+                status: 'answered',
+                lang: conv.lang,
+                answer: msg.content,
+                voiceSummary: msg.content,
+                emote: msg.emote.isNotEmpty ? msg.emote : 'speak',
+                sources: const [],
+                safetyNotice: '',
+                latencyMs: 0,
+                mode: msg.modelMode.isNotEmpty ? msg.modelMode : 'history',
+              ),
+            ),
+          );
+        }
+      }
+      if (pendingQuestion != null) {
+        restored.add(_ChatExchange(question: pendingQuestion));
+      }
+
+      setState(() {
+        _mode = _AiMode.assistant;
+        _activeAssistantConversationId = conv.id;
+        _exchanges
+          ..clear()
+          ..addAll(restored);
+        _voiceBanner = null;
+      });
+      _scrollToBottom();
+      return;
+    }
+
+    final restoredHistory = conv.messages
+        .map((m) => {'role': m.role, 'content': m.content})
+        .toList();
+    String lastUser = '';
+    String lastAi = '';
+    for (final m in conv.messages.reversed) {
+      if (lastAi.isEmpty && !m.isUser) lastAi = m.content;
+      if (lastUser.isEmpty && m.isUser) lastUser = m.content;
+      if (lastAi.isNotEmpty && lastUser.isNotEmpty) break;
+    }
+
+    setState(() {
+      _mode = _AiMode.chibi3d;
+      _activeDoctorConversationId = conv.id;
+      _doctorHistory
+        ..clear()
+        ..addAll(restoredHistory);
+      _doctorLastUserMsg = lastUser;
+      _doctorLastReply = lastAi;
+      _doctorChatUnlocked = true;
+      _chibiAlert = false;
+      _voiceBanner = null;
+    });
+  }
+
+  String _formatConvTimestamp(DateTime dt, bool vi) {
+    final local = dt.toLocal();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    final dd = local.day.toString().padLeft(2, '0');
+    final mo = local.month.toString().padLeft(2, '0');
+    final now = DateTime.now();
+    final sameDay = local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day;
+    if (sameDay) {
+      return vi ? '$hh:$mm · Hôm nay' : '$hh:$mm · Today';
+    }
+    return '$hh:$mm · $dd/$mo/${local.year}';
+  }
+
+  Future<void> _showConversationHistorySheet(bool vi) async {
+    setState(() => _modalOpen = true);
+    String filter = 'all';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.paper,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final app = ctx.watch<AppState>();
+            final allConvs = app.chatConversations;
+            final visible = filter == 'all'
+                ? allConvs
+                : allConvs.where((c) => c.mode == filter).toList();
+            final activeId = _mode == _AiMode.assistant
+                ? _activeAssistantConversationId
+                : _activeDoctorConversationId;
+
+            return DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: 0.72,
+              minChildSize: 0.45,
+              maxChildSize: 0.92,
+              builder: (_, listCtrl) => Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 38,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.muted2.withOpacity(0.45),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: AppColors.teal.withOpacity(0.14),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.forum_outlined,
+                              color: AppColors.teal, size: 20),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                vi
+                                    ? 'Lịch sử trò chuyện AI'
+                                    : 'AI Conversation History',
+                                style: AppText.serif(
+                                    size: 18, weight: FontWeight.w600),
+                              ),
+                              Row(
+                                children: [
+                                  Icon(
+                                    app.isAuthenticated
+                                        ? Icons.cloud_done_rounded
+                                        : Icons.phone_android_rounded,
+                                    size: 12.5,
+                                    color: app.isAuthenticated
+                                        ? AppColors.teal
+                                        : AppColors.gold,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      app.isAuthenticated
+                                          ? (vi
+                                              ? 'Lưu rõ theo từng cuộc trò chuyện trên MongoDB'
+                                              : 'Synced per conversation to MongoDB Cloud')
+                                          : (vi
+                                              ? 'Lưu trên thiết bị · Đăng nhập để đồng bộ MongoDB'
+                                              : 'Saved on device · Sign in to sync MongoDB'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppText.sans(
+                                        size: 10.8,
+                                        color: AppColors.muted,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (app.isAuthenticated)
+                          IconButton(
+                            tooltip: vi ? 'Đồng bộ MongoDB' : 'Sync MongoDB',
+                            onPressed: app.syncing
+                                ? null
+                                : () => app.syncWithCloud(),
+                            icon: app.syncing
+                                ? const SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppColors.teal,
+                                    ),
+                                  )
+                                : const Icon(Icons.sync_rounded,
+                                    color: AppColors.teal, size: 20),
+                          ),
+                        FilledButton.icon(
+                          onPressed: () {
+                            Navigator.of(sheetCtx).pop();
+                            _startNewConversation(
+                              _mode == _AiMode.assistant
+                                  ? _AiMode.assistant
+                                  : _AiMode.chibi3d,
+                            );
+                          },
+                          icon: const Icon(Icons.add_rounded, size: 16),
+                          label: Text(
+                            vi ? 'Mới' : 'New',
+                            style: AppText.sans(
+                                size: 11.5,
+                                weight: FontWeight.w600,
+                                color: Colors.white),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.teal,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 11, vertical: 7),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _historyFilterChip(
+                            label: vi
+                                ? 'Tất cả (${allConvs.length})'
+                                : 'All (${allConvs.length})',
+                            selected: filter == 'all',
+                            onTap: () => setSheetState(() => filter = 'all'),
+                          ),
+                          const SizedBox(width: 7),
+                          _historyFilterChip(
+                            label: vi
+                                ? 'Bác sĩ 3D (${allConvs.where((c) => c.mode == 'chibi3d').length})'
+                                : '3D Doctor (${allConvs.where((c) => c.mode == 'chibi3d').length})',
+                            selected: filter == 'chibi3d',
+                            onTap: () =>
+                                setSheetState(() => filter = 'chibi3d'),
+                          ),
+                          const SizedBox(width: 7),
+                          _historyFilterChip(
+                            label: vi
+                                ? 'Trợ lý AI (${allConvs.where((c) => c.mode == 'assistant').length})'
+                                : 'Assistant (${allConvs.where((c) => c.mode == 'assistant').length})',
+                            selected: filter == 'assistant',
+                            onTap: () =>
+                                setSheetState(() => filter = 'assistant'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: visible.isEmpty
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.chat_bubble_outline_rounded,
+                                        size: 36,
+                                        color:
+                                            AppColors.muted2.withOpacity(0.7)),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      vi
+                                          ? 'Chưa có cuộc trò chuyện nào được lưu.\nHãy hỏi bác sĩ AI một câu để tự động lưu lịch sử!'
+                                          : 'No saved conversations yet.\nAsk the AI doctor a question to start saving history!',
+                                      textAlign: TextAlign.center,
+                                      style: AppText.sans(
+                                        size: 12.5,
+                                        height: 1.5,
+                                        color: AppColors.muted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : ListView.separated(
+                              controller: listCtrl,
+                              itemCount: visible.length,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 9),
+                              itemBuilder: (_, i) {
+                                final conv = visible[i];
+                                final isCurrent = conv.id == activeId;
+                                final isDoc = conv.mode != 'assistant';
+                                return InkWell(
+                                  onTap: () {
+                                    Navigator.of(sheetCtx).pop();
+                                    _openConversation(conv, vi);
+                                  },
+                                  borderRadius: BorderRadius.circular(16),
+                                  child: Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: isCurrent
+                                          ? AppColors.teal.withOpacity(0.09)
+                                          : AppColors.canvas,
+                                      borderRadius: BorderRadius.circular(16),
+                                      border: Border.all(
+                                        color: isCurrent
+                                            ? AppColors.teal
+                                            : AppColors.teal.withOpacity(0.2),
+                                        width: isCurrent ? 1.4 : 1,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 7,
+                                                      vertical: 2.5),
+                                              decoration: BoxDecoration(
+                                                color: (isDoc
+                                                        ? AppColors.teal
+                                                        : AppColors.lavender)
+                                                    .withOpacity(0.14),
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                              ),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    isDoc
+                                                        ? Icons.smart_toy_outlined
+                                                        : Icons
+                                                            .question_answer_outlined,
+                                                    size: 11.5,
+                                                    color: isDoc
+                                                        ? AppColors.teal
+                                                        : AppColors.lavender,
+                                                  ),
+                                                  const SizedBox(width: 4),
+                                                  Text(
+                                                    isDoc
+                                                        ? (vi
+                                                            ? 'Bác sĩ 3D'
+                                                            : '3D Doctor')
+                                                        : (vi
+                                                            ? 'Trợ lý AI'
+                                                            : 'Assistant'),
+                                                    style: AppText.sans(
+                                                      size: 10,
+                                                      weight: FontWeight.w600,
+                                                      color: isDoc
+                                                          ? AppColors.teal
+                                                          : AppColors.lavender,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              vi
+                                                  ? '${conv.messages.length} tin nhắn'
+                                                  : '${conv.messages.length} msgs',
+                                              style: AppText.sans(
+                                                size: 10.5,
+                                                color: AppColors.muted,
+                                              ),
+                                            ),
+                                            if (isCurrent) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 1.5),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.teal,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          999),
+                                                ),
+                                                child: Text(
+                                                  vi ? 'Đang mở' : 'Active',
+                                                  style: AppText.sans(
+                                                    size: 9.5,
+                                                    weight: FontWeight.w600,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                            const Spacer(),
+                                            Text(
+                                              _formatConvTimestamp(
+                                                  conv.updatedAt, vi),
+                                              style: AppText.sans(
+                                                size: 10.2,
+                                                color: AppColors.muted,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            InkWell(
+                                              onTap: () => app
+                                                  .deleteChatConversation(
+                                                      conv.id),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              child: const Padding(
+                                                padding: EdgeInsets.all(4),
+                                                child: Icon(
+                                                  Icons.delete_outline_rounded,
+                                                  size: 16,
+                                                  color: AppColors.muted,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 6),
+                                        Text(
+                                          conv.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppText.sans(
+                                            size: 13.5,
+                                            weight: FontWeight.w600,
+                                            color: AppColors.text,
+                                          ),
+                                        ),
+                                        if (conv
+                                            .lastMessagePreview.isNotEmpty) ...[
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            conv.lastMessagePreview,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppText.sans(
+                                              size: 11.8,
+                                              height: 1.4,
+                                              color: AppColors.textSoft,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (mounted) setState(() => _modalOpen = false);
+  }
+
+  Widget _historyFilterChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.teal : AppColors.canvas,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected
+                ? AppColors.teal
+                : AppColors.teal.withOpacity(0.25),
+          ),
+        ),
+        child: Text(
+          label,
+          style: AppText.sans(
+            size: 11.2,
+            weight: FontWeight.w600,
+            color: selected ? Colors.white : AppColors.textSoft,
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _askChibi3d(bool vi, [String? preset]) async {
     final q = (preset ?? _chibiCtrl.text).trim();
     if (q.isEmpty || _chibiBusy) return;
@@ -622,6 +1196,17 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       final spoken = res.voiceSummary.isNotEmpty ? res.voiceSummary : res.answer;
       final emote = res.emote;
       _recordDoctorTurn(q, spoken);
+      unawaited(
+        _saveTurnToHistory(
+          isDoctorMode: true,
+          doctorName: docName,
+          vi: vi,
+          userText: q,
+          assistantText: spoken,
+          emote: emote,
+          modelMode: res.mode,
+        ),
+      );
       setState(() {
         _backendOnline = true;
         _chibiAlert = res.status == 'safety_redirect' || emote == 'alert';
@@ -653,6 +1238,17 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       if (!mounted) return;
       final local = _localDoctorFallback(q, vi: vi, docName: docName);
       _recordDoctorTurn(q, local.answer);
+      unawaited(
+        _saveTurnToHistory(
+          isDoctorMode: true,
+          doctorName: docName,
+          vi: vi,
+          userText: q,
+          assistantText: local.answer,
+          emote: local.emote,
+          modelMode: local.mode,
+        ),
+      );
       setState(() {
         _backendOnline = false;
         _chibiAlert = local.emote == 'alert';
@@ -1017,6 +1613,19 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     _voice.unlockAudio();
     FocusScope.of(context).unfocus();
     final docName = context.read<AppState>().doctorDisplayName(isVi: vi);
+    final historySnapshot = <Map<String, String>>[];
+    for (final ex in _exchanges) {
+      if (ex.question.trim().isNotEmpty) {
+        historySnapshot.add({'role': 'user', 'content': ex.question.trim()});
+      }
+      final prevAns = ex.response?.answer.trim() ?? '';
+      if (prevAns.isNotEmpty) {
+        historySnapshot.add({'role': 'assistant', 'content': prevAns});
+      }
+    }
+    if (historySnapshot.length > 12) {
+      historySnapshot.removeRange(0, historySnapshot.length - 12);
+    }
     setState(() {
       _sendingQa = true;
       _voiceBanner = null;
@@ -1028,7 +1637,12 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       RagAnswer res;
       if (_canReachRagBackend) {
         try {
-          res = await _rag.ask(q, lang: vi ? 'vi' : 'en', doctorName: docName);
+          res = await _rag.ask(
+            q,
+            lang: vi ? 'vi' : 'en',
+            doctorName: docName,
+            history: historySnapshot,
+          );
         } catch (_) {
           if (ApiConfig.cloudChatUrl.isEmpty) rethrow;
           res = await _rag.askCloudCompanion(
@@ -1037,6 +1651,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
             lang: vi ? 'vi' : 'en',
             doctorName: docName,
             concise: false,
+            history: historySnapshot,
           );
         }
       } else if (ApiConfig.cloudChatUrl.isNotEmpty) {
@@ -1046,6 +1661,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
           lang: vi ? 'vi' : 'en',
           doctorName: docName,
           concise: false,
+          history: historySnapshot,
         );
       } else {
         throw const RagException('offline_public_web');
@@ -1056,6 +1672,17 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         _backendOnline = true;
         _exchanges[idx] = _ChatExchange(question: q, response: res);
       });
+      unawaited(
+        _saveTurnToHistory(
+          isDoctorMode: false,
+          doctorName: docName,
+          vi: vi,
+          userText: q,
+          assistantText: res.answer,
+          emote: res.emote,
+          modelMode: res.mode,
+        ),
+      );
       if (_autoSpeak && res.answer.isNotEmpty) {
         final spoken =
             res.voiceSummary.isNotEmpty ? res.voiceSummary : res.answer;
@@ -1069,6 +1696,17 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         _backendOnline = false;
         _exchanges[idx] = _ChatExchange(question: q, response: local);
       });
+      unawaited(
+        _saveTurnToHistory(
+          isDoctorMode: false,
+          doctorName: docName,
+          vi: vi,
+          userText: q,
+          assistantText: local.answer,
+          emote: local.emote,
+          modelMode: local.mode,
+        ),
+      );
       if (_autoSpeak && local.answer.isNotEmpty) {
         _toggleSpeak('qa_$idx', local.answer, vi);
       }
@@ -1104,9 +1742,12 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         _voice.stopListening(submit: false);
         setState(() {
           _activeLangCode = desiredLang;
+          _activeDoctorConversationId = null;
+          _activeAssistantConversationId = null;
           _doctorLastUserMsg = '';
           _doctorLastReply = '';
           _doctorHistory.clear();
+          _exchanges.clear();
           _voiceBanner = null;
         });
       });
@@ -1150,6 +1791,11 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   Widget _buildHeader(bool vi, String doctorName) {
     final micOk = _voice.micConnected;
     final compact = MediaQuery.sizeOf(context).width < 390;
+    final convCount = context.watch<AppState>().chatConversations.length;
+
+    final app = context.watch<AppState>();
+    final activeConv = app.findChatConversation(_activeDoctorConversationId);
+    final totalConvs = app.chatConversations.length;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(compact ? 10 : 14, 8, compact ? 10 : 14, 5),
@@ -1263,6 +1909,42 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   GestureDetector(
+                    onTap: () => _showConversationHistorySheet(vi),
+                    child: Container(
+                      margin: const EdgeInsets.only(right: 5),
+                      padding: EdgeInsets.symmetric(
+                          horizontal: compact ? 6 : 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.teal.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: AppColors.teal.withOpacity(0.32),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.history_rounded,
+                            size: 11,
+                            color: AppColors.teal,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(
+                            convCount > 0
+                                ? (vi ? 'Lịch sử ($convCount)' : 'History ($convCount)')
+                                : (vi ? 'Lịch sử' : 'History'),
+                            style: AppText.sans(
+                              size: 9.5,
+                              weight: FontWeight.w600,
+                              color: AppColors.teal,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
                     onTap: () => _ensureMicPermissionWithDialog(vi),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -1358,6 +2040,10 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
         ),
       );
     }
+
+    final app = context.watch<AppState>();
+    final activeConv = app.findChatConversation(_activeDoctorConversationId);
+    final totalConvs = app.chatConversations.length;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(compact ? 10 : 14, 2, compact ? 10 : 14, 6),
@@ -1525,7 +2211,11 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
           );
         }
 
-        return Padding(
+        final app = context.watch<AppState>();
+    final activeConv = app.findChatConversation(_activeDoctorConversationId);
+    final totalConvs = app.chatConversations.length;
+
+    return Padding(
           padding: EdgeInsets.fromLTRB(
             compact ? 10 : 14,
             0,
@@ -1606,6 +2296,55 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            if (_doctorHistory.isNotEmpty) ...[
+                              Row(
+                                children: [
+                                  Icon(Icons.forum_outlined,
+                                      size: 11, color: AppColors.teal),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      vi
+                                          ? 'Cuộc trò chuyện (${(_doctorHistory.length / 2).ceil()} lượt)'
+                                          : 'Conversation (${(_doctorHistory.length / 2).ceil()} turns)',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppText.sans(
+                                        size: 10,
+                                        weight: FontWeight.w600,
+                                        color: AppColors.teal,
+                                      ),
+                                    ),
+                                  ),
+                                  GestureDetector(
+                                    onTap: () =>
+                                        _showConversationHistorySheet(vi),
+                                    child: Text(
+                                      vi ? 'Lịch sử' : 'History',
+                                      style: AppText.sans(
+                                        size: 10,
+                                        weight: FontWeight.w600,
+                                        color: AppColors.teal,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  GestureDetector(
+                                    onTap: () =>
+                                        _startNewConversation(_AiMode.chibi3d),
+                                    child: Text(
+                                      vi ? '+ Mới' : '+ New',
+                                      style: AppText.sans(
+                                        size: 10,
+                                        weight: FontWeight.w600,
+                                        color: AppColors.muted,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                            ],
                             if (_doctorLastUserMsg.isNotEmpty) ...[
                               Text(
                                 vi
@@ -1877,6 +2616,10 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
             'Suggest a light balanced meal today',
           ];
 
+    final app = context.watch<AppState>();
+    final activeConv = app.findChatConversation(_activeDoctorConversationId);
+    final totalConvs = app.chatConversations.length;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
       child: Row(
@@ -1935,14 +2678,99 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: Text(
-                          vi
-                              ? 'Trò chuyện cùng $doctorName'
-                              : 'Chat with $doctorName',
-                          style: AppText.serif(
-                              size: 16.5, weight: FontWeight.w600),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              vi
+                                  ? 'Trò chuyện cùng $doctorName'
+                                  : 'Chat with $doctorName',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.serif(
+                                  size: 16.5, weight: FontWeight.w600),
+                            ),
+                            if (activeConv != null)
+                              Text(
+                                activeConv.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppText.sans(
+                                  size: 11.2,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                          ],
                         ),
                       ),
+                      GestureDetector(
+                        onTap: () => _showConversationHistorySheet(vi),
+                        child: Container(
+                          margin: const EdgeInsets.only(right: 6),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 9, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: AppColors.canvas,
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: AppColors.teal.withOpacity(0.25),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.history_rounded,
+                                  size: 14, color: AppColors.teal),
+                              const SizedBox(width: 4),
+                              Text(
+                                totalConvs > 0
+                                    ? (vi
+                                        ? 'Lịch sử ($totalConvs)'
+                                        : 'History ($totalConvs)')
+                                    : (vi ? 'Lịch sử' : 'History'),
+                                style: AppText.sans(
+                                  size: 11,
+                                  weight: FontWeight.w600,
+                                  color: AppColors.teal,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_doctorHistory.isNotEmpty ||
+                          _doctorLastReply.isNotEmpty)
+                        GestureDetector(
+                          onTap: () => _startNewConversation(_AiMode.chibi3d),
+                          child: Container(
+                            margin: const EdgeInsets.only(right: 6),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 9, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: AppColors.canvas,
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: AppColors.teal.withOpacity(0.25),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.add_rounded,
+                                    size: 14, color: AppColors.textSoft),
+                                const SizedBox(width: 3),
+                                Text(
+                                  vi ? 'Mới' : 'New',
+                                  style: AppText.sans(
+                                    size: 11,
+                                    weight: FontWeight.w600,
+                                    color: AppColors.textSoft,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       if (_doctorLastReply.isNotEmpty)
                         GestureDetector(
                           onTap: () => _toggleSpeak(
@@ -2799,10 +3627,77 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
 
   Widget _buildAssistantChatView(bool vi) {
     final samples = vi ? _viSampleQuestions : _enSampleQuestions;
+    final app = context.watch<AppState>();
+    final activeConv = app.findChatConversation(_activeAssistantConversationId);
+    final totalConvs = app.chatConversations.length;
     return ListView(
       controller: _scrollCtrl,
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
       children: [
+        if (totalConvs > 0 || _exchanges.isNotEmpty) ...[
+          Row(
+            children: [
+              const Icon(Icons.forum_outlined, size: 15, color: AppColors.teal),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  activeConv != null
+                      ? activeConv.title
+                      : (vi
+                          ? 'Cuộc trò chuyện hiện tại'
+                          : 'Current conversation'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.sans(
+                    size: 12,
+                    weight: FontWeight.w600,
+                    color: AppColors.text,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: () => _showConversationHistorySheet(vi),
+                icon: const Icon(Icons.history_rounded,
+                    size: 14, color: AppColors.teal),
+                label: Text(
+                  vi ? 'Lịch sử ($totalConvs)' : 'History ($totalConvs)',
+                  style: AppText.sans(
+                    size: 11.2,
+                    weight: FontWeight.w600,
+                    color: AppColors.teal,
+                  ),
+                ),
+                style: TextButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+              if (_exchanges.isNotEmpty)
+                TextButton.icon(
+                  onPressed: () => _startNewConversation(_AiMode.assistant),
+                  icon: const Icon(Icons.add_rounded,
+                      size: 14, color: AppColors.textSoft),
+                  label: Text(
+                    vi ? 'Mới' : 'New',
+                    style: AppText.sans(
+                      size: 11.2,
+                      weight: FontWeight.w600,
+                      color: AppColors.textSoft,
+                    ),
+                  ),
+                  style: TextButton.styleFrom(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+        ],
         PaperCard(
           accent: AppColors.teal,
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
@@ -2895,6 +3790,10 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   }
 
   Widget _buildQaExchange(int index, _ChatExchange ex, bool vi) {
+    final app = context.watch<AppState>();
+    final activeConv = app.findChatConversation(_activeDoctorConversationId);
+    final totalConvs = app.chatConversations.length;
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(

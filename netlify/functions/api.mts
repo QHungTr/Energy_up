@@ -7,7 +7,7 @@ import nodemailer from "nodemailer";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization",
 };
 
@@ -197,6 +197,69 @@ const verificationTokenSchema = new mongoose.Schema(
 
 verificationTokenSchema.index({ type: 1, target: 1 });
 
+const chatTurnSchema = new mongoose.Schema(
+  {
+    id: { type: String, required: true, trim: true },
+    role: { type: String, enum: ["user", "assistant"], required: true },
+    content: { type: String, required: true, trim: true },
+    emote: { type: String, default: "" },
+    modelMode: { type: String, default: "" },
+    timestamp: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
+const chatConversationSchema = new mongoose.Schema(
+  {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    clientId: { type: String, required: true, trim: true },
+    mode: { type: String, enum: ["chibi3d", "assistant"], default: "chibi3d" },
+    title: { type: String, required: true, trim: true, maxlength: 120 },
+    doctorName: {
+      type: String,
+      default: "Bác sĩ của bạn",
+      trim: true,
+      maxlength: 80,
+    },
+    lang: { type: String, enum: ["vi", "en"], default: "vi" },
+    messages: { type: [chatTurnSchema], default: [] },
+    lastMessageAt: { type: Date, default: Date.now, index: true },
+  },
+  { timestamps: true }
+);
+
+chatConversationSchema.index({ userId: 1, clientId: 1 }, { unique: true });
+chatConversationSchema.index({ userId: 1, lastMessageAt: -1 });
+
+chatConversationSchema.methods.toClientJSON = function toClientJSON() {
+  return {
+    id: this.clientId,
+    mode: this.mode,
+    title: this.title,
+    doctorName: this.doctorName || "",
+    lang: this.lang || "vi",
+    messages: (this.messages || []).map((m: any) => ({
+      id: m.id,
+      role: m.role,
+      content: m.content,
+      emote: m.emote || "",
+      modelMode: m.modelMode || "",
+      timestamp: m.timestamp
+        ? new Date(m.timestamp).toISOString()
+        : new Date().toISOString(),
+    })),
+    createdAt: this.createdAt
+      ? this.createdAt.toISOString()
+      : new Date().toISOString(),
+    updatedAt: (this.lastMessageAt || this.updatedAt || new Date()).toISOString(),
+  };
+};
+
 const User =
   (mongoose.models.User as mongoose.Model<mongoose.Document & Record<string, any>>) ||
   mongoose.model("User", userSchema);
@@ -211,6 +274,10 @@ const VerificationToken =
   (mongoose.models.VerificationToken as mongoose.Model<
     mongoose.Document & Record<string, any>
   >) || mongoose.model("VerificationToken", verificationTokenSchema);
+const ChatConversation =
+  (mongoose.models.ChatConversation as mongoose.Model<
+    mongoose.Document & Record<string, any>
+  >) || mongoose.model("ChatConversation", chatConversationSchema);
 
 // ---- Helpers ----
 
@@ -454,10 +521,57 @@ async function issueEmailVerification(
   };
 }
 
+function normalizeChatPayload(raw: any) {
+  const clientId = String(raw?.id || "").trim();
+  if (!clientId) return null;
+
+  const rawMsgs = Array.isArray(raw?.messages) ? raw.messages : [];
+  const messages = rawMsgs
+    .filter(
+      (m: any) =>
+        m &&
+        (m.role === "user" || m.role === "assistant") &&
+        typeof m.content === "string" &&
+        m.content.trim().length > 0
+    )
+    .slice(-120)
+    .map((m: any, idx: number) => {
+      const parsedDate = m.timestamp ? new Date(m.timestamp) : new Date();
+      return {
+        id: String(m.id || `msg_${idx}_${Date.now()}`).trim(),
+        role: m.role as "user" | "assistant",
+        content: String(m.content).trim(),
+        emote: String(m.emote || "").trim(),
+        modelMode: String(m.modelMode || "").trim(),
+        timestamp: Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate,
+      };
+    });
+
+  if (messages.length === 0) return null;
+
+  const firstUserMsg = messages.find((m: any) => m.role === "user")?.content || messages[0].content;
+  const fallbackTitle =
+    firstUserMsg.length > 64 ? `${firstUserMsg.slice(0, 61).trim()}...` : firstUserMsg;
+  const title = (String(raw?.title || "").trim() || fallbackTitle).slice(0, 120);
+  const mode = raw?.mode === "assistant" ? "assistant" : "chibi3d";
+  const lang = raw?.lang === "en" ? "en" : "vi";
+  const doctorName = String(raw?.doctorName || "Bác sĩ của bạn").trim().slice(0, 80);
+
+  const parsedUpdated = raw?.updatedAt
+    ? new Date(raw.updatedAt)
+    : messages[messages.length - 1].timestamp;
+  const lastMessageAt = Number.isNaN(parsedUpdated.getTime())
+    ? new Date()
+    : parsedUpdated;
+
+  return { clientId, mode, title, doctorName, lang, messages, lastMessageAt };
+}
+
 async function loadUserData(userId: string) {
-  const [checkIns, reflections] = await Promise.all([
+  const [checkIns, reflections, conversations] = await Promise.all([
     CheckIn.find({ userId }).sort({ date: 1, time: 1 }),
     DailyReflection.find({ userId }),
+    ChatConversation.find({ userId }).sort({ lastMessageAt: -1 }).limit(100),
   ]);
 
   const dailyReflections: Record<string, string> = {};
@@ -468,6 +582,7 @@ async function loadUserData(userId: string) {
   return {
     checkIns: checkIns.map((c: any) => c.toClientJSON()),
     dailyReflections,
+    chatConversations: conversations.map((c: any) => c.toClientJSON()),
   };
 }
 
@@ -939,6 +1054,52 @@ export default async (req: Request): Promise<Response> => {
       return jsonRes({ date, text });
     }
 
+    // GET /api/chat-conversations
+    if (method === "GET" && path === "/api/chat-conversations") {
+      const conversations = await ChatConversation.find({ userId })
+        .sort({ lastMessageAt: -1 })
+        .limit(100);
+      return jsonRes({
+        conversations: conversations.map((c: any) => c.toClientJSON()),
+      });
+    }
+
+    // POST /api/chat-conversations
+    if (method === "POST" && path === "/api/chat-conversations") {
+      const body = await parseJson(req);
+      const normalized = normalizeChatPayload(body);
+      if (!normalized) {
+        return jsonRes({ error: "Invalid chat conversation payload" }, 400);
+      }
+
+      const doc = await ChatConversation.findOneAndUpdate(
+        { userId, clientId: normalized.clientId },
+        {
+          $set: {
+            mode: normalized.mode,
+            title: normalized.title,
+            doctorName: normalized.doctorName,
+            lang: normalized.lang,
+            messages: normalized.messages,
+            lastMessageAt: normalized.lastMessageAt,
+          },
+        },
+        { upsert: true, new: true }
+      );
+      return jsonRes({ conversation: (doc as any).toClientJSON() }, 201);
+    }
+
+    // DELETE /api/chat-conversations/:id
+    const chatDeleteMatch = path.match(/^\/api\/chat-conversations\/([^/]+)$/);
+    if (method === "DELETE" && chatDeleteMatch) {
+      const clientId = decodeURIComponent(chatDeleteMatch[1] || "").trim();
+      if (!clientId) {
+        return jsonRes({ error: "Missing conversation id" }, 400);
+      }
+      await ChatConversation.deleteOne({ userId, clientId });
+      return jsonRes({ ok: true, id: clientId });
+    }
+
     // POST /api/sync
     if (method === "POST" && path === "/api/sync") {
       const body = await parseJson(req);
@@ -947,6 +1108,9 @@ export default async (req: Request): Promise<Response> => {
         body.dailyReflections && typeof body.dailyReflections === "object"
           ? (body.dailyReflections as Record<string, unknown>)
           : {};
+      const incomingConversations = Array.isArray(body.chatConversations)
+        ? body.chatConversations
+        : [];
 
       if (checkIns.length > 0) {
         const ops = checkIns
@@ -1000,6 +1164,52 @@ export default async (req: Request): Promise<Response> => {
           },
         }));
         await DailyReflection.bulkWrite(ops, { ordered: false });
+      }
+
+      if (incomingConversations.length > 0) {
+        const normalizedList = incomingConversations
+          .map(normalizeChatPayload)
+          .filter((item): item is NonNullable<typeof item> => Boolean(item));
+        if (normalizedList.length > 0) {
+          const existingDocs = await ChatConversation.find({
+            userId,
+            clientId: { $in: normalizedList.map((c) => c.clientId) },
+          }).select("clientId messages");
+          const existingCount = new Map<string, number>();
+          for (const d of existingDocs) {
+            existingCount.set(
+              String(d.clientId),
+              Array.isArray(d.messages) ? d.messages.length : 0
+            );
+          }
+
+          const convOps = normalizedList
+            .filter(
+              (c) =>
+                !existingCount.has(c.clientId) ||
+                c.messages.length > (existingCount.get(c.clientId) ?? 0)
+            )
+            .map((c) => ({
+              updateOne: {
+                filter: { userId, clientId: c.clientId },
+                update: {
+                  $set: {
+                    mode: c.mode,
+                    title: c.title,
+                    doctorName: c.doctorName,
+                    lang: c.lang,
+                    messages: c.messages,
+                    lastMessageAt: c.lastMessageAt,
+                  },
+                },
+                upsert: true,
+              },
+            }));
+
+          if (convOps.length > 0) {
+            await ChatConversation.bulkWrite(convOps, { ordered: false });
+          }
+        }
       }
 
       const merged = await loadUserData(userId);

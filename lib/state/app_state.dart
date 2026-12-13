@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/api_config.dart';
 import '../i18n/strings.dart';
 import '../models/auth_user.dart';
+import '../models/chat_conversation.dart';
 import '../models/check_in.dart';
 import '../services/api_service.dart';
 import '../services/web_speech.dart';
@@ -17,6 +18,7 @@ class AppState extends ChangeNotifier {
   static const _kLang = 'angel.lang';
   static const _kOnboarded = 'angel.onboarded';
   static const _kDailyReflections = 'angel.dailyReflections';
+  static const _kChatConversations = 'angel.chatConversations';
   static const _kLegacyMigrated = 'angel.legacyMigrated';
   static const _kAuthToken = 'angel.authToken';
   static const _kAuthUser = 'angel.authUser';
@@ -34,6 +36,7 @@ class AppState extends ChangeNotifier {
   final List<CheckIn> _checkIns = [];
   // date (YYYY-MM-DD) -> end-of-day reflection text
   final Map<String, String> _dailyReflections = {};
+  final List<ChatConversation> _chatConversations = [];
 
   AuthUser? _user;
   String? _token;
@@ -71,6 +74,18 @@ class AppState extends ChangeNotifier {
 
   /// All user check-ins, most recent first by date+time.
   List<CheckIn> get checkIns => List.unmodifiable(_checkIns);
+
+  /// AI conversation threads ordered newest first (synced with MongoDB Atlas).
+  List<ChatConversation> get chatConversations =>
+      List.unmodifiable(_chatConversations);
+
+  ChatConversation? findChatConversation(String? id) {
+    if (id == null || id.isEmpty) return null;
+    for (final c in _chatConversations) {
+      if (c.id == id) return c;
+    }
+    return null;
+  }
 
   String get _today => dateKey(DateTime.now());
 
@@ -127,6 +142,9 @@ class AppState extends ChangeNotifier {
   String get _reflectionsStorageKey =>
       _user != null ? '$_kDailyReflections.${_user!.id}' : _kDailyReflections;
 
+  String get _chatsStorageKey =>
+      _user != null ? '$_kChatConversations.${_user!.id}' : _kChatConversations;
+
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
     final prefs = _prefs!;
@@ -178,6 +196,7 @@ class AppState extends ChangeNotifier {
 
     _checkIns.clear();
     _dailyReflections.clear();
+    _chatConversations.clear();
 
     final raw = prefs.getString(_checkInsStorageKey);
     if (raw != null) {
@@ -194,6 +213,19 @@ class AppState extends ChangeNotifier {
       try {
         final map = jsonDecode(rawDaily) as Map<String, dynamic>;
         _dailyReflections.addAll(map.map((k, v) => MapEntry(k, v.toString())));
+      } catch (_) {}
+    }
+
+    final rawChats = prefs.getString(_chatsStorageKey);
+    if (rawChats != null) {
+      try {
+        final list = jsonDecode(rawChats) as List;
+        _chatConversations.addAll(
+          list
+              .whereType<Map<String, dynamic>>()
+              .map(ChatConversation.fromJson)
+              .where((c) => c.id.isNotEmpty),
+        );
       } catch (_) {}
     }
 
@@ -221,7 +253,23 @@ class AppState extends ChangeNotifier {
           }
         } catch (_) {}
       }
+      final legacyChats = prefs.getString(_kChatConversations);
+      if (legacyChats != null) {
+        try {
+          final existingChatIds = _chatConversations.map((c) => c.id).toSet();
+          final legacyList = (jsonDecode(legacyChats) as List)
+              .whereType<Map<String, dynamic>>()
+              .map(ChatConversation.fromJson)
+              .where((c) => c.id.isNotEmpty);
+          for (final conv in legacyList) {
+            if (existingChatIds.add(conv.id)) {
+              _chatConversations.add(conv);
+            }
+          }
+        } catch (_) {}
+      }
     }
+    _sortChatConversations();
   }
 
   Future<void> setApiBaseUrl(String url) async {
@@ -410,6 +458,7 @@ class AppState extends ChangeNotifier {
         _token!,
         checkIns: _checkIns,
         dailyReflections: _dailyReflections,
+        chatConversations: _chatConversations,
       );
 
       _checkIns
@@ -418,9 +467,14 @@ class AppState extends ChangeNotifier {
       _dailyReflections
         ..clear()
         ..addAll(merged.dailyReflections);
+      _chatConversations
+        ..clear()
+        ..addAll(merged.chatConversations);
+      _sortChatConversations();
 
       await _persistCheckIns();
       await _persistDailyReflections();
+      await _persistChatConversations();
       await _prefs?.setBool(_kLegacyMigrated, true);
 
       _lastSyncedAt = DateTime.now();
@@ -453,6 +507,7 @@ class AppState extends ChangeNotifier {
     _lastSyncedAt = null;
     _checkIns.clear();
     _dailyReflections.clear();
+    _chatConversations.clear();
 
     await _prefs?.remove(_kGuestMode);
     await _prefs?.remove(_kAuthToken);
@@ -508,6 +563,119 @@ class AppState extends ChangeNotifier {
       _lastSyncError = e.message;
       notifyListeners();
     } catch (_) {}
+  }
+
+  /// Appends a completed user+AI exchange into an existing or new conversation,
+  /// saves it locally, and syncs directly to MongoDB Atlas when authenticated.
+  Future<ChatConversation> appendAiChatTurn({
+    String? conversationId,
+    required String mode,
+    required String doctorName,
+    required String lang,
+    required String userMessage,
+    required String assistantMessage,
+    String emote = '',
+    String modelMode = '',
+  }) async {
+    final now = DateTime.now();
+    final idx = conversationId != null
+        ? _chatConversations.indexWhere((c) => c.id == conversationId)
+        : -1;
+
+    final userTurn = ChatTurn(
+      id: 'u_${now.microsecondsSinceEpoch}',
+      role: 'user',
+      content: userMessage.trim(),
+      timestamp: now,
+    );
+    final aiTurn = ChatTurn(
+      id: 'a_${now.microsecondsSinceEpoch + 1}',
+      role: 'assistant',
+      content: assistantMessage.trim(),
+      emote: emote,
+      modelMode: modelMode,
+      timestamp: now.add(const Duration(milliseconds: 1)),
+    );
+
+    final ChatConversation updated;
+    if (idx >= 0) {
+      final existing = _chatConversations[idx];
+      final combined = List<ChatTurn>.from(existing.messages)
+        ..add(userTurn)
+        ..add(aiTurn);
+      if (combined.length > 120) {
+        combined.removeRange(0, combined.length - 120);
+      }
+      updated = existing.copyWith(
+        doctorName: doctorName,
+        lang: lang,
+        messages: combined,
+        updatedAt: now,
+      );
+      _chatConversations[idx] = updated;
+    } else {
+      updated = ChatConversation(
+        id: 'conv_${now.microsecondsSinceEpoch}',
+        mode: mode == 'assistant' ? 'assistant' : 'chibi3d',
+        title: ChatConversation.deriveTitle(userMessage),
+        doctorName: doctorName,
+        lang: lang,
+        messages: [userTurn, aiTurn],
+        createdAt: now,
+        updatedAt: now,
+      );
+      _chatConversations.insert(0, updated);
+    }
+
+    _sortChatConversations();
+    await _persistChatConversations();
+    notifyListeners();
+
+    if (isAuthenticated && _token != null) {
+      unawaited(_pushChatConversationToCloud(updated));
+    }
+    return updated;
+  }
+
+  Future<void> deleteChatConversation(String conversationId) async {
+    _chatConversations.removeWhere((c) => c.id == conversationId);
+    await _persistChatConversations();
+    notifyListeners();
+
+    if (isAuthenticated && _token != null) {
+      try {
+        await _api.deleteChatConversation(_token!, conversationId);
+        _lastSyncedAt = DateTime.now();
+        _lastSyncError = null;
+        notifyListeners();
+      } on ApiException catch (e) {
+        _lastSyncError = e.message;
+        notifyListeners();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _pushChatConversationToCloud(ChatConversation conv) async {
+    try {
+      await _api.upsertChatConversation(_token!, conv);
+      _lastSyncedAt = DateTime.now();
+      _lastSyncError = null;
+      notifyListeners();
+    } on ApiException catch (e) {
+      _lastSyncError = e.message;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  void _sortChatConversations() {
+    _chatConversations.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+  }
+
+  Future<void> _persistChatConversations() async {
+    await _prefs?.setString(
+      _chatsStorageKey,
+      jsonEncode(_chatConversations.map((c) => c.toJson()).toList()),
+    );
   }
 
   Future<void> _persistCheckIns() async {

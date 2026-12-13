@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/auth_user.dart';
+import '../models/chat_conversation.dart';
 import '../models/check_in.dart';
 
 class ApiException implements Exception {
@@ -65,10 +66,12 @@ class PhoneOtpRequestResult {
 class CloudData {
   final List<CheckIn> checkIns;
   final Map<String, String> dailyReflections;
+  final List<ChatConversation> chatConversations;
 
   const CloudData({
     required this.checkIns,
     required this.dailyReflections,
+    this.chatConversations = const [],
   });
 }
 
@@ -306,6 +309,7 @@ class ApiService {
     String token, {
     required List<CheckIn> checkIns,
     required Map<String, String> dailyReflections,
+    List<ChatConversation> chatConversations = const [],
   }) async {
     final data = await _request(
       () => _client.post(
@@ -314,6 +318,8 @@ class ApiService {
         body: jsonEncode({
           'checkIns': checkIns.map((c) => c.toJson()).toList(),
           'dailyReflections': dailyReflections,
+          'chatConversations':
+              chatConversations.map((c) => c.toJson()).toList(),
         }),
       ),
     );
@@ -344,6 +350,51 @@ class ApiService {
     );
   }
 
+  Future<List<ChatConversation>> fetchChatConversations(String token) async {
+    final data = await _request(
+      () => _client.get(
+        _uri('/api/chat-conversations'),
+        headers: _headers(token),
+      ),
+    );
+    final raw = (data['conversations'] as List?) ?? const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(ChatConversation.fromJson)
+        .where((c) => c.id.isNotEmpty)
+        .toList();
+  }
+
+  Future<ChatConversation> upsertChatConversation(
+    String token,
+    ChatConversation conversation,
+  ) async {
+    final data = await _request(
+      () => _client.post(
+        _uri('/api/chat-conversations'),
+        headers: _headers(token),
+        body: jsonEncode(conversation.toJson()),
+      ),
+    );
+    final raw = data['conversation'];
+    if (raw is Map<String, dynamic>) {
+      return ChatConversation.fromJson(raw);
+    }
+    return conversation;
+  }
+
+  Future<void> deleteChatConversation(
+    String token,
+    String conversationId,
+  ) async {
+    await _request(
+      () => _client.delete(
+        _uri('/api/chat-conversations/${Uri.encodeComponent(conversationId)}'),
+        headers: _headers(token),
+      ),
+    );
+  }
+
   CloudData _parseCloudData(Map<String, dynamic> data) {
     final rawCheckIns = (data['checkIns'] as List?) ?? const [];
     final checkIns = rawCheckIns
@@ -356,9 +407,17 @@ class ApiService {
       (k, v) => MapEntry(k, v.toString()),
     );
 
+    final rawChats = (data['chatConversations'] as List?) ?? const [];
+    final chatConversations = rawChats
+        .whereType<Map<String, dynamic>>()
+        .map(ChatConversation.fromJson)
+        .where((c) => c.id.isNotEmpty)
+        .toList();
+
     return CloudData(
       checkIns: checkIns,
       dailyReflections: reflections,
+      chatConversations: chatConversations,
     );
   }
 }

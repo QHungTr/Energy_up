@@ -9,10 +9,12 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:angel/i18n/strings.dart';
+import 'package:angel/models/chat_conversation.dart';
 import 'package:angel/screens/auth_screen.dart';
 import 'package:angel/screens/health_ai_screen.dart';
 import 'package:angel/screens/home_shell.dart';
 import 'package:angel/screens/onboarding_screen.dart';
+import 'package:angel/services/api_service.dart';
 import 'package:angel/services/rag_service.dart';
 import 'package:angel/services/voice_service.dart';
 import 'package:angel/state/app_state.dart';
@@ -314,5 +316,162 @@ void main() {
     }
 
     expect(find.text('Trò chuyện cùng Bác sĩ của bạn'), findsOneWidget);
+
+    // Append a 2-turn conversation and open History sheet cleanly on desktop
+    final c = await state.appendAiChatTurn(
+      mode: 'chibi3d',
+      doctorName: 'Bác sĩ của bạn',
+      lang: 'vi',
+      userMessage: 'Đau đầu nhẹ buổi chiều nên làm gì?',
+      assistantMessage: 'Bạn hãy uống nước ấm và nghỉ mắt 10 phút nhé.',
+    );
+    await tester.pump();
+    expect(find.text('Lịch sử (1)').first, findsOneWidget);
+    await tester.tap(find.text('Lịch sử (1)').first);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Lịch sử trò chuyện AI'), findsOneWidget);
+    expect(find.text(c.title), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // Tap the saved conversation to reopen it in desktop studio
+    await tester.tap(find.text(c.title));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Đau đầu nhẹ buổi chiều nên làm gì?'), findsAtLeastNWidgets(2));
+    expect(find.text('Bạn hãy uống nước ấm và nghỉ mắt 10 phút nhé.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('AppState persists AI conversations clearly per thread and syncs with MongoDB API', () async {
+    final postedConvs = <Map<String, dynamic>>[];
+    final deletedIds = <String>[];
+    String? syncedConvId;
+
+    final jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
+    final mockClient = MockClient((req) async {
+      if (req.url.path == '/api/auth/login') {
+        return http.Response(
+          jsonEncode({
+            'token': 'jwt-test-token',
+            'user': {
+              'id': 'user_1',
+              'name': 'Hung',
+              'email': 'hung@example.com',
+              'emailVerified': true,
+              'lang': 'vi',
+            },
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/sync') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        final sentChats = (body['chatConversations'] as List?) ?? const [];
+        if (sentChats.isNotEmpty) {
+          syncedConvId = (sentChats.first as Map<String, dynamic>)['id'] as String?;
+        }
+        return http.Response(
+          jsonEncode({
+            'checkIns': [],
+            'dailyReflections': {},
+            'chatConversations': [
+              {
+                'id': 'conv_cloud_1',
+                'mode': 'assistant',
+                'title': 'Tư vấn giấc ngủ ngon',
+                'doctorName': 'Bác sĩ của bạn',
+                'lang': 'vi',
+                'messages': [
+                  {
+                    'id': 'u1',
+                    'role': 'user',
+                    'content': 'Làm sao để ngủ sâu hơn?',
+                    'timestamp': '2026-12-13T08:00:00.000Z',
+                  },
+                  {
+                    'id': 'a1',
+                    'role': 'assistant',
+                    'content': 'Bạn hãy tắt màn hình trước khi ngủ 30 phút nhé.',
+                    'timestamp': '2026-12-13T08:00:05.000Z',
+                  },
+                ],
+                'createdAt': '2026-12-13T08:00:00.000Z',
+                'updatedAt': '2026-12-13T08:00:05.000Z',
+              },
+              ...sentChats,
+            ],
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.method == 'POST' && req.url.path == '/api/chat-conversations') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        postedConvs.add(body);
+        return http.Response(
+          jsonEncode({'conversation': body}),
+          201,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.method == 'DELETE' &&
+          req.url.path.startsWith('/api/chat-conversations/')) {
+        deletedIds.add(req.url.path.split('/').last);
+        return http.Response(jsonEncode({'ok': true}), 200, headers: jsonHeaders);
+      }
+      return http.Response('{}', 404, headers: jsonHeaders);
+    });
+
+    SharedPreferences.setMockInitialValues({});
+    final api = ApiService(baseUrl: 'https://example.com', client: mockClient);
+    final state = AppState(apiService: api);
+    await state.load();
+
+    // Sign in and verify cloud conversation restores cleanly
+    await state.login(email: 'hung@example.com', password: 'password123');
+    expect(state.chatConversations.length, 1);
+    expect(state.chatConversations.first.title, 'Tư vấn giấc ngủ ngon');
+    expect(state.chatConversations.first.messages.length, 2);
+
+    // Start new conversation and append two turns
+    final conv = await state.appendAiChatTurn(
+      mode: 'chibi3d',
+      doctorName: 'Bác sĩ Linh',
+      lang: 'vi',
+      userMessage: 'Mỏi cổ vai gáy nên tập gì?',
+      assistantMessage: 'Xoay nhẹ cổ vai 5 phút mỗi giờ làm việc nhé.',
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(postedConvs.length, 1);
+    expect(postedConvs.first['title'], 'Mỏi cổ vai gáy nên tập gì?');
+    expect((postedConvs.first['messages'] as List).length, 2);
+
+    final updated = await state.appendAiChatTurn(
+      conversationId: conv.id,
+      mode: 'chibi3d',
+      doctorName: 'Bác sĩ Linh',
+      lang: 'vi',
+      userMessage: 'Có cần chườm ấm không?',
+      assistantMessage: 'Chườm ấm 15 phút giúp giãn cơ rất tốt.',
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(updated.messages.length, 4);
+    expect(state.chatConversations.length, 2);
+    expect(postedConvs.length, 2);
+    expect((postedConvs.last['messages'] as List).length, 4);
+
+    // Sync verifies chatConversations are sent & merged cleanly
+    await state.syncWithCloud();
+    expect(syncedConvId, isNotNull);
+    expect(ChatConversation.deriveTitle('   Xin chào bác sĩ   hôm nay   '), 'Xin chào bác sĩ hôm nay');
+
+    // Delete conversation removes locally and on MongoDB backend
+    await state.deleteChatConversation(conv.id);
+    expect(state.chatConversations.any((c) => c.id == conv.id), isFalse);
+    expect(deletedIds, contains(conv.id));
   });
 }
