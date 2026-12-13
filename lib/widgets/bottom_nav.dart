@@ -50,7 +50,9 @@ class _BottomNavState extends State<BottomNav> {
 
     _holdTimer = Timer(const Duration(milliseconds: 110), () {
       if (!mounted || !_pointerDown) return;
-      HapticFeedback.selectionClick();
+      if (context.read<AppState>().hapticsEnabled) {
+        HapticFeedback.selectionClick();
+      }
       setState(() => _scrubbing = true);
     });
   }
@@ -62,7 +64,9 @@ class _BottomNavState extends State<BottomNav> {
 
     if (!_scrubbing && movedEnough) {
       _holdTimer?.cancel();
-      HapticFeedback.selectionClick();
+      if (context.read<AppState>().hapticsEnabled) {
+        HapticFeedback.selectionClick();
+      }
       setState(() {
         _scrubbing = true;
         _scrubX = nextX;
@@ -73,7 +77,7 @@ class _BottomNavState extends State<BottomNav> {
 
     if (_scrubbing) {
       final nextIdx = _indexForX(nextX, dockWidth, count);
-      if (nextIdx != _hoveredIndex) {
+      if (nextIdx != _hoveredIndex && context.read<AppState>().hapticsEnabled) {
         HapticFeedback.selectionClick();
       }
       setState(() {
@@ -91,7 +95,9 @@ class _BottomNavState extends State<BottomNav> {
         ? _hoveredIndex
         : _indexForX(event.localPosition.dx, dockWidth, count);
     if (_scrubbing) {
-      HapticFeedback.lightImpact();
+      if (context.read<AppState>().hapticsEnabled) {
+        HapticFeedback.lightImpact();
+      }
       setState(() => _scrubbing = false);
     }
     widget.onTap(target);
@@ -701,6 +707,7 @@ class DesktopNavSidebar extends StatelessWidget {
                     size: 30,
                     iconSize: 15,
                     energyScore: myScore,
+                    showAuraFrame: app.showAuraFrame,
                   ),
                   const SizedBox(width: 9),
                   Expanded(

@@ -9,6 +9,7 @@ class AuthUser {
   final String lang;
   final String? avatar;
   final String? friendCode;
+  final bool shareScore;
   final DateTime? createdAt;
 
   const AuthUser({
@@ -21,6 +22,7 @@ class AuthUser {
     this.lang = 'vi',
     this.avatar,
     this.friendCode,
+    this.shareScore = true,
     this.createdAt,
   });
 
@@ -53,6 +55,7 @@ class AuthUser {
     String? lang,
     String? avatar,
     String? friendCode,
+    bool? shareScore,
   }) =>
       AuthUser(
         id: id,
@@ -64,6 +67,7 @@ class AuthUser {
         lang: lang ?? this.lang,
         avatar: avatar ?? this.avatar,
         friendCode: friendCode ?? this.friendCode,
+        shareScore: shareScore ?? this.shareScore,
         createdAt: createdAt,
       );
 
@@ -78,6 +82,7 @@ class AuthUser {
         if (avatar != null && avatar!.isNotEmpty) 'avatar': avatar,
         if (friendCode != null && friendCode!.isNotEmpty)
           'friendCode': friendCode,
+        'shareScore': shareScore,
         'createdAt': createdAt?.toIso8601String(),
       };
 
@@ -91,6 +96,7 @@ class AuthUser {
         lang: (json['lang'] as String?) ?? 'vi',
         avatar: json['avatar'] as String?,
         friendCode: json['friendCode'] as String?,
+        shareScore: (json['shareScore'] as bool?) ?? true,
         createdAt: json['createdAt'] != null
             ? DateTime.tryParse(json['createdAt'] as String)
             : null,

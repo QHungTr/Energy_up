@@ -36,6 +36,10 @@ class AppState extends ChangeNotifier {
   static const _kEveningReflectionHour = 'angel.eveningReflectionHour';
   static const _kEveningReflectionMinute = 'angel.eveningReflectionMinute';
   static const _kJournalPromptsEnabled = 'angel.journalPromptsEnabled';
+  static const _kAutoSpeakEnabled = 'angel.autoSpeakEnabled';
+  static const _kHapticsEnabled = 'angel.hapticsEnabled';
+  static const _kShowAuraFrame = 'angel.showAuraFrame';
+  static const _kShareScoreLocal = 'angel.shareScoreLocal';
 
   SharedPreferences? _prefs;
   late final ApiService _api;
@@ -53,6 +57,10 @@ class AppState extends ChangeNotifier {
   int _eveningReflectionHour = 21;
   int _eveningReflectionMinute = 0;
   bool _journalPromptsEnabled = true;
+  bool _autoSpeakEnabled = true;
+  bool _hapticsEnabled = true;
+  bool _showAuraFrame = true;
+  bool _shareScoreLocal = true;
   String _dismissedDailyReminderDate = '';
   String _dismissedEveningReminderDate = '';
   final List<CheckIn> _checkIns = [];
@@ -92,6 +100,11 @@ class AppState extends ChangeNotifier {
   int get eveningReflectionHour => _eveningReflectionHour;
   int get eveningReflectionMinute => _eveningReflectionMinute;
   bool get journalPromptsEnabled => _journalPromptsEnabled;
+  bool get autoSpeakEnabled => _autoSpeakEnabled;
+  bool get hapticsEnabled => _hapticsEnabled;
+  bool get showAuraFrame => _showAuraFrame;
+  bool get shareScoreWithFriends =>
+      isAuthenticated ? (_user?.shareScore ?? _shareScoreLocal) : _shareScoreLocal;
 
   String formatClock12h(int hour, int minute) {
     final suffix = hour >= 12 ? 'PM' : 'AM';
@@ -262,6 +275,10 @@ class AppState extends ChangeNotifier {
     _eveningReflectionHour = prefs.getInt(_kEveningReflectionHour) ?? 21;
     _eveningReflectionMinute = prefs.getInt(_kEveningReflectionMinute) ?? 0;
     _journalPromptsEnabled = prefs.getBool(_kJournalPromptsEnabled) ?? true;
+    _autoSpeakEnabled = prefs.getBool(_kAutoSpeakEnabled) ?? true;
+    _hapticsEnabled = prefs.getBool(_kHapticsEnabled) ?? true;
+    _showAuraFrame = prefs.getBool(_kShowAuraFrame) ?? true;
+    _shareScoreLocal = prefs.getBool(_kShareScoreLocal) ?? true;
 
     _token = prefs.getString(_kAuthToken);
     final rawUser = prefs.getString(_kAuthUser);
@@ -905,6 +922,43 @@ class AppState extends ChangeNotifier {
     _journalPromptsEnabled = enabled;
     await _prefs?.setBool(_kJournalPromptsEnabled, enabled);
     notifyListeners();
+  }
+
+  Future<void> setAutoSpeakEnabled(bool enabled) async {
+    _autoSpeakEnabled = enabled;
+    await _prefs?.setBool(_kAutoSpeakEnabled, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setHapticsEnabled(bool enabled) async {
+    _hapticsEnabled = enabled;
+    await _prefs?.setBool(_kHapticsEnabled, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setShowAuraFrame(bool enabled) async {
+    _showAuraFrame = enabled;
+    await _prefs?.setBool(_kShowAuraFrame, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setShareScoreWithFriends(bool enabled) async {
+    _shareScoreLocal = enabled;
+    await _prefs?.setBool(_kShareScoreLocal, enabled);
+    if (_user != null) {
+      _user = _user!.copyWith(shareScore: enabled);
+      await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
+    }
+    notifyListeners();
+
+    if (isAuthenticated && _token != null) {
+      try {
+        final updated = await _api.updateProfile(_token!, shareScore: enabled);
+        _user = updated;
+        await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
+        notifyListeners();
+      } catch (_) {}
+    }
   }
 
   void dismissDailyReminderBanner() {

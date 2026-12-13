@@ -91,19 +91,21 @@ function toPublicFriendJson(userDoc, stats, { friendshipId = null, relationship 
     totalCheckIns: 0,
     streak: 0,
   };
-  const effectiveScore = s.todayAverageScore ?? s.latestScore ?? 0;
+  const hideScore = relationship !== 'self' && userDoc.shareScore === false;
+  const effectiveScore = hideScore ? 0 : (s.todayAverageScore ?? s.latestScore ?? 0);
   return {
     id: userDoc._id.toString(),
     friendshipId,
     name: userDoc.name,
     avatar: userDoc.avatar || '',
     friendCode: getFriendCode(userDoc),
-    latestScore: s.latestScore,
-    todayAverageScore: s.todayAverageScore,
-    bestScore: s.bestScore,
-    latestEmotion: s.latestEmotion,
+    latestScore: hideScore ? null : s.latestScore,
+    todayAverageScore: hideScore ? null : s.todayAverageScore,
+    bestScore: hideScore ? null : s.bestScore,
+    latestEmotion: hideScore ? null : s.latestEmotion,
     totalCheckIns: s.totalCheckIns,
     streak: s.streak,
+    scoreHidden: hideScore,
     hasAuraFrame: effectiveScore >= 200,
     relationship,
   };
@@ -141,7 +143,7 @@ router.get('/', requireAuth, async (req, res, next) => {
     );
 
     const otherUsers = otherIds.length
-      ? await User.find({ _id: { $in: otherIds } }).select('name avatar friendCode').lean()
+      ? await User.find({ _id: { $in: otherIds } }).select('name avatar friendCode shareScore').lean()
       : [];
     const userMap = new Map(otherUsers.map((u) => [String(u._id), u]));
 
@@ -224,14 +226,14 @@ router.get('/search', requireAuth, async (req, res, next) => {
       ],
     })
       .limit(20)
-      .select('name avatar friendCode')
+      .select('name avatar friendCode shareScore')
       .lean();
 
     // Also allow matching by deterministic EU-XXXXXX suffix if user never saved friendCode yet
     if (candidates.length < 10 && /^[0-9A-F]{4,6}$/.test(codeQuery)) {
       const allUsers = await User.find({ _id: { $ne: myObjId } })
-        .limit(80)
-        .select('name avatar friendCode')
+        .limit(150)
+        .select('name avatar friendCode shareScore')
         .lean();
       const existingSet = new Set(candidates.map((c) => String(c._id)));
       for (const u of allUsers) {
@@ -292,18 +294,30 @@ router.post('/request', requireAuth, async (req, res, next) => {
     } else if (identifier && String(identifier).trim()) {
       const raw = String(identifier).trim();
       const upper = raw.toUpperCase();
+      const withPrefix = upper.startsWith('EU-') ? upper : `EU-${upper}`;
+      const suffix = upper.startsWith('EU-') ? upper.slice(3) : upper;
+      const emailRx = new RegExp(`^${escapeRegex(raw)}$`, 'i');
       target = await User.findOne({
         $or: [
-          { email: raw.toLowerCase() },
+          ...(mongoose.Types.ObjectId.isValid(raw) ? [{ _id: raw }] : []),
+          { email: emailRx },
           { phone: raw },
           { friendCode: upper },
+          { friendCode: withPrefix },
         ],
       });
-      if (!target && /^EU-[0-9A-F]{6}$/.test(upper)) {
-        const suffix = upper.slice(3);
+      if (!target && /^[0-9A-F]{4,6}$/.test(suffix)) {
         const recentUsers = await User.find({}).select('_id friendCode').lean();
-        const match = recentUsers.find((u) => getFriendCode(u) === upper || u._id.toString().slice(-6).toUpperCase() === suffix);
+        const match = recentUsers.find(
+          (u) => getFriendCode(u) === withPrefix || getFriendCode(u).endsWith(suffix)
+        );
         if (match) target = await User.findById(match._id);
+      }
+      if (!target && !raw.includes('@')) {
+        const nameMatches = await User.find({ name: emailRx }).limit(2).select('_id').lean();
+        if (nameMatches.length === 1) {
+          target = await User.findById(nameMatches[0]._id);
+        }
       }
     }
 

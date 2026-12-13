@@ -293,6 +293,7 @@ class ApiService {
     String? name,
     String? lang,
     String? avatar,
+    bool? shareScore,
   }) async {
     final data = await _request(
       () => _client.patch(
@@ -302,6 +303,7 @@ class ApiService {
           if (name != null) 'name': name,
           if (lang != null) 'lang': lang,
           if (avatar != null) 'avatar': avatar,
+          if (shareScore != null) 'shareScore': shareScore,
         }),
       ),
     );

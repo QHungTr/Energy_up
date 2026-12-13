@@ -105,6 +105,7 @@ const userSchema = new mongoose.Schema(
     lang: { type: String, enum: ["vi", "en"], default: "vi" },
     avatar: { type: String, default: "" },
     friendCode: { type: String, uppercase: true, trim: true, index: true },
+    shareScore: { type: Boolean, default: true },
   },
   { timestamps: true }
 );
@@ -127,6 +128,7 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     lang: this.lang,
     avatar: this.avatar || "",
     friendCode: (this as any).getFriendCode(),
+    shareScore: this.shareScore !== false,
     createdAt: this.createdAt ? this.createdAt.toISOString() : null,
   };
 };
@@ -427,19 +429,21 @@ function toPublicFriendJson(
     totalCheckIns: 0,
     streak: 0,
   };
-  const effectiveScore = s.todayAverageScore ?? s.latestScore ?? 0;
+  const hideScore = opts.relationship !== "self" && userDoc.shareScore === false;
+  const effectiveScore = hideScore ? 0 : (s.todayAverageScore ?? s.latestScore ?? 0);
   return {
     id: String(userDoc._id),
     friendshipId: opts.friendshipId ?? null,
     name: String(userDoc.name || ""),
     avatar: String(userDoc.avatar || ""),
     friendCode: getFriendCodeForDoc(userDoc),
-    latestScore: s.latestScore,
-    todayAverageScore: s.todayAverageScore,
-    bestScore: s.bestScore,
-    latestEmotion: s.latestEmotion,
+    latestScore: hideScore ? null : s.latestScore,
+    todayAverageScore: hideScore ? null : s.todayAverageScore,
+    bestScore: hideScore ? null : s.bestScore,
+    latestEmotion: hideScore ? null : s.latestEmotion,
     totalCheckIns: s.totalCheckIns,
     streak: s.streak,
+    scoreHidden: hideScore,
     hasAuraFrame: effectiveScore >= 200,
     relationship: opts.relationship || "none",
   };
@@ -1134,12 +1138,15 @@ export default async (req: Request): Promise<Response> => {
     // PATCH /api/auth/me
     if (method === "PATCH" && path === "/api/auth/me") {
       const body = await parseJson(req);
-      const updates: Record<string, string> = {};
+      const updates: Record<string, any> = {};
       if (typeof body.name === "string" && body.name.trim().length >= 2) {
         updates.name = body.name.trim();
       }
       if (body.lang === "en" || body.lang === "vi") {
         updates.lang = body.lang;
+      }
+      if (typeof body.shareScore === "boolean") {
+        updates.shareScore = body.shareScore;
       }
       if (
         typeof body.avatar === "string" &&
@@ -1194,7 +1201,7 @@ export default async (req: Request): Promise<Response> => {
 
       const otherUsers = otherIds.length
         ? await User.find({ _id: { $in: otherIds } })
-            .select("name avatar friendCode")
+            .select("name avatar friendCode shareScore")
             .lean()
         : [];
       const userMap = new Map(otherUsers.map((u: any) => [String(u._id), u]));
@@ -1265,13 +1272,13 @@ export default async (req: Request): Promise<Response> => {
         $or: [{ name: rx }, { email: rx }, { phone: rx }, { friendCode: rx }],
       })
         .limit(20)
-        .select("name avatar friendCode")
+        .select("name avatar friendCode shareScore")
         .lean()) as any[];
 
       if (candidates.length < 10 && /^[0-9A-F]{4,6}$/.test(codeQuery)) {
         const allUsers = (await User.find({ _id: { $ne: myObjId } })
-          .limit(80)
-          .select("name avatar friendCode")
+          .limit(150)
+          .select("name avatar friendCode shareScore")
           .lean()) as any[];
         const seen = new Set(candidates.map((c) => String(c._id)));
         for (const u of allUsers) {
@@ -1328,17 +1335,41 @@ export default async (req: Request): Promise<Response> => {
         target = await User.findById(targetUserId);
       } else if (identifier) {
         const upper = identifier.toUpperCase();
+        const withPrefix = upper.startsWith("EU-") ? upper : `EU-${upper}`;
+        const suffix = upper.startsWith("EU-") ? upper.slice(3) : upper;
+        const normPhone = normalizePhone(identifier);
+        const exactRx = new RegExp(`^${escapeRegex(identifier)}$`, "i");
         target = await User.findOne({
           $or: [
-            { email: identifier.toLowerCase() },
+            ...(mongoose.Types.ObjectId.isValid(identifier)
+              ? [{ _id: identifier }]
+              : []),
+            { email: exactRx },
             { phone: identifier },
+            ...(normPhone ? [{ phone: normPhone }] : []),
             { friendCode: upper },
+            { friendCode: withPrefix },
           ],
         });
-        if (!target && /^EU-[0-9A-F]{6}$/.test(upper)) {
-          const recentUsers = (await User.find({}).select("_id friendCode").lean()) as any[];
-          const match = recentUsers.find((u) => getFriendCodeForDoc(u) === upper);
+        if (!target && /^[0-9A-F]{4,6}$/.test(suffix)) {
+          const recentUsers = (await User.find({})
+            .select("_id friendCode")
+            .lean()) as any[];
+          const match = recentUsers.find(
+            (u) =>
+              getFriendCodeForDoc(u) === withPrefix ||
+              getFriendCodeForDoc(u).endsWith(suffix)
+          );
           if (match) target = await User.findById(match._id);
+        }
+        if (!target && !identifier.includes("@")) {
+          const nameMatches = (await User.find({ name: exactRx })
+            .limit(2)
+            .select("_id")
+            .lean()) as any[];
+          if (nameMatches.length === 1) {
+            target = await User.findById(nameMatches[0]._id);
+          }
         }
       }
 

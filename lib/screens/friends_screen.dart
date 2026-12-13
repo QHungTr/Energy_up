@@ -5,12 +5,14 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/strings.dart';
+import '../models/achievement.dart';
 import '../models/check_in.dart';
 import '../models/friend_profile.dart';
 import '../models/hawkins.dart';
 import '../services/api_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/halo_profile_hover_card.dart';
 import '../widgets/paper_background.dart';
 import '../widgets/user_avatar.dart';
 
@@ -97,20 +99,59 @@ class _FriendsScreenState extends State<FriendsScreen> {
     }
   }
 
+  String _localizeFriendError(String raw, bool vi) {
+    final low = raw.toLowerCase();
+    if (low.contains('user not found')) {
+      return vi
+          ? 'Không tìm thấy tài khoản với ID hoặc Email này. Hãy kiểm tra lại hoặc mời bạn ấy đăng ký EnergyUp!'
+          : 'No EnergyUp account found with that ID or email.';
+    }
+    if (low.contains('yourself')) {
+      return vi
+          ? 'Đây là ID/Email tài khoản của chính bạn.'
+          : 'You cannot add your own account.';
+    }
+    if (low.contains('already friends')) {
+      return vi ? 'Hai bạn đã là bạn bè rồi!' : 'You are already friends!';
+    }
+    if (low.contains('already sent')) {
+      return vi
+          ? 'Bạn đã gửi lời mời kết bạn cho người này rồi.'
+          : 'Friend request already sent.';
+    }
+    return raw;
+  }
+
   Future<void> _sendRequest({
     String? targetUserId,
     String? identifier,
   }) async {
     final app = context.read<AppState>();
     final vi = app.lang == Lang.vi;
-    final key = targetUserId ?? identifier ?? '';
-    setState(() => _busyId = key);
+    final cleanIdentifier = identifier?.trim();
+    if (targetUserId == null &&
+        (cleanIdentifier == null || cleanIdentifier.isEmpty)) {
+      setState(() {
+        _searchError = vi
+            ? 'Hãy nhập ID bạn bè (VD: EU-A1B2C3) hoặc Email trước.'
+            : 'Please enter a Friend ID or email first.';
+      });
+      return;
+    }
+    final key = targetUserId ?? cleanIdentifier ?? '';
+    setState(() {
+      _busyId = key;
+      _searchError = null;
+    });
     try {
       final status = await app.sendFriendRequest(
         targetUserId: targetUserId,
-        identifier: identifier,
+        identifier: cleanIdentifier,
       );
       if (!mounted) return;
+      if (cleanIdentifier != null) {
+        _searchCtrl.clear();
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -125,8 +166,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
       }
     } on ApiException catch (e) {
       if (!mounted) return;
+      final msg = _localizeFriendError(e.message, vi);
+      setState(() => _searchError = msg);
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
+          .showSnackBar(SnackBar(content: Text(msg)));
     } finally {
       if (mounted) setState(() => _busyId = null);
     }
@@ -273,7 +316,68 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
+              Builder(builder: (_) {
+                final unlocked = EnergyAchievement.evaluate(
+                  totalCheckIns: friend.totalCheckIns,
+                  streak: friend.streak,
+                  bestScore: friend.scoreHidden
+                      ? 0
+                      : (friend.bestScore ?? score ?? 0),
+                ).where((a) => a.unlocked).toList();
+                if (unlocked.isEmpty) return const SizedBox.shrink();
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        vi ? 'Thành tựu nổi bật' : 'Achievements',
+                        style: AppText.sans(
+                          size: 11.5,
+                          weight: FontWeight.w700,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: unlocked
+                          .map(
+                            (a) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 9, vertical: 5),
+                              decoration: BoxDecoration(
+                                color: a.color.withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                    color: a.color.withOpacity(0.28)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(a.icon, size: 13, color: a.color),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    vi ? a.titleVi : a.titleEn,
+                                    style: AppText.sans(
+                                      size: 11,
+                                      weight: FontWeight.w600,
+                                      color: a.color,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    const SizedBox(height: 16),
+                  ],
+                );
+              }),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
@@ -440,6 +544,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     avatarDataUrl: app.avatarDataUrl,
                     size: 58,
                     energyScore: myScore,
+                    showAuraFrame: app.showAuraFrame,
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -505,7 +610,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                                       size: 13.5, color: AppColors.teal),
                                   const SizedBox(width: 5),
                                   Text(
-                                    vi ? 'Mã: $myCode' : 'Code: $myCode',
+                                    'ID: $myCode',
                                     style: AppText.sans(
                                       size: 11.5,
                                       weight: FontWeight.w700,
@@ -613,69 +718,106 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      vi ? 'Tìm & Kết bạn' : 'Find & Add Friends',
+                      vi ? 'Tìm & Kết bạn bằng ID / Email' : 'Add by Friend ID or Email',
                       style: AppText.serif(size: 18, color: AppColors.text),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      vi
+                          ? 'Nhập ID bạn bè (VD: EU-A1B2C3), Email đã đăng ký hoặc Tên để tìm và gửi lời mời ngay.'
+                          : 'Enter a Friend ID (e.g. EU-A1B2C3), registered Email, or Name.',
+                      style: AppText.sans(size: 11.8, color: AppColors.muted),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _searchCtrl,
+                      textInputAction: TextInputAction.search,
+                      onSubmitted: (_) => _runSearch(),
+                      decoration: InputDecoration(
+                        hintText: vi
+                            ? 'Nhập ID (EU-...), Email hoặc Tên'
+                            : 'Friend ID (EU-...), Email, or Name',
+                        hintStyle: AppText.sans(
+                            size: 12.8, color: AppColors.muted2),
+                        filled: true,
+                        fillColor: AppColors.canvas,
+                        prefixIcon: const Icon(Icons.search_rounded,
+                            size: 19, color: AppColors.teal),
+                        contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                              color: AppColors.teal.withOpacity(0.2)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                              color: AppColors.teal.withOpacity(0.2)),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
-                          child: TextField(
-                            controller: _searchCtrl,
-                            textInputAction: TextInputAction.search,
-                            onSubmitted: (_) => _runSearch(),
-                            decoration: InputDecoration(
-                              hintText: vi
-                                  ? 'Nhập tên, email, SĐT hoặc mã EU-...'
-                                  : 'Name, email, phone, or EU-... code',
-                              hintStyle: AppText.sans(
-                                  size: 12.8, color: AppColors.muted2),
-                              filled: true,
-                              fillColor: AppColors.canvas,
-                              prefixIcon: const Icon(Icons.search_rounded,
-                                  size: 19, color: AppColors.teal),
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 10),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide(
-                                    color: AppColors.teal.withOpacity(0.2)),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide(
-                                    color: AppColors.teal.withOpacity(0.2)),
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.teal,
+                              side: BorderSide(
+                                  color: AppColors.teal.withOpacity(0.4)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 11),
+                            ),
+                            onPressed: _searching ? null : _runSearch,
+                            icon: _searching
+                                ? const SizedBox(
+                                    width: 15,
+                                    height: 15,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppColors.teal,
+                                    ),
+                                  )
+                                : const Icon(Icons.search_rounded, size: 17),
+                            label: Text(
+                              vi ? 'Tìm' : 'Search',
+                              style: AppText.sans(
+                                size: 13,
+                                weight: FontWeight.w600,
+                                color: AppColors.teal,
                               ),
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.teal,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14)),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 14),
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.lavender,
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12)),
+                              padding:
+                                  const EdgeInsets.symmetric(vertical: 11),
+                            ),
+                            onPressed: _busyId != null
+                                ? null
+                                : () => _sendRequest(
+                                      identifier: _searchCtrl.text.trim(),
+                                    ),
+                            icon: const Icon(Icons.person_add_alt_1_rounded,
+                                size: 17),
+                            label: Text(
+                              vi ? 'Kết bạn ngay' : 'Add by ID / Email',
+                              style: AppText.sans(
+                                size: 13,
+                                weight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
                           ),
-                          onPressed: _searching ? null : _runSearch,
-                          child: _searching
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Text(
-                                  vi ? 'Tìm' : 'Search',
-                                  style: AppText.sans(
-                                    size: 13,
-                                    weight: FontWeight.w600,
-                                    color: Colors.white,
-                                  ),
-                                ),
                         ),
                       ],
                     ),
@@ -989,9 +1131,18 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       ? getLevelForScore(score)
                       : null;
 
-                  return GestureDetector(
-                    onTap: () => _showFriendDetailSheet(friend, vi, s),
-                    child: Container(
+                  return HaloProfileHoverCard(
+                    name: friend.name,
+                    avatarDataUrl: friend.avatar,
+                    friendCode: friend.friendCode,
+                    energyScore: score,
+                    bestScore: friend.bestScore,
+                    streak: friend.streak,
+                    totalCheckIns: friend.totalCheckIns,
+                    scoreHidden: friend.scoreHidden,
+                    child: GestureDetector(
+                      onTap: () => _showFriendDetailSheet(friend, vi, s),
+                      child: Container(
                       margin: const EdgeInsets.only(bottom: 10),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
@@ -1106,7 +1257,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         ],
                       ),
                     ),
-                  );
+                  ),
+                );
                 }),
             ],
           ],

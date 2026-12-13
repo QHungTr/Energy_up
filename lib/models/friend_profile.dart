@@ -11,6 +11,7 @@ class FriendProfile {
   final String? latestEmotion;
   final int totalCheckIns;
   final int streak;
+  final bool scoreHidden;
   final bool hasAuraFrame;
   final String relationship; // 'accepted' | 'pending_sent' | 'pending_received' | 'none' | 'self'
 
@@ -26,12 +27,13 @@ class FriendProfile {
     this.latestEmotion,
     this.totalCheckIns = 0,
     this.streak = 0,
+    this.scoreHidden = false,
     this.hasAuraFrame = false,
     this.relationship = 'none',
   });
 
   /// Effective score displayed on leaderboards and used to unlock Aura Frames.
-  int? get displayScore => todayAverageScore ?? latestScore;
+  int? get displayScore => scoreHidden ? null : (todayAverageScore ?? latestScore);
 
   factory FriendProfile.fromJson(Map<String, dynamic> json) => FriendProfile(
         id: (json['id'] as String?) ?? '',
@@ -45,6 +47,7 @@ class FriendProfile {
         latestEmotion: json['latestEmotion'] as String?,
         totalCheckIns: (json['totalCheckIns'] as num?)?.toInt() ?? 0,
         streak: (json['streak'] as num?)?.toInt() ?? 0,
+        scoreHidden: (json['scoreHidden'] as bool?) ?? false,
         hasAuraFrame: (json['hasAuraFrame'] as bool?) ?? false,
         relationship: (json['relationship'] as String?) ?? 'none',
       );

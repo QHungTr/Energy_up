@@ -2,25 +2,29 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/strings.dart';
+import '../screens/settings_screen.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'user_avatar.dart';
 
 /// Top-right circular avatar with a hover (and tap-friendly) quick popup menu
-/// containing language switching (EN / VI), Profile shortcut, and Sign out.
+/// putting Profile at the top, plus Settings, EN / VI language switching, and Sign out.
 class AvatarHoverMenu extends StatefulWidget {
   final VoidCallback onOpenProfile;
   final double size;
   final int? energyScore;
+  final bool showAuraFrame;
 
   const AvatarHoverMenu({
     super.key,
     required this.onOpenProfile,
     this.size = 42,
     this.energyScore,
+    this.showAuraFrame = true,
   });
 
   @override
@@ -92,8 +96,10 @@ class _AvatarHoverMenuState extends State<AvatarHoverMenu> {
             ? app.user!.contactLabel
             : (vi ? 'Tài khoản đã đồng bộ' : 'Cloud synced'))
         : (vi ? 'Chế độ Khách' : 'Guest Mode');
-    final aura = AuraFrameSpec.forScore(widget.energyScore);
-    final menuWidth = math.min(256.0, MediaQuery.sizeOf(context).width - 24);
+    final aura = widget.showAuraFrame
+        ? AuraFrameSpec.forScore(widget.energyScore)
+        : null;
+    final menuWidth = math.min(268.0, MediaQuery.sizeOf(context).width - 24);
 
     return OverlayPortal(
       controller: _overlayController,
@@ -144,6 +150,7 @@ class _AvatarHoverMenuState extends State<AvatarHoverMenu> {
                               avatarDataUrl: liveApp.avatarDataUrl,
                               size: 40,
                               energyScore: widget.energyScore,
+                              showAuraFrame: widget.showAuraFrame,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -207,7 +214,81 @@ class _AvatarHoverMenuState extends State<AvatarHoverMenu> {
                             ),
                           ),
                         ],
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
+                        // 1. Hồ sơ ở đầu menu (Profile first!)
+                        _menuActionTile(
+                          icon: Icons.person_outline_rounded,
+                          color: AppColors.teal,
+                          label: liveVi ? 'Hồ sơ' : 'Profile',
+                          onTap: () {
+                            _hideNow();
+                            widget.onOpenProfile();
+                          },
+                        ),
+                        const SizedBox(height: 4),
+                        // 2. Cài đặt (Settings)
+                        _menuActionTile(
+                          icon: Icons.settings_outlined,
+                          color: AppColors.lavender,
+                          label: liveVi ? 'Cài đặt' : 'Settings',
+                          onTap: () {
+                            _hideNow();
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const SettingsScreen(),
+                              ),
+                            );
+                          },
+                        ),
+                        if (liveApp.isAuthenticated) ...[
+                          const SizedBox(height: 4),
+                          GestureDetector(
+                            onTap: () async {
+                              final code = liveApp.user!.shareFriendCode;
+                              await Clipboard.setData(
+                                  ClipboardData(text: code));
+                              if (!context.mounted) return;
+                              _hideNow();
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    liveVi
+                                        ? 'Đã sao chép ID kết bạn: $code'
+                                        : 'Copied Friend ID: $code',
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: AppColors.teal.withOpacity(0.08),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.qr_code_2_rounded,
+                                      size: 14, color: AppColors.teal),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'ID: ${liveApp.user!.shareFriendCode}',
+                                      style: AppText.sans(
+                                        size: 11.5,
+                                        weight: FontWeight.w700,
+                                        color: AppColors.teal,
+                                      ),
+                                    ),
+                                  ),
+                                  const Icon(Icons.copy_rounded,
+                                      size: 12.5, color: AppColors.teal),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
                         Divider(
                           height: 1,
                           color: AppColors.lavender.withOpacity(0.14),
@@ -268,18 +349,7 @@ class _AvatarHoverMenuState extends State<AvatarHoverMenu> {
                             }).toList(),
                           ),
                         ),
-                        const SizedBox(height: 10),
-                        // Profile shortcut
-                        _menuActionTile(
-                          icon: Icons.person_outline_rounded,
-                          color: AppColors.teal,
-                          label: liveVi ? 'Mở Hồ sơ cá nhân' : 'Open Profile',
-                          onTap: () {
-                            _hideNow();
-                            widget.onOpenProfile();
-                          },
-                        ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 8),
                         // Sign out / Switch account
                         _menuActionTile(
                           icon: liveApp.isAuthenticated
@@ -291,8 +361,8 @@ class _AvatarHoverMenuState extends State<AvatarHoverMenu> {
                           label: liveApp.isAuthenticated
                               ? (liveVi ? 'Đăng xuất' : 'Sign out')
                               : (liveVi
-                                  ? 'Đăng nhập / Tạo tài khoản'
-                                  : 'Sign in / Create account'),
+                                  ? 'Đăng nhập / Đăng ký'
+                                  : 'Sign in / Register'),
                           onTap: () async {
                             _hideNow();
                             await liveApp.logout();
@@ -323,6 +393,7 @@ class _AvatarHoverMenuState extends State<AvatarHoverMenu> {
                 avatarDataUrl: app.avatarDataUrl,
                 size: widget.size,
                 energyScore: widget.energyScore,
+                showAuraFrame: widget.showAuraFrame,
                 onTap: _toggleTap,
               ),
             ),

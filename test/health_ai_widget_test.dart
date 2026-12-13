@@ -23,6 +23,7 @@ import 'package:angel/screens/journal_screen.dart';
 import 'package:angel/screens/journey_screen.dart';
 import 'package:angel/screens/onboarding_screen.dart';
 import 'package:angel/screens/profile_screen.dart';
+import 'package:angel/screens/settings_screen.dart';
 import 'package:angel/screens/today_screen.dart';
 import 'package:angel/services/api_service.dart';
 import 'package:angel/services/emotion_analyzer.dart';
@@ -1135,34 +1136,53 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
 
+    // ProfileScreen displays Achievements & Energy Stats + opens SettingsScreen cleanly
+    expect(find.text('THÀNH TỰU & HUY HIỆU'), findsOneWidget);
+    expect(find.text('Trái tim Rực rỡ'), findsOneWidget);
+    await tester.tap(find.text('Cài đặt'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsScreen), findsOneWidget);
+
+    // 0. Experience & Privacy settings switches in SettingsScreen work & persist
+    await tester.ensureVisible(find.text('Tự động phát giọng nói AI'));
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+    expect(state.autoSpeakEnabled, isFalse);
+
     // 1. Daily reminder: change preset to 9:00 AM
+    await tester.ensureVisible(find.text(viStrings.profileDailyReminder));
+    await tester.pumpAndSettle();
     expect(find.text('8:00 AM'), findsOneWidget);
     await tester.tap(find.text(viStrings.profileDailyReminder));
     await tester.pumpAndSettle();
     await tester.tap(find.text('9:00 AM'));
     await tester.pumpAndSettle();
     expect(state.formattedDailyReminderTime, '9:00 AM');
-    Navigator.of(tester.element(find.byType(Switch))).pop();
+    Navigator.of(tester.element(find.byType(Switch).last)).pop();
     await tester.pumpAndSettle();
     expect(find.text('9:00 AM'), findsOneWidget);
 
     // 2. Evening reflection: turn ON -> shows 9:00 PM
+    await tester.ensureVisible(find.text(viStrings.profileEveningReflection));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(viStrings.profileEveningReflection));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(Switch).last);
     await tester.pumpAndSettle();
     expect(state.eveningReflectionEnabled, isTrue);
-    Navigator.of(tester.element(find.byType(Switch))).pop();
+    Navigator.of(tester.element(find.byType(Switch).last)).pop();
     await tester.pumpAndSettle();
     expect(find.text('9:00 PM'), findsOneWidget);
 
     // 3. Journal prompts: toggle OFF -> persists false & updates row subtitle to Tắt
+    await tester.ensureVisible(find.text(viStrings.profileJournalPrompts));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(viStrings.profileJournalPrompts));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byType(Switch).last);
     await tester.pumpAndSettle();
     expect(state.journalPromptsEnabled, isFalse);
-    Navigator.of(tester.element(find.byType(Switch))).pop();
+    Navigator.of(tester.element(find.byType(Switch).last)).pop();
     await tester.pumpAndSettle();
     expect(find.text(viStrings.profileOff), findsOneWidget);
 
@@ -1468,28 +1488,30 @@ void main() {
     await gesture.moveTo(tester.getCenter(find.byType(AvatarHoverMenu)));
     await tester.pump(const Duration(milliseconds: 150));
 
+    expect(find.text('Hồ sơ'), findsOneWidget);
+    expect(find.text('Cài đặt'), findsOneWidget);
     expect(find.text('Ngôn ngữ'), findsOneWidget);
     expect(find.text('🇬🇧 EN'), findsOneWidget);
     expect(find.text('🇻🇳 VI'), findsOneWidget);
-    expect(find.text('Mở Hồ sơ cá nhân'), findsOneWidget);
 
     // Switch language directly from hover popup
     await tester.tap(find.text('🇬🇧 EN'));
     await tester.pump(const Duration(milliseconds: 150));
     expect(state.lang, Lang.en);
     expect(find.text('Language'), findsOneWidget);
-    expect(find.text('Open Profile'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
+    expect(find.text('Settings'), findsOneWidget);
 
-    // Tap Open Profile shortcut inside hover menu
-    await tester.tap(find.text('Open Profile'));
+    // Tap Profile shortcut at top of hover menu
+    await tester.tap(find.text('Profile'));
     await tester.pump(const Duration(milliseconds: 150));
     expect(profileOpened, 1);
 
-    // ProfileScreen retains its inline Language selector without top LangToggle
+    // SettingsScreen retains its inline Language selector without top LangToggle
     await tester.pumpWidget(
       ChangeNotifierProvider.value(
         value: state,
-        child: const MaterialApp(home: Scaffold(body: ProfileScreen())),
+        child: const MaterialApp(home: SettingsScreen()),
       ),
     );
     await tester.pump(const Duration(milliseconds: 150));
@@ -1686,11 +1708,23 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
 
-    // Own share code + high-score friend leaderboard + Aura label visible
-    expect(find.text('Mã: EU-A1B2C3'), findsOneWidget);
+    // Own share ID + high-score friend leaderboard + Aura label visible
+    expect(find.text('ID: EU-A1B2C3'), findsOneWidget);
     expect(find.text('An Nhien'), findsOneWidget);
     expect(find.text('600'), findsOneWidget);
     expect(find.text('Hào quang Đỉnh cao (600+)'), findsOneWidget);
+
+    // Hovering over An Nhien card opens HaloProfileHoverCard popup with achievements & Halo stats
+    final hoverGesture =
+        await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await hoverGesture.addPointer(location: Offset.zero);
+    addTearDown(hoverGesture.removePointer);
+    await hoverGesture.moveTo(tester.getCenter(find.text('An Nhien')));
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('620'), findsOneWidget); // best score inside Halo hover card
+    expect(find.text('6/6'), findsOneWidget); // unlocked badges count
+    await hoverGesture.moveTo(Offset.zero);
+    await tester.pump(const Duration(milliseconds: 220));
 
     // Incoming friend request -> tap Accept -> moves Bao Tram into Friends list
     expect(find.text('Bao Tram'), findsOneWidget);
@@ -1699,12 +1733,9 @@ void main() {
     expect(state.friends.any((f) => f.name == 'Bao Tram'), isTrue);
     expect(find.text('Hào quang Rực rỡ (500+)'), findsOneWidget);
 
-    // Search for Minh Khoa & send friend request
-    await tester.enterText(find.byType(TextField), 'Minh Khoa');
-    await tester.tap(find.text('Tìm'));
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(find.textContaining('EU-350CCC'), findsOneWidget);
-    await tester.tap(find.text('Kết bạn'));
+    // Direct 1-tap Add Friend by Email / ID ("Kết bạn ngay") works cleanly
+    await tester.enterText(find.byType(TextField), 'minhkhoa@example.com');
+    await tester.tap(find.text('Kết bạn ngay'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(sentToSearchUser, isTrue);
     expect(tester.takeException(), isNull);

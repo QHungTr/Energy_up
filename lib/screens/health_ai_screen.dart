@@ -137,6 +137,7 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     super.initState();
     _rag = widget.ragService ?? RagService(baseUrl: ApiConfig.defaultRagBaseUrl);
     _voice = widget.voiceService ?? VoiceService(ttsBaseUrl: ApiConfig.defaultRagBaseUrl);
+    _autoSpeak = context.read<AppState>().autoSpeakEnabled;
     _voice
       ..onSpeakingStateChanged = () {
         if (!mounted) return;
@@ -2170,7 +2171,9 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                   GestureDetector(
                     onTap: () {
                       if (_voice.isSpeaking) _voice.stopSpeaking();
-                      setState(() => _autoSpeak = !_autoSpeak);
+                      final next = !_autoSpeak;
+                      setState(() => _autoSpeak = next);
+                      context.read<AppState>().setAutoSpeakEnabled(next);
                     },
                     child: Container(
                       padding: EdgeInsets.all(compact ? 5 : 5.5),

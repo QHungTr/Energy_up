@@ -50,12 +50,18 @@ const userSchema = new mongoose.Schema(
       trim: true,
       index: true,
     },
+    shareScore: {
+      type: Boolean,
+      default: true,
+    },
   },
   { timestamps: true }
 );
 
 userSchema.methods.getFriendCode = function getFriendCode() {
-  if (this.friendCode && this.friendCode.trim()) return this.friendCode.trim();
+  if (this.friendCode && String(this.friendCode).trim()) {
+    return String(this.friendCode).trim().toUpperCase();
+  }
   return `EU-${this._id.toString().slice(-6).toUpperCase()}`;
 };
 
@@ -70,6 +76,7 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     lang: this.lang,
     avatar: this.avatar || '',
     friendCode: this.getFriendCode(),
+    shareScore: this.shareScore !== false,
     createdAt: this.createdAt ? this.createdAt.toISOString() : null,
   };
 };

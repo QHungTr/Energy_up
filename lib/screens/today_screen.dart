@@ -273,6 +273,7 @@ class TodayScreen extends StatelessWidget {
                     energyScore: hasCheckIns
                         ? (dailyEnergy > 0 ? dailyEnergy : currentScore)
                         : null,
+                    showAuraFrame: app.showAuraFrame,
                   ),
                 ],
               ),
