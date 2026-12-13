@@ -1145,11 +1145,19 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
 
-    // ProfileScreen displays Achievements & Energy Stats + opens SettingsScreen cleanly
+    // ProfileScreen displays Achievements & Energy Stats without Settings buttons
     expect(find.text('THÀNH TỰU & HUY HIỆU'), findsOneWidget);
     expect(find.text('Trái tim Rực rỡ'), findsOneWidget);
-    await tester.tap(find.text('Cài đặt'));
-    await tester.pumpAndSettle();
+    expect(find.text('Cài đặt'), findsNothing);
+
+    // SettingsScreen works cleanly as its own dedicated tab
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: SettingsScreen()),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
     expect(find.byType(SettingsScreen), findsOneWidget);
 
     // 0. Experience & Privacy settings switches in SettingsScreen work & persist

@@ -111,7 +111,7 @@ class _HomeShellState extends State<HomeShell>
       JourneyScreen(isActive: _index == 4),
       const HealthAiScreen(),
       FriendsScreen(isActive: _index == 6),
-      ProfileScreen(onOpenSettings: () => _goToTab(8)),
+      const ProfileScreen(),
       const SettingsScreen(),
     ];
 

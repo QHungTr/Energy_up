@@ -18,20 +18,9 @@ import 'settings_screen.dart';
 
 /// Public Energy & Achievements showcase tab (what friends see when viewing
 /// your profile). App preferences, reminders, privacy & account controls live
-/// in [SettingsScreen].
+/// in the dedicated Settings tab.
 class ProfileScreen extends StatelessWidget {
-  final VoidCallback? onOpenSettings;
-  const ProfileScreen({super.key, this.onOpenSettings});
-
-  void _openSettings(BuildContext context) {
-    if (onOpenSettings != null) {
-      onOpenSettings!();
-    } else {
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const SettingsScreen()),
-      );
-    }
-  }
+  const ProfileScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -100,27 +89,6 @@ class ProfileScreen extends StatelessWidget {
                             AppText.sans(size: 13, color: AppColors.muted),
                       ),
                     ],
-                  ),
-                ),
-                FilledButton.tonalIcon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.paper.withOpacity(0.92),
-                    foregroundColor: AppColors.text,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 10),
-                  ),
-                  onPressed: () => _openSettings(context),
-                  icon: const Icon(Icons.settings_outlined,
-                      size: 18, color: AppColors.lavender),
-                  label: Text(
-                    vi ? 'Cài đặt' : 'Settings',
-                    style: AppText.sans(
-                      size: 12.8,
-                      weight: FontWeight.w700,
-                      color: AppColors.text,
-                    ),
                   ),
                 ),
               ],
@@ -487,67 +455,7 @@ class ProfileScreen extends StatelessWidget {
                 );
               },
             ),
-            const SizedBox(height: 18),
-
-            // Quick shortcut to SettingsScreen
-            Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: () => _openSettings(context),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: AppColors.paper.withOpacity(0.86),
-                    borderRadius: BorderRadius.circular(18),
-                    border:
-                        Border.all(color: AppColors.lavender.withOpacity(0.2)),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: AppColors.lavender.withOpacity(0.14),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(Icons.settings_outlined,
-                            color: AppColors.lavender, size: 19),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              vi
-                                  ? 'Cài đặt ứng dụng & Quyền riêng tư'
-                                  : 'App Settings & Privacy',
-                              style: AppText.sans(
-                                size: 14.5,
-                                weight: FontWeight.w700,
-                                color: AppColors.text,
-                              ),
-                            ),
-                            Text(
-                              vi
-                                  ? 'Ngôn ngữ, nhắc nhở, AI, bảo mật điểm số & sao lưu'
-                                  : 'Language, reminders, AI, privacy & backup',
-                              style: AppText.sans(
-                                  size: 11.8, color: AppColors.muted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.chevron_right_rounded,
-                          color: AppColors.muted2),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            const SizedBox(height: 12),
           ],
         ),
       ),
