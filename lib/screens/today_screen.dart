@@ -16,6 +16,7 @@ class TodayScreen extends StatelessWidget {
   final VoidCallback onStartCheckIn;
   final VoidCallback onCloseTheDay;
   final VoidCallback onOpenProfile;
+  final VoidCallback? onOpenSettings;
   final void Function(CheckIn)? onEditCheckIn;
   final void Function(String timeOfDay)? onStartMomentCheckIn;
 
@@ -24,6 +25,7 @@ class TodayScreen extends StatelessWidget {
     required this.onStartCheckIn,
     required this.onCloseTheDay,
     required this.onOpenProfile,
+    this.onOpenSettings,
     this.onEditCheckIn,
     this.onStartMomentCheckIn,
   });
@@ -269,6 +271,7 @@ class TodayScreen extends StatelessWidget {
                   const SizedBox(width: 8),
                   AvatarHoverMenu(
                     onOpenProfile: onOpenProfile,
+                    onOpenSettings: onOpenSettings,
                     size: 42,
                     energyScore: hasCheckIns
                         ? (dailyEnergy > 0 ? dailyEnergy : currentScore)

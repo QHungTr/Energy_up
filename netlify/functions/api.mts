@@ -780,6 +780,7 @@ export default async (req: Request): Promise<Response> => {
         ok: true,
         dbState: dbOk ? "connected" : "disconnected",
         db: mongoose.connection.name || "energy_up",
+        features: ["friends", "avatar", "shareScore"],
       });
     }
 

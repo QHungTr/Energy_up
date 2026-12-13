@@ -15,6 +15,7 @@ import 'insights_screen.dart';
 import 'journal_screen.dart';
 import 'journey_screen.dart';
 import 'profile_screen.dart';
+import 'settings_screen.dart';
 import 'today_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -94,6 +95,7 @@ class _HomeShellState extends State<HomeShell>
         onStartCheckIn: () => _startCheckIn(),
         onCloseTheDay: _closeTheDay,
         onOpenProfile: () => _goToTab(7),
+        onOpenSettings: () => _goToTab(8),
         onEditCheckIn: (c) => _startCheckIn(edit: c),
         onStartMomentCheckIn: (slot) => _startCheckIn(timeOfDay: slot),
       ),
@@ -109,7 +111,8 @@ class _HomeShellState extends State<HomeShell>
       JourneyScreen(isActive: _index == 4),
       const HealthAiScreen(),
       FriendsScreen(isActive: _index == 6),
-      const ProfileScreen(),
+      ProfileScreen(onOpenSettings: () => _goToTab(8)),
+      const SettingsScreen(),
     ];
 
     final content = SlideTransition(

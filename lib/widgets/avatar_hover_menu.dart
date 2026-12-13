@@ -15,6 +15,7 @@ import 'user_avatar.dart';
 /// putting Profile at the top, plus Settings, EN / VI language switching, and Sign out.
 class AvatarHoverMenu extends StatefulWidget {
   final VoidCallback onOpenProfile;
+  final VoidCallback? onOpenSettings;
   final double size;
   final int? energyScore;
   final bool showAuraFrame;
@@ -22,6 +23,7 @@ class AvatarHoverMenu extends StatefulWidget {
   const AvatarHoverMenu({
     super.key,
     required this.onOpenProfile,
+    this.onOpenSettings,
     this.size = 42,
     this.energyScore,
     this.showAuraFrame = true,
@@ -233,11 +235,15 @@ class _AvatarHoverMenuState extends State<AvatarHoverMenu> {
                           label: liveVi ? 'Cài đặt' : 'Settings',
                           onTap: () {
                             _hideNow();
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) => const SettingsScreen(),
-                              ),
-                            );
+                            if (widget.onOpenSettings != null) {
+                              widget.onOpenSettings!();
+                            } else {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const SettingsScreen(),
+                                ),
+                              );
+                            }
                           },
                         ),
                         if (liveApp.isAuthenticated) ...[

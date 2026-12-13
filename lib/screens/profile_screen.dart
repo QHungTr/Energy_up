@@ -20,7 +20,18 @@ import 'settings_screen.dart';
 /// your profile). App preferences, reminders, privacy & account controls live
 /// in [SettingsScreen].
 class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
+  final VoidCallback? onOpenSettings;
+  const ProfileScreen({super.key, this.onOpenSettings});
+
+  void _openSettings(BuildContext context) {
+    if (onOpenSettings != null) {
+      onOpenSettings!();
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const SettingsScreen()),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -100,11 +111,7 @@ class ProfileScreen extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(
                         horizontal: 12, vertical: 10),
                   ),
-                  onPressed: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                    );
-                  },
+                  onPressed: () => _openSettings(context),
                   icon: const Icon(Icons.settings_outlined,
                       size: 18, color: AppColors.lavender),
                   label: Text(
@@ -487,11 +494,7 @@ class ProfileScreen extends StatelessWidget {
               color: Colors.transparent,
               child: InkWell(
                 borderRadius: BorderRadius.circular(18),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const SettingsScreen()),
-                  );
-                },
+                onTap: () => _openSettings(context),
                 child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

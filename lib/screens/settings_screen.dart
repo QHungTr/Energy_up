@@ -21,24 +21,29 @@ class SettingsScreen extends StatelessWidget {
     final s = app.s;
     final vi = s.lang == Lang.vi;
 
+    final canPop = Navigator.of(context).canPop();
+
     return Scaffold(
       backgroundColor: AppColors.canvas,
       body: PaperBackground(
         tint: const Color(0xFFF4E6D2),
         blob: AppColors.lavenderLight,
         child: SafeArea(
+          bottom: canPop,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
             children: [
               Row(
                 children: [
-                  IconButton(
-                    tooltip: vi ? 'Quay lại' : 'Back',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                        size: 20, color: AppColors.text),
-                  ),
-                  const SizedBox(width: 4),
+                  if (canPop) ...[
+                    IconButton(
+                      tooltip: vi ? 'Quay lại' : 'Back',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.arrow_back_ios_new_rounded,
+                          size: 20, color: AppColors.text),
+                    ),
+                    const SizedBox(width: 4),
+                  ],
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -136,7 +141,9 @@ class SettingsScreen extends StatelessWidget {
                     '',
                     AppColors.lavender,
                     onTap: () async {
-                      Navigator.of(context).pop();
+                      if (Navigator.of(context).canPop()) {
+                        Navigator.of(context).pop();
+                      }
                       await app.logout();
                     },
                   ),

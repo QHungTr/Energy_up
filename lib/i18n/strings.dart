@@ -6,7 +6,7 @@ class Strings {
   final Lang lang;
 
   // Nav
-  final String navToday, navJournal, navEnergy, navInsights, navJourney, navHealthAi, navFriends, navProfile;
+  final String navToday, navJournal, navEnergy, navInsights, navJourney, navHealthAi, navFriends, navProfile, navSettings;
 
   // Greeting
   final String greetingMorning, greetingAfternoon, greetingEvening, greetingNight, greetingSub;
@@ -96,6 +96,7 @@ class Strings {
     required this.navHealthAi,
     required this.navFriends,
     required this.navProfile,
+    required this.navSettings,
     required this.greetingMorning,
     required this.greetingAfternoon,
     required this.greetingEvening,
@@ -277,7 +278,7 @@ class Strings {
 
 final Strings enStrings = Strings(
   lang: Lang.en,
-  navToday: 'Today', navJournal: 'Journal', navEnergy: 'Energy', navInsights: 'Insights', navJourney: 'Journey', navHealthAi: 'Health AI', navFriends: 'Friends', navProfile: 'Profile',
+  navToday: 'Today', navJournal: 'Journal', navEnergy: 'Energy', navInsights: 'Insights', navJourney: 'Journey', navHealthAi: 'Health AI', navFriends: 'Friends', navProfile: 'Profile', navSettings: 'Settings',
   greetingMorning: 'Good morning', greetingAfternoon: 'Good afternoon',
   greetingEvening: 'Good evening', greetingNight: 'Good night',
   greetingSub: 'How has your energy moved today?',
@@ -505,7 +506,7 @@ final Strings enStrings = Strings(
 
 final Strings viStrings = Strings(
   lang: Lang.vi,
-  navToday: 'Hôm nay', navJournal: 'Nhật ký', navEnergy: 'Năng lượng', navInsights: 'Xu hướng', navJourney: 'Hành trình', navHealthAi: 'Trợ lý AI', navFriends: 'Bạn bè', navProfile: 'Hồ sơ',
+  navToday: 'Hôm nay', navJournal: 'Nhật ký', navEnergy: 'Năng lượng', navInsights: 'Xu hướng', navJourney: 'Hành trình', navHealthAi: 'Trợ lý AI', navFriends: 'Bạn bè', navProfile: 'Hồ sơ', navSettings: 'Cài đặt',
   greetingMorning: 'Chào buổi sáng', greetingAfternoon: 'Chào buổi chiều',
   greetingEvening: 'Chào buổi tối', greetingNight: 'Chào buổi đêm',
   greetingSub: 'Năng lượng của bạn đã thay đổi như thế nào hôm nay?',

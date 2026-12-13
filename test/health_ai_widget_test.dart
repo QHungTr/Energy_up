@@ -273,8 +273,11 @@ void main() {
       viStrings.navHealthAi,
       viStrings.navFriends,
       viStrings.navProfile,
+      viStrings.navSettings,
     ]) {
-      await tester.tap(find.text(label));
+      await tester.tap(
+        find.descendant(of: find.byType(BottomNav), matching: find.text(label)),
+      );
       await tester.pump(const Duration(milliseconds: 280));
       expect(tester.takeException(), isNull);
     }
@@ -328,9 +331,15 @@ void main() {
       viStrings.navJourney,
       viStrings.navFriends,
       viStrings.navProfile,
+      viStrings.navSettings,
       viStrings.navHealthAi,
     ]) {
-      await tester.tap(find.text(label));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DesktopNavSidebar),
+          matching: find.text(label),
+        ),
+      );
       await tester.pump(const Duration(milliseconds: 280));
       expect(tester.takeException(), isNull);
     }

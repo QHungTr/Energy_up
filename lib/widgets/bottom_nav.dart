@@ -133,6 +133,8 @@ class _BottomNavState extends State<BottomNav> {
           const Color(0xFFE5F0E7), badgeCount: pendingFriends),
       _Tab(s.navProfile, Icons.person_outline, AppColors.lavender,
           const Color(0xFFF4E6D2)),
+      _Tab(s.navSettings, Icons.settings_outlined, AppColors.gold,
+          const Color(0xFFF5EFE0)),
     ];
 
     final media = MediaQuery.of(context);
@@ -314,9 +316,9 @@ class _BottomNavState extends State<BottomNav> {
                                                     Icon(
                                                       tab.icon,
                                                       size: isVeryNarrow
-                                                          ? 17
+                                                          ? 16
                                                           : (isCompact
-                                                              ? 18
+                                                              ? 17.5
                                                               : 20),
                                                       color: isHighlighted
                                                           ? tab.activeColor
@@ -355,8 +357,8 @@ class _BottomNavState extends State<BottomNav> {
                                                           TextAlign.center,
                                                       style: AppText.sans(
                                                         size: isVeryNarrow
-                                                            ? 8.5
-                                                            : 9.2,
+                                                            ? 8.0
+                                                            : 9.0,
                                                         weight: isHighlighted
                                                             ? FontWeight.w700
                                                             : FontWeight.w500,
@@ -540,6 +542,8 @@ class DesktopNavSidebar extends StatelessWidget {
           const Color(0xFFE5F0E7), badgeCount: pendingFriends),
       _Tab(s.navProfile, Icons.person_outline, AppColors.lavender,
           const Color(0xFFF4E6D2)),
+      _Tab(s.navSettings, Icons.settings_outlined, AppColors.gold,
+          const Color(0xFFF5EFE0)),
     ];
 
     return Container(
