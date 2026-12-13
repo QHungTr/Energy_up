@@ -276,4 +276,42 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Desktop PC layout (1280x800) shows framed sidebar & split studio cleanly without overflow',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: HomeShell()),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byType(DesktopNavSidebar), findsOneWidget);
+    expect(find.byType(BottomNav), findsNothing);
+
+    // Switch through Energy (split dashboard) & HealthAi (split companion studio)
+    for (final label in [
+      viStrings.navEnergy,
+      viStrings.navInsights,
+      viStrings.navJourney,
+      viStrings.navProfile,
+      viStrings.navHealthAi,
+    ]) {
+      await tester.tap(find.text(label));
+      await tester.pump(const Duration(milliseconds: 280));
+      expect(tester.takeException(), isNull);
+    }
+
+    expect(find.text('Trò chuyện cùng Bác sĩ của bạn'), findsOneWidget);
+  });
 }

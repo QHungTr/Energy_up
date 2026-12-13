@@ -105,77 +105,152 @@ class EnergyScreen extends StatelessWidget {
               ),
             ),
 
-            // Chart card — only show if there's data
-            if (points.isNotEmpty)
-              Container(
-                margin: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.paper.withOpacity(0.88),
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(s.energyChartTitle, style: AppText.sans(size: 12, color: AppColors.muted)),
-                    Text(s.energyChartSub, style: AppText.sans(size: 11, color: AppColors.muted3)),
-                    const SizedBox(height: 12),
-                    EnergyChart(points: points, thresholdLabel: s.energyThreshold),
-                  ],
-                ),
-              ),
+            // Chart + Map of Consciousness (2 columns on Desktop, stacked on Mobile)
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final isWide = constraints.maxWidth >= 700;
+                final rightGap = isWide ? 12.0 : 20.0;
 
-            // Map of Consciousness funnel
-            Container(
-              margin: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-              padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
-              decoration: BoxDecoration(
-                color: AppColors.paper.withOpacity(0.88),
-                borderRadius: BorderRadius.circular(24),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(s.lang == Lang.vi ? 'Bản đồ Ý thức' : 'Map of Consciousness',
-                      style: AppText.serif(size: 21, weight: FontWeight.w600, color: AppColors.text)),
-                  Text(
-                      s.lang == Lang.vi
-                          ? 'Thang năng lượng rung động 20–1000'
-                          : 'The vibrational scale of consciousness · 20–1000',
-                      style: AppText.sans(size: 13.5, color: AppColors.muted)),
-                  const SizedBox(height: 16),
-                  EnergyFunnel(s: s, currentScore: currentScore, avgScore: todayAvgScore),
-                ],
-              ),
-            ),
-
-            // Stats grid
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(s.energyWeeklyInsights, style: AppText.sans(size: 13, color: AppColors.muted)),
-                  const SizedBox(height: 10),
-                  GridView.count(
-                    crossAxisCount: 2,
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio:
-                        MediaQuery.sizeOf(context).width < 390 ? 1.38 : 1.55,
+                final funnelCard = Container(
+                  margin: EdgeInsets.fromLTRB(isWide ? 0 : 20, 0, 20, 16),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
+                  decoration: BoxDecoration(
+                    color: AppColors.paper.withOpacity(0.88),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _StatCard(value: '$weeklyAvg', sub: s.levelName(weeklyAvgLevel.name), label: s.energyWeeklyAvg, color: AppColors.teal, bg: const Color(0xFFEAEFD8)),
-                      _StatCard(value: '$avgCheckIns${s.energyPerDay}', sub: s.energyGentleConsistency, label: s.energyAvgCheckins, color: AppColors.lavender, bg: const Color(0xFFF4E6D2)),
-                      _StatCard(value: '$avgLow–$avgHigh', sub: s.energyLowToHigh, label: s.energyDailyRange, color: AppColors.gold, bg: const Color(0xFFF5EFE0)),
-                      _StatCard(value: mostCommonEmotion == null ? '—' : s.emotionLabel(mostCommonEmotion.key), sub: s.energyTimes(mostCommonEmotion?.value ?? 0), label: s.energyCommonEmotion, color: AppColors.pink, bg: const Color(0xFFFBE8DB)),
+                      Text(
+                          s.lang == Lang.vi
+                              ? 'Bản đồ Ý thức'
+                              : 'Map of Consciousness',
+                          style: AppText.serif(
+                              size: 21,
+                              weight: FontWeight.w600,
+                              color: AppColors.text)),
+                      Text(
+                          s.lang == Lang.vi
+                              ? 'Thang năng lượng rung động 20–1000'
+                              : 'The vibrational scale of consciousness · 20–1000',
+                          style: AppText.sans(
+                              size: 13.5, color: AppColors.muted)),
+                      const SizedBox(height: 16),
+                      EnergyFunnel(
+                          s: s,
+                          currentScore: currentScore,
+                          avgScore: todayAvgScore),
                     ],
                   ),
-                ],
-              ),
+                );
+
+                final chartCard = points.isEmpty
+                    ? null
+                    : Container(
+                        margin: EdgeInsets.fromLTRB(20, 0, rightGap, 16),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.paper.withOpacity(0.88),
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.energyChartTitle,
+                                style: AppText.sans(
+                                    size: 12, color: AppColors.muted)),
+                            Text(s.energyChartSub,
+                                style: AppText.sans(
+                                    size: 11, color: AppColors.muted3)),
+                            const SizedBox(height: 12),
+                            EnergyChart(
+                                points: points,
+                                thresholdLabel: s.energyThreshold),
+                          ],
+                        ),
+                      );
+
+                final statsGrid = Padding(
+                  padding: EdgeInsets.fromLTRB(20, 0, rightGap, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(s.energyWeeklyInsights,
+                          style: AppText.sans(size: 13, color: AppColors.muted)),
+                      const SizedBox(height: 10),
+                      GridView.count(
+                        crossAxisCount: 2,
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        childAspectRatio:
+                            MediaQuery.sizeOf(context).width < 390 ? 1.38 : 1.55,
+                        children: [
+                          _StatCard(
+                              value: '$weeklyAvg',
+                              sub: s.levelName(weeklyAvgLevel.name),
+                              label: s.energyWeeklyAvg,
+                              color: AppColors.teal,
+                              bg: const Color(0xFFEAEFD8)),
+                          _StatCard(
+                              value: '$avgCheckIns${s.energyPerDay}',
+                              sub: s.energyGentleConsistency,
+                              label: s.energyAvgCheckins,
+                              color: AppColors.lavender,
+                              bg: const Color(0xFFF4E6D2)),
+                          _StatCard(
+                              value: '$avgLow–$avgHigh',
+                              sub: s.energyLowToHigh,
+                              label: s.energyDailyRange,
+                              color: AppColors.gold,
+                              bg: const Color(0xFFF5EFE0)),
+                          _StatCard(
+                              value: mostCommonEmotion == null
+                                  ? '—'
+                                  : s.emotionLabel(mostCommonEmotion.key),
+                              sub: s.energyTimes(
+                                  mostCommonEmotion?.value ?? 0),
+                              label: s.energyCommonEmotion,
+                              color: AppColors.pink,
+                              bg: const Color(0xFFFBE8DB)),
+                        ],
+                      ),
+                    ],
+                  ),
+                );
+
+                if (isWide) {
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        flex: 5,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (chartCard != null) chartCard,
+                            statsGrid,
+                            const SizedBox(height: 16),
+                          ],
+                        ),
+                      ),
+                      Expanded(flex: 6, child: funnelCard),
+                    ],
+                  );
+                }
+
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (chartCard != null) chartCard,
+                    funnelCard,
+                    statsGrid,
+                    const SizedBox(height: 16),
+                  ],
+                );
+              },
             ),
-            const SizedBox(height: 16),
 
             // Secondary insights
             if (lowestTime != null)

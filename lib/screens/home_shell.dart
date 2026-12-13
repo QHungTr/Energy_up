@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../i18n/strings.dart';
+import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
 import 'check_in_flow.dart';
@@ -19,7 +22,8 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMixin {
+class _HomeShellState extends State<HomeShell>
+    with SingleTickerProviderStateMixin {
   int _index = 0;
   late final AnimationController _transitionController;
   late final Animation<double> _fade;
@@ -32,9 +36,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       vsync: this,
       duration: const Duration(milliseconds: 260),
     )..value = 1;
-    final curved = CurvedAnimation(parent: _transitionController, curve: Curves.easeOut);
+    final curved =
+        CurvedAnimation(parent: _transitionController, curve: Curves.easeOut);
     _fade = curved;
-    _slide = Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero).animate(curved);
+    _slide = Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero)
+        .animate(curved);
   }
 
   @override
@@ -64,6 +70,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final vi = app.lang == Lang.vi;
+    final width = MediaQuery.sizeOf(context).width;
+    final isDesktop = width >= 860;
+
     final screens = [
       TodayScreen(
         onStartCheckIn: _startCheckIn,
@@ -78,18 +89,80 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       const ProfileScreen(),
     ];
 
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
-      body: SlideTransition(
-        position: _slide,
-        child: FadeTransition(
-          opacity: _fade,
-          child: IndexedStack(index: _index, children: screens),
-        ),
+    final content = SlideTransition(
+      position: _slide,
+      child: FadeTransition(
+        opacity: _fade,
+        child: IndexedStack(index: _index, children: screens),
       ),
-      bottomNavigationBar: BottomNav(
-        activeIndex: _index,
-        onTap: _goToTab,
+    );
+
+    if (!isDesktop) {
+      return Scaffold(
+        backgroundColor: AppColors.canvas,
+        body: content,
+        bottomNavigationBar: BottomNav(
+          activeIndex: _index,
+          onTap: _goToTab,
+        ),
+      );
+    }
+
+    final userLabel = app.user?.name.isNotEmpty == true
+        ? app.user!.name
+        : (vi ? 'Bạn đồng hành' : 'Companion');
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF3EBDD),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFFF6EFE2),
+              Color(0xFFEBF3EC),
+              Color(0xFFF7EBDD),
+            ],
+          ),
+        ),
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 18),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1180),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.canvas,
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(
+                    color: Colors.white.withOpacity(0.88),
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF5D4B36).withOpacity(0.11),
+                      blurRadius: 36,
+                      offset: const Offset(0, 14),
+                    ),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Row(
+                  children: [
+                    DesktopNavSidebar(
+                      activeIndex: _index,
+                      onTap: _goToTab,
+                      userLabel: userLabel,
+                      isGuest: app.isGuest,
+                    ),
+                    Expanded(child: content),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

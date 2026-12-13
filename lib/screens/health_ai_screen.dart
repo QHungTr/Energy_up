@@ -1510,330 +1510,709 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
     final screenSize = MediaQuery.sizeOf(context);
     final compact = screenSize.width < 390 || screenSize.height < 700;
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        compact ? 10 : 14,
-        0,
-        compact ? 10 : 14,
-        compact ? 8 : 12,
-      ),
-      child: Column(
-        children: [
-          // Hero 3D Doctor stage — never overflows even when mobile keyboard is open!
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final availH = constraints.maxHeight;
-                if (availH < 64) {
-                  return Center(
-                    child: Text(
-                      doctorName,
-                      style: AppText.sans(
-                        size: 12,
-                        weight: FontWeight.w600,
-                        color: AppColors.teal,
-                      ),
-                    ),
-                  );
-                }
-                final stageHeight = availH.clamp(64.0, 480.0);
-                return Align(
-                  alignment: Alignment.center,
-                  child: Container(
-                    height: stageHeight,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF4A6B53).withOpacity(0.12),
-                          blurRadius: 16,
-                          offset: const Offset(0, 6),
-                        ),
-                      ],
-                    ),
-                    child: Chibi3dView(
-                      mood: _currentChibiMood,
-                      lang: vi ? 'vi' : 'en',
-                      doctorName: doctorName,
-                      interactive: !_modalOpen,
-                      emote: _chibiEmote,
-                      emoteSeq: _chibiEmoteSeq,
-                      height: stageHeight,
-                      onTap: () => _onChibiEmote('wave', vi),
-                      onEmote: (e) => _onChibiEmote(e, vi),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          SizedBox(height: compact ? 7 : 10),
+    return LayoutBuilder(
+      builder: (context, outer) {
+        if (outer.maxWidth >= 680) {
+          return _buildDesktopChibiStudio(
+            vi: vi,
+            doctorName: doctorName,
+            outer: outer,
+            showChatBox: showChatBox,
+            isTalkingOrBusy: isTalkingOrBusy,
+          );
+        }
 
-          // Compact live voice caption (shows what user just said + natural AI doctor reply)
-          if (_doctorLastReply.isNotEmpty || _doctorLastUserMsg.isNotEmpty) ...[
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 10 : 12, vertical: compact ? 7 : 9),
-              decoration: BoxDecoration(
-                color: AppColors.paper,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: (_chibiAlert ? AppColors.pink : AppColors.teal)
-                      .withOpacity(0.28),
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            compact ? 10 : 14,
+            0,
+            compact ? 10 : 14,
+            compact ? 8 : 12,
+          ),
+          child: Column(
+            children: [
+              // Hero 3D Doctor stage — never overflows even when mobile keyboard is open!
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final availH = constraints.maxHeight;
+                    if (availH < 64) {
+                      return Center(
+                        child: Text(
+                          doctorName,
+                          style: AppText.sans(
+                            size: 12,
+                            weight: FontWeight.w600,
+                            color: AppColors.teal,
+                          ),
+                        ),
+                      );
+                    }
+                    final stageHeight = availH.clamp(64.0, 480.0);
+                    return Align(
+                      alignment: Alignment.center,
+                      child: Container(
+                        height: stageHeight,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF4A6B53).withOpacity(0.12),
+                              blurRadius: 16,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: Chibi3dView(
+                          mood: _currentChibiMood,
+                          lang: vi ? 'vi' : 'en',
+                          doctorName: doctorName,
+                          interactive: !_modalOpen,
+                          emote: _chibiEmote,
+                          emoteSeq: _chibiEmoteSeq,
+                          height: stageHeight,
+                          onTap: () => _onChibiEmote('wave', vi),
+                          onEmote: (e) => _onChibiEmote(e, vi),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_doctorLastUserMsg.isNotEmpty) ...[
-                          Text(
-                            vi
-                                ? 'Bạn: $_doctorLastUserMsg'
-                                : 'You: $_doctorLastUserMsg',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppText.sans(
-                              size: 10.6,
-                              weight: FontWeight.w600,
-                              color: AppColors.muted,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                        ],
-                        ConstrainedBox(
-                          constraints: BoxConstraints(
-                              maxHeight: compact ? 64 : 92),
-                          child: SingleChildScrollView(
-                            child: Text(
-                              _chibiBusy && _doctorLastReply.isEmpty
-                                  ? (vi
-                                      ? '$doctorName đang suy nghĩ...'
-                                      : '$doctorName is thinking...')
-                                  : _doctorLastReply,
-                              style: AppText.sans(
-                                size: compact ? 11.8 : 12.2,
-                                height: 1.42,
-                                color: AppColors.text,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+              SizedBox(height: compact ? 7 : 10),
+
+              // Compact live voice caption (shows what user just said + natural AI doctor reply)
+              if (_doctorLastReply.isNotEmpty || _doctorLastUserMsg.isNotEmpty) ...[
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 10 : 12, vertical: compact ? 7 : 9),
+                  decoration: BoxDecoration(
+                    color: AppColors.paper,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: (_chibiAlert ? AppColors.pink : AppColors.teal)
+                          .withOpacity(0.28),
                     ),
                   ),
-                  if (_doctorLastReply.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: () => _toggleSpeak(
-                        'doctor_voice',
-                        _doctorLastReply,
-                        vi,
-                        onDone: () {
-                          if (mounted) {
-                            setState(() => _doctorChatUnlocked = true);
-                          }
-                        },
-                      ),
-                      child: Container(
-                        padding: const EdgeInsets.all(7),
-                        decoration: BoxDecoration(
-                          color: (_voice.isSpeaking
-                                  ? AppColors.pink
-                                  : AppColors.teal)
-                              .withOpacity(0.14),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Icon(
-                          _voice.isSpeaking
-                              ? Icons.stop_rounded
-                              : Icons.volume_up_rounded,
-                          size: 16,
-                          color: _voice.isSpeaking
-                              ? AppColors.pink
-                              : AppColors.teal,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 9),
-          ],
-
-          // Speak-first controls: while 3D Doctor speaks -> clean voice focus;
-          // once she finishes speaking -> reveal chat input box to ask questions!
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 220),
-            child: showChatBox
-                ? PaperCard(
-                    key: const ValueKey('doctor_chat_box'),
-                    padding: const EdgeInsets.fromLTRB(9, 8, 9, 8),
-                    radius: 16,
-                    child: Row(
-                      children: [
-                        _buildMicButton(vi),
-                        const SizedBox(width: 7),
-                        Expanded(
-                          child: TextField(
-                            controller: _chibiCtrl,
-                            textInputAction: TextInputAction.send,
-                            onSubmitted: (_) => _askChibi3d(vi),
-                            style:
-                                AppText.sans(size: 12.5, color: AppColors.text),
-                            decoration: InputDecoration(
-                              hintText: vi
-                                  ? 'Hỏi $doctorName...'
-                                  : 'Ask $doctorName...',
-                              hintStyle: AppText.sans(
-                                  size: 11.8, color: AppColors.muted),
-                              filled: true,
-                              fillColor: AppColors.canvas,
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 9),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide(
-                                    color: AppColors.teal.withOpacity(0.25)),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: BorderSide(
-                                    color: AppColors.teal.withOpacity(0.25)),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                borderSide: const BorderSide(
-                                    color: AppColors.teal, width: 1.3),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 7),
-                        Material(
-                          color: _chibiBusy ? AppColors.muted2 : AppColors.teal,
-                          borderRadius: BorderRadius.circular(14),
-                          child: InkWell(
-                            onTap: _chibiBusy ? null : () => _askChibi3d(vi),
-                            borderRadius: BorderRadius.circular(14),
-                            child: const Padding(
-                              padding: EdgeInsets.all(11),
-                              child: Icon(Icons.send_rounded,
-                                  color: Colors.white, size: 19),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                : Column(
-                    key: const ValueKey('doctor_voice_focus'),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: _voice.isSpeaking
-                                  ? () async {
-                                      await _voice.stopSpeaking();
-                                      if (mounted) {
-                                        setState(
-                                            () => _doctorChatUnlocked = true);
-                                      }
-                                    }
-                                  : _voice.isProcessingSpeech || _chibiBusy
-                                      ? null
-                                      : () => _toggleVoiceInput(vi),
-                              icon: Icon(
-                                _voice.isSpeaking
-                                    ? Icons.stop_rounded
-                                    : _voice.isListening
-                                        ? Icons.send_rounded
-                                        : _voice.isProcessingSpeech
-                                            ? Icons.hourglass_top_rounded
-                                            : Icons.mic_rounded,
-                                size: 20,
-                              ),
-                              label: Text(
-                                _voice.isSpeaking
-                                    ? (vi
-                                        ? '$doctorName đang nói · Dừng'
-                                        : '$doctorName is speaking · Stop')
-                                    : _voice.isProcessingSpeech
-                                        ? (vi
-                                            ? 'Đang nhận diện giọng nói...'
-                                            : 'Recognising voice...')
-                                        : _chibiBusy
-                                            ? (vi
-                                                ? '$doctorName đang trả lời...'
-                                                : '$doctorName is replying...')
-                                            : _voice.isListening
-                                                ? (vi
-                                                    ? 'Đang nghe · Bấm để gửi'
-                                                    : 'Listening · Tap to send')
-                                                : (vi
-                                                    ? 'Nói với $doctorName'
-                                                    : 'Speak to $doctorName'),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_doctorLastUserMsg.isNotEmpty) ...[
+                              Text(
+                                vi
+                                    ? 'Bạn: $_doctorLastUserMsg'
+                                    : 'You: $_doctorLastUserMsg',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppText.sans(
-                                  size: 13,
+                                  size: 10.6,
                                   weight: FontWeight.w600,
-                                  color: Colors.white,
+                                  color: AppColors.muted,
                                 ),
                               ),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: _voice.isSpeaking ||
-                                        _voice.isListening
-                                    ? AppColors.pink
-                                    : AppColors.teal,
-                                foregroundColor: Colors.white,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 13),
-                                shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(16)),
-                                elevation: 0,
+                              const SizedBox(height: 3),
+                            ],
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                  maxHeight: compact ? 64 : 92),
+                              child: SingleChildScrollView(
+                                child: Text(
+                                  _chibiBusy && _doctorLastReply.isEmpty
+                                      ? (vi
+                                          ? '$doctorName đang suy nghĩ...'
+                                          : '$doctorName is thinking...')
+                                      : _doctorLastReply,
+                                  style: AppText.sans(
+                                    size: compact ? 11.8 : 12.2,
+                                    height: 1.42,
+                                    color: AppColors.text,
+                                  ),
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Material(
-                            color: AppColors.paper,
-                            borderRadius: BorderRadius.circular(16),
-                            child: InkWell(
-                              onTap: () {
-                                _voice.unlockAudio();
-                                if (_voice.isSpeaking) {
-                                  _voice.stopSpeaking();
-                                }
+                          ],
+                        ),
+                      ),
+                      if (_doctorLastReply.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        GestureDetector(
+                          onTap: () => _toggleSpeak(
+                            'doctor_voice',
+                            _doctorLastReply,
+                            vi,
+                            onDone: () {
+                              if (mounted) {
                                 setState(() => _doctorChatUnlocked = true);
-                              },
-                              borderRadius: BorderRadius.circular(16),
-                              child: Container(
-                                padding: const EdgeInsets.all(13),
+                              }
+                            },
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: (_voice.isSpeaking
+                                      ? AppColors.pink
+                                      : AppColors.teal)
+                                  .withOpacity(0.14),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              _voice.isSpeaking
+                                  ? Icons.stop_rounded
+                                  : Icons.volume_up_rounded,
+                              size: 16,
+                              color: _voice.isSpeaking
+                                  ? AppColors.pink
+                                  : AppColors.teal,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 9),
+              ],
+
+              // Speak-first controls: while 3D Doctor speaks -> clean voice focus;
+              // once she finishes speaking -> reveal chat input box to ask questions!
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 220),
+                child: showChatBox
+                    ? PaperCard(
+                        key: const ValueKey('doctor_chat_box'),
+                        padding: const EdgeInsets.fromLTRB(9, 8, 9, 8),
+                        radius: 16,
+                        child: Row(
+                          children: [
+                            _buildMicButton(vi),
+                            const SizedBox(width: 7),
+                            Expanded(
+                              child: TextField(
+                                controller: _chibiCtrl,
+                                textInputAction: TextInputAction.send,
+                                onSubmitted: (_) => _askChibi3d(vi),
+                                style:
+                                    AppText.sans(size: 12.5, color: AppColors.text),
+                                decoration: InputDecoration(
+                                  hintText: vi
+                                      ? 'Hỏi $doctorName...'
+                                      : 'Ask $doctorName...',
+                                  hintStyle: AppText.sans(
+                                      size: 11.8, color: AppColors.muted),
+                                  filled: true,
+                                  fillColor: AppColors.canvas,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 9),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    borderSide: BorderSide(
+                                        color: AppColors.teal.withOpacity(0.25)),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    borderSide: BorderSide(
+                                        color: AppColors.teal.withOpacity(0.25)),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    borderSide: const BorderSide(
+                                        color: AppColors.teal, width: 1.3),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 7),
+                            Material(
+                              color: _chibiBusy ? AppColors.muted2 : AppColors.teal,
+                              borderRadius: BorderRadius.circular(14),
+                              child: InkWell(
+                                onTap: _chibiBusy ? null : () => _askChibi3d(vi),
+                                borderRadius: BorderRadius.circular(14),
+                                child: const Padding(
+                                  padding: EdgeInsets.all(11),
+                                  child: Icon(Icons.send_rounded,
+                                      color: Colors.white, size: 19),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : _buildVoiceFocusControls(vi, doctorName),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildVoiceFocusControls(bool vi, String doctorName) {
+    return Column(
+      key: const ValueKey('doctor_voice_focus'),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: _voice.isSpeaking
+                    ? () async {
+                        await _voice.stopSpeaking();
+                        if (mounted) {
+                          setState(() => _doctorChatUnlocked = true);
+                        }
+                      }
+                    : _voice.isProcessingSpeech || _chibiBusy
+                        ? null
+                        : () => _toggleVoiceInput(vi),
+                icon: Icon(
+                  _voice.isSpeaking
+                      ? Icons.stop_rounded
+                      : _voice.isListening
+                          ? Icons.send_rounded
+                          : _voice.isProcessingSpeech
+                              ? Icons.hourglass_top_rounded
+                              : Icons.mic_rounded,
+                  size: 20,
+                ),
+                label: Text(
+                  _voice.isSpeaking
+                      ? (vi
+                          ? '$doctorName đang nói · Dừng'
+                          : '$doctorName is speaking · Stop')
+                      : _voice.isProcessingSpeech
+                          ? (vi
+                              ? 'Đang nhận diện giọng nói...'
+                              : 'Recognising voice...')
+                          : _chibiBusy
+                              ? (vi
+                                  ? '$doctorName đang trả lời...'
+                                  : '$doctorName is replying...')
+                              : _voice.isListening
+                                  ? (vi
+                                      ? 'Đang nghe · Bấm để gửi'
+                                      : 'Listening · Tap to send')
+                                  : (vi
+                                      ? 'Nói với $doctorName'
+                                      : 'Speak to $doctorName'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.sans(
+                    size: 13,
+                    weight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _voice.isSpeaking || _voice.isListening
+                      ? AppColors.pink
+                      : AppColors.teal,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16)),
+                  elevation: 0,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Material(
+              color: AppColors.paper,
+              borderRadius: BorderRadius.circular(16),
+              child: InkWell(
+                onTap: () {
+                  _voice.unlockAudio();
+                  if (_voice.isSpeaking) {
+                    _voice.stopSpeaking();
+                  }
+                  setState(() => _doctorChatUnlocked = true);
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: Container(
+                  padding: const EdgeInsets.all(13),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.teal.withOpacity(0.28)),
+                  ),
+                  child: const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    size: 20,
+                    color: AppColors.teal,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDesktopChibiStudio({
+    required bool vi,
+    required String doctorName,
+    required BoxConstraints outer,
+    required bool showChatBox,
+    required bool isTalkingOrBusy,
+  }) {
+    final stageH = (outer.maxHeight - 16).clamp(320.0, 620.0);
+    final quickStarters = vi
+        ? [
+            'Mỏi cổ vai gáy nên làm gì?',
+            'Mình hay khó ngủ ban đêm',
+            'Tư vấn bữa ăn nhẹ tốt cho sức khỏe',
+          ]
+        : [
+            'What helps a stiff neck and shoulders?',
+            'I am having trouble sleeping lately',
+            'Suggest a light balanced meal today',
+          ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Left: Sleek portrait-proportioned 3D Doctor Studio stage
+          Expanded(
+            flex: 5,
+            child: Container(
+              height: stageH,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF4A6B53).withOpacity(0.13),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Chibi3dView(
+                mood: _currentChibiMood,
+                lang: vi ? 'vi' : 'en',
+                doctorName: doctorName,
+                interactive: !_modalOpen,
+                emote: _chibiEmote,
+                emoteSeq: _chibiEmoteSeq,
+                height: stageH,
+                onTap: () => _onChibiEmote('wave', vi),
+                onEmote: (e) => _onChibiEmote(e, vi),
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+
+          // Right: Companion Conversation Card with history + voice + chat
+          Expanded(
+            flex: 6,
+            child: PaperCard(
+              padding: const EdgeInsets.all(14),
+              radius: 22,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          color: _voice.isListening
+                              ? AppColors.pink
+                              : AppColors.teal,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          vi
+                              ? 'Trò chuyện cùng $doctorName'
+                              : 'Chat with $doctorName',
+                          style: AppText.serif(
+                              size: 16.5, weight: FontWeight.w600),
+                        ),
+                      ),
+                      if (_doctorLastReply.isNotEmpty)
+                        GestureDetector(
+                          onTap: () => _toggleSpeak(
+                            'doctor_voice',
+                            _doctorLastReply,
+                            vi,
+                            onDone: () {
+                              if (mounted) {
+                                setState(() => _doctorChatUnlocked = true);
+                              }
+                            },
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: (_voice.isSpeaking
+                                      ? AppColors.pink
+                                      : AppColors.teal)
+                                  .withOpacity(0.14),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _voice.isSpeaking
+                                      ? Icons.stop_rounded
+                                      : Icons.volume_up_rounded,
+                                  size: 15,
+                                  color: _voice.isSpeaking
+                                      ? AppColors.pink
+                                      : AppColors.teal,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  _voice.isSpeaking
+                                      ? (vi ? 'Dừng' : 'Stop')
+                                      : (vi ? 'Nghe lại' : 'Replay'),
+                                  style: AppText.sans(
+                                    size: 11,
+                                    weight: FontWeight.w600,
+                                    color: _voice.isSpeaking
+                                        ? AppColors.pink
+                                        : AppColors.teal,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Divider(color: AppColors.teal.withOpacity(0.12), height: 1),
+                  const SizedBox(height: 10),
+
+                  // Multi-turn companion transcript area
+                  Expanded(
+                    child: (_doctorHistory.isEmpty &&
+                            _doctorLastReply.isEmpty &&
+                            _doctorLastUserMsg.isEmpty)
+                        ? ListView(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(14),
                                 decoration: BoxDecoration(
+                                  color: AppColors.teal.withOpacity(0.08),
                                   borderRadius: BorderRadius.circular(16),
                                   border: Border.all(
-                                      color: AppColors.teal.withOpacity(0.28)),
+                                      color: AppColors.teal.withOpacity(0.2)),
                                 ),
-                                child: const Icon(
-                                  Icons.chat_bubble_outline_rounded,
-                                  size: 20,
-                                  color: AppColors.teal,
+                                child: Text(
+                                  vi
+                                      ? 'Chào bạn nha! Mình là $doctorName — bạn đồng hành sức khỏe của bạn. Bạn có thể bấm nút Micro để trò chuyện trực tiếp hoặc gõ bất kỳ câu hỏi nào bên dưới.'
+                                      : 'Hey there! I am $doctorName, your everyday health companion. Tap the microphone to talk aloud or type anything below.',
+                                  style: AppText.sans(
+                                    size: 13,
+                                    height: 1.55,
+                                    color: AppColors.textSoft,
+                                  ),
                                 ),
                               ),
+                              const SizedBox(height: 12),
+                              Text(
+                                vi ? 'Gợi ý bắt đầu:' : 'Try asking:',
+                                style: AppText.sans(
+                                  size: 11.5,
+                                  weight: FontWeight.w600,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 7,
+                                runSpacing: 7,
+                                children: quickStarters
+                                    .map((q) => InkWell(
+                                          onTap: _chibiBusy
+                                              ? null
+                                              : () => _askChibi3d(vi, q),
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 11, vertical: 7),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.canvas,
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              border: Border.all(
+                                                  color: AppColors.teal
+                                                      .withOpacity(0.25)),
+                                            ),
+                                            child: Text(
+                                              q,
+                                              style: AppText.sans(
+                                                  size: 12,
+                                                  color: AppColors.text),
+                                            ),
+                                          ),
+                                        ))
+                                    .toList(),
+                              ),
+                            ],
+                          )
+                        : ListView(
+                            children: [
+                              ..._doctorHistory.map((turn) {
+                                final isUser = turn['role'] == 'user';
+                                return Align(
+                                  alignment: isUser
+                                      ? Alignment.centerRight
+                                      : Alignment.centerLeft,
+                                  child: Container(
+                                    margin: const EdgeInsets.only(bottom: 9),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 9),
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 360),
+                                    decoration: BoxDecoration(
+                                      color: isUser
+                                          ? AppColors.lavender.withOpacity(0.16)
+                                          : AppColors.canvas,
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: (isUser
+                                                ? AppColors.lavender
+                                                : AppColors.teal)
+                                            .withOpacity(0.24),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      turn['content'] ?? '',
+                                      style: AppText.sans(
+                                        size: 12.6,
+                                        height: 1.48,
+                                        color: AppColors.text,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              }),
+                              if (_doctorHistory.isEmpty &&
+                                  _doctorLastReply.isNotEmpty)
+                                Container(
+                                  margin: const EdgeInsets.only(bottom: 9),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 9),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.canvas,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                        color: AppColors.teal.withOpacity(0.24)),
+                                  ),
+                                  child: Text(
+                                    _doctorLastReply,
+                                    style: AppText.sans(
+                                      size: 12.6,
+                                      height: 1.48,
+                                      color: AppColors.text,
+                                    ),
+                                  ),
+                                ),
+                              if (_chibiBusy)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Row(
+                                    children: [
+                                      const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: AppColors.teal),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        vi
+                                            ? '$doctorName đang suy nghĩ...'
+                                            : '$doctorName is thinking...',
+                                        style: AppText.sans(
+                                            size: 12, color: AppColors.muted),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                  ),
+
+                  const SizedBox(height: 10),
+                  if (isTalkingOrBusy) ...[
+                    _buildVoiceFocusControls(vi, doctorName),
+                    const SizedBox(height: 8),
+                  ],
+                  Row(
+                    children: [
+                      _buildMicButton(vi),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _chibiCtrl,
+                          textInputAction: TextInputAction.send,
+                          onSubmitted: (_) => _askChibi3d(vi),
+                          style: AppText.sans(size: 13, color: AppColors.text),
+                          decoration: InputDecoration(
+                            hintText: vi
+                                ? 'Nhắn hoặc nói với $doctorName...'
+                                : 'Type or speak to $doctorName...',
+                            hintStyle: AppText.sans(
+                                size: 12.2, color: AppColors.muted),
+                            filled: true,
+                            fillColor: AppColors.canvas,
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 13, vertical: 10),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                  color: AppColors.teal.withOpacity(0.25)),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: BorderSide(
+                                  color: AppColors.teal.withOpacity(0.25)),
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              borderSide: const BorderSide(
+                                  color: AppColors.teal, width: 1.4),
                             ),
                           ),
-                        ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: _chibiBusy ? AppColors.muted2 : AppColors.teal,
+                        borderRadius: BorderRadius.circular(14),
+                        child: InkWell(
+                          onTap: _chibiBusy ? null : () => _askChibi3d(vi),
+                          borderRadius: BorderRadius.circular(14),
+                          child: const Padding(
+                            padding: EdgeInsets.all(11),
+                            child: Icon(Icons.send_rounded,
+                                color: Colors.white, size: 19),
+                          ),
+                        ),
                       ),
                     ],
                   ),
+                ],
+              ),
+            ),
           ),
         ],
       ),

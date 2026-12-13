@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../i18n/strings.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 
@@ -116,6 +117,235 @@ class BottomNav extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class DesktopNavSidebar extends StatelessWidget {
+  final int activeIndex;
+  final ValueChanged<int> onTap;
+  final String userLabel;
+  final bool isGuest;
+
+  const DesktopNavSidebar({
+    super.key,
+    required this.activeIndex,
+    required this.onTap,
+    required this.userLabel,
+    required this.isGuest,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final s = app.s;
+    final vi = app.lang == Lang.vi;
+    final tabs = [
+      _Tab(s.navToday, Icons.wb_sunny_outlined, AppColors.lavender,
+          const Color(0xFFF4E6D2)),
+      _Tab(s.navJournal, Icons.menu_book_outlined, AppColors.pink,
+          const Color(0xFFFBE8DB)),
+      _Tab(s.navEnergy, Icons.trending_up, AppColors.teal,
+          const Color(0xFFEAEFD8)),
+      _Tab(s.navInsights, Icons.insert_chart_outlined, AppColors.gold,
+          const Color(0xFFF5EFE0)),
+      _Tab(s.navJourney, Icons.map_outlined, AppColors.lavender2,
+          const Color(0xFFF4E6D2)),
+      _Tab(s.navHealthAi, Icons.medical_services_outlined, AppColors.teal,
+          const Color(0xFFE5F0E7)),
+      _Tab(s.navProfile, Icons.person_outline, AppColors.lavender,
+          const Color(0xFFF4E6D2)),
+    ];
+
+    return Container(
+      width: 220,
+      decoration: BoxDecoration(
+        color: AppColors.paper.withOpacity(0.92),
+        border: Border(
+          right: BorderSide(color: AppColors.lavender.withOpacity(0.14)),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 20, 14, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.asset(
+                    'assets/logo.png',
+                    height: 36,
+                    width: 36,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: AppColors.teal.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Icon(Icons.spa_rounded,
+                          size: 20, color: AppColors.teal),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'EnergyUp',
+                        style: AppText.serif(
+                            size: 18,
+                            weight: FontWeight.w700,
+                            color: AppColors.text),
+                      ),
+                      Text(
+                        vi ? 'Chăm sóc & AI' : 'Wellness & AI',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            AppText.sans(size: 10.5, color: AppColors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Divider(color: AppColors.lavender.withOpacity(0.12), height: 1),
+          const SizedBox(height: 12),
+          Expanded(
+            child: ListView.separated(
+              itemCount: tabs.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 5),
+              itemBuilder: (context, i) {
+                final tab = tabs[i];
+                final isActive = activeIndex == i;
+                return Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => onTap(i),
+                    borderRadius: BorderRadius.circular(14),
+                    hoverColor: tab.activeBg.withOpacity(0.55),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 11),
+                      decoration: BoxDecoration(
+                        color: isActive ? tab.activeBg : Colors.transparent,
+                        borderRadius: BorderRadius.circular(14),
+                        border: isActive
+                            ? Border.all(
+                                color: tab.activeColor.withOpacity(0.28))
+                            : null,
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            tab.icon,
+                            size: 19,
+                            color:
+                                isActive ? tab.activeColor : AppColors.muted2,
+                          ),
+                          const SizedBox(width: 11),
+                          Expanded(
+                            child: Text(
+                              tab.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppText.sans(
+                                size: 13.2,
+                                weight: isActive
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: isActive
+                                    ? AppColors.text
+                                    : AppColors.textSoft,
+                              ),
+                            ),
+                          ),
+                          if (isActive)
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: tab.activeColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 10),
+          InkWell(
+            onTap: () => onTap(6),
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.canvas.withOpacity(0.85),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.lavender.withOpacity(0.16)),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 28,
+                    height: 28,
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: [AppColors.lavender2, AppColors.pinkLight],
+                      ),
+                    ),
+                    child: const Icon(Icons.spa_rounded,
+                        size: 15, color: Colors.white),
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          userLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.sans(
+                            size: 12,
+                            weight: FontWeight.w600,
+                            color: AppColors.text,
+                          ),
+                        ),
+                        Text(
+                          isGuest
+                              ? (vi ? 'Chế độ Khách' : 'Guest Mode')
+                              : (vi ? 'Hồ sơ cá nhân' : 'Profile'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              AppText.sans(size: 10, color: AppColors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

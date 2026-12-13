@@ -16,11 +16,15 @@ class PaperBackground extends StatelessWidget {
   /// Secondary blob colour (defaults to a soft sage).
   final Color? blob;
 
+  /// Optional horizontal cap when rendered directly on wide viewports.
+  final double maxWidth;
+
   const PaperBackground({
     super.key,
     required this.child,
     this.tint = const Color(0xFFF4E6D2),
     this.blob,
+    this.maxWidth = 960,
   });
 
   @override
@@ -42,7 +46,7 @@ class PaperBackground extends StatelessWidget {
         child: Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+            constraints: BoxConstraints(maxWidth: maxWidth),
             child: child,
           ),
         ),

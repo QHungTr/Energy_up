@@ -41,12 +41,33 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Widget build(BuildContext context) {
     final s = context.watch<AppState>().s;
 
+    final screenW = MediaQuery.sizeOf(context).width;
+    final isWide = screenW >= 720;
+
     return Scaffold(
       body: PaperBackground(
       tint: _tints[_step],
       blob: _blobs[_step],
+      maxWidth: isWide ? 620 : 960,
       child: SafeArea(
-        child: Column(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: isWide ? 16 : 0),
+          child: Container(
+            decoration: isWide
+                ? BoxDecoration(
+                    color: AppColors.paper.withOpacity(0.72),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(color: Colors.white.withOpacity(0.85)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF6B5338).withOpacity(0.08),
+                        blurRadius: 30,
+                        offset: const Offset(0, 10),
+                      ),
+                    ],
+                  )
+                : null,
+            child: Column(
           children: [
             const SizedBox(height: 18),
             // Editorial step counter
@@ -119,6 +140,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
           ],
+        ),
+          ),
         ),
       ),
     ));
