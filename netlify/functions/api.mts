@@ -1,0 +1,963 @@
+import crypto from "node:crypto";
+import type { Config } from "@netlify/functions";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
+
+const CORS_HEADERS: Record<string, string> = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Accept, Authorization",
+};
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const PHONE_OTP_TTL_MS = 5 * 60 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
+
+function jsonRes(data: unknown, status = 200): Response {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      ...CORS_HEADERS,
+      "Content-Type": "application/json; charset=utf-8",
+    },
+  });
+}
+
+function htmlRes(html: string, status = 200): Response {
+  return new Response(html, {
+    status,
+    headers: {
+      ...CORS_HEADERS,
+      "Content-Type": "text/html; charset=utf-8",
+    },
+  });
+}
+
+function getEnv(name: string): string {
+  try {
+    const netlifyGlobal = (globalThis as Record<string, unknown>).Netlify as
+      | { env?: { get?: (k: string) => string | undefined } }
+      | undefined;
+    const val = netlifyGlobal?.env?.get?.(name);
+    if (val) return val;
+  } catch {
+    // Fallback to process.env outside Netlify runtime
+  }
+  return process.env[name] || "";
+}
+
+// ---- Mongoose Connection Cache & Schemas (identical collections to backend/src/models) ----
+
+let connectPromise: Promise<typeof mongoose> | null = null;
+
+async function connectDb(): Promise<typeof mongoose> {
+  const uri = getEnv("MONGODB_URI").trim();
+  if (!uri) {
+    throw new Error("Missing MONGODB_URI environment variable");
+  }
+  if (mongoose.connection.readyState === 1) {
+    return mongoose;
+  }
+  if (!connectPromise) {
+    connectPromise = mongoose
+      .connect(uri, {
+        serverSelectionTimeoutMS: 8000,
+        maxPoolSize: 5,
+      })
+      .catch((err) => {
+        connectPromise = null;
+        throw err;
+      });
+  }
+  return connectPromise;
+}
+
+const userSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 80 },
+    email: {
+      type: String,
+      unique: true,
+      sparse: true,
+      lowercase: true,
+      trim: true,
+      index: true,
+    },
+    phone: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+      index: true,
+    },
+    passwordHash: { type: String, default: null },
+    emailVerified: { type: Boolean, default: false },
+    phoneVerified: { type: Boolean, default: false },
+    lang: { type: String, enum: ["vi", "en"], default: "vi" },
+  },
+  { timestamps: true }
+);
+
+userSchema.methods.toSafeJSON = function toSafeJSON() {
+  return {
+    id: this._id.toString(),
+    name: this.name,
+    email: this.email || null,
+    phone: this.phone || null,
+    emailVerified: Boolean(this.emailVerified),
+    phoneVerified: Boolean(this.phoneVerified),
+    lang: this.lang,
+    createdAt: this.createdAt ? this.createdAt.toISOString() : null,
+  };
+};
+
+const checkInSchema = new mongoose.Schema(
+  {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    clientId: { type: String, required: true, trim: true },
+    date: { type: String, required: true },
+    time: { type: String, required: true },
+    timeOfDay: { type: String, required: true },
+    emotion: { type: String, required: true },
+    emotionEmoji: { type: String, default: "" },
+    score: { type: Number, required: true, min: 0, max: 1000 },
+    triggers: { type: [String], default: [] },
+    reflection: { type: String, default: "" },
+  },
+  { timestamps: true }
+);
+
+checkInSchema.index({ userId: 1, clientId: 1 }, { unique: true });
+
+checkInSchema.methods.toClientJSON = function toClientJSON() {
+  return {
+    id: this.clientId,
+    date: this.date,
+    time: this.time,
+    timeOfDay: this.timeOfDay,
+    emotion: this.emotion,
+    emotionEmoji: this.emotionEmoji,
+    score: this.score,
+    triggers: this.triggers,
+    reflection: this.reflection,
+  };
+};
+
+const dailyReflectionSchema = new mongoose.Schema(
+  {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    date: { type: String, required: true },
+    text: { type: String, required: true },
+  },
+  { timestamps: true }
+);
+
+dailyReflectionSchema.index({ userId: 1, date: 1 }, { unique: true });
+
+const verificationTokenSchema = new mongoose.Schema(
+  {
+    type: { type: String, enum: ["email_link", "phone_otp"], required: true },
+    target: { type: String, required: true, index: true },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    tokenHash: { type: String, required: true, index: true },
+    pendingName: { type: String, default: null },
+    pendingLang: { type: String, enum: ["vi", "en"], default: "vi" },
+    attempts: { type: Number, default: 0 },
+    expiresAt: {
+      type: Date,
+      required: true,
+      index: { expireAfterSeconds: 0 },
+    },
+  },
+  { timestamps: true }
+);
+
+verificationTokenSchema.index({ type: 1, target: 1 });
+
+const User =
+  (mongoose.models.User as mongoose.Model<mongoose.Document & Record<string, any>>) ||
+  mongoose.model("User", userSchema);
+const CheckIn =
+  (mongoose.models.CheckIn as mongoose.Model<mongoose.Document & Record<string, any>>) ||
+  mongoose.model("CheckIn", checkInSchema);
+const DailyReflection =
+  (mongoose.models.DailyReflection as mongoose.Model<
+    mongoose.Document & Record<string, any>
+  >) || mongoose.model("DailyReflection", dailyReflectionSchema);
+const VerificationToken =
+  (mongoose.models.VerificationToken as mongoose.Model<
+    mongoose.Document & Record<string, any>
+  >) || mongoose.model("VerificationToken", verificationTokenSchema);
+
+// ---- Helpers ----
+
+function normalizePhone(raw: unknown): string {
+  const cleaned = String(raw || "").replace(/[\s\-().]/g, "");
+  if (!cleaned) return "";
+  if (cleaned.startsWith("+")) {
+    return /^\+\d{9,15}$/.test(cleaned) ? cleaned : "";
+  }
+  if (cleaned.startsWith("0") && /^0\d{9,10}$/.test(cleaned)) {
+    return `+84${cleaned.slice(1)}`;
+  }
+  if (/^84\d{9,10}$/.test(cleaned)) {
+    return `+${cleaned}`;
+  }
+  return "";
+}
+
+function hashSecret(value: string): string {
+  return crypto.createHash("sha256").update(String(value)).digest("hex");
+}
+
+function signToken(userId: string): string {
+  const secret = getEnv("JWT_SECRET").trim();
+  if (!secret) throw new Error("Missing JWT_SECRET environment variable");
+  const expiresIn = getEnv("JWT_EXPIRES_IN").trim() || "30d";
+  return jwt.sign({ sub: userId }, secret, { expiresIn });
+}
+
+function requireUserId(req: Request): string | null {
+  const secret = getEnv("JWT_SECRET").trim();
+  if (!secret) throw new Error("Missing JWT_SECRET environment variable");
+  const header = req.headers.get("authorization") || "";
+  const [scheme, token] = header.split(" ");
+  if (scheme !== "Bearer" || !token) return null;
+  try {
+    const payload = jwt.verify(token, secret) as { sub?: string };
+    return typeof payload.sub === "string" ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+async function parseJson(req: Request): Promise<Record<string, any>> {
+  try {
+    const parsed = await req.json();
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, any>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function getBaseUrl(req: Request): string {
+  const explicit = getEnv("APP_BASE_URL").trim();
+  if (explicit) return explicit.replace(/\/+$/, "");
+  const url = new URL(req.url);
+  return `${url.protocol}//${url.host}`;
+}
+
+async function sendTwilioSmsIfConfigured(
+  to: string,
+  otp: string,
+  lang: string
+): Promise<boolean> {
+  const sid = getEnv("TWILIO_ACCOUNT_SID").trim();
+  const token = getEnv("TWILIO_AUTH_TOKEN").trim();
+  const from = getEnv("TWILIO_FROM_NUMBER").trim();
+  if (!sid || !token || !from) return false;
+
+  const bodyText =
+    lang === "en"
+      ? `Your EnergyUp verification code is: ${otp}. It expires in 5 minutes.`
+      : `Ma OTP xac thuc EnergyUp cua ban la: ${otp}. Ma co hieu luc trong 5 phut.`;
+
+  const params = new URLSearchParams({ To: to, From: from, Body: bodyText });
+  const auth = Buffer.from(`${sid}:${token}`).toString("base64");
+  const resp = await fetch(
+    `https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${auth}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: params.toString(),
+    }
+  );
+  if (!resp.ok) {
+    throw new Error(`Twilio SMS failed (${resp.status})`);
+  }
+  return true;
+}
+
+async function sendResendEmailIfConfigured(
+  to: string,
+  name: string,
+  verifyUrl: string,
+  lang: string
+): Promise<boolean> {
+  const apiKey = getEnv("RESEND_API_KEY").trim();
+  const from = getEnv("EMAIL_FROM").trim() || "EnergyUp <onboarding@resend.dev>";
+  if (!apiKey) return false;
+
+  const vi = lang !== "en";
+  const resp = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from,
+      to: [to],
+      subject: vi
+        ? "Xác nhận địa chỉ email — EnergyUp"
+        : "Verify your email — EnergyUp",
+      html: `<p>${vi ? "Xin chào" : "Hello"} <strong>${name}</strong>,</p><p><a href="${verifyUrl}">${vi ? "Nhấn vào đây để xác nhận email EnergyUp" : "Click here to verify your EnergyUp email"}</a></p>`,
+    }),
+  });
+  return resp.ok;
+}
+
+function renderVerifyHtml(opts: {
+  ok: boolean;
+  title: string;
+  message: string;
+}): string {
+  const accent = opts.ok ? "#5E9E72" : "#C57E63";
+  const badge = opts.ok ? "✓" : "!";
+  return `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${opts.title} — EnergyUp</title>
+  <style>
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; background:#FAF1E5; color:#3E322A; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }
+    .card { max-width:440px; width:100%; background:#FFFBF4; border:1px solid #E6BE93; border-radius:24px; padding:32px 26px; text-align:center; box-shadow:0 12px 32px rgba(122,90,32,0.12); }
+    .icon { width:64px; height:64px; border-radius:50%; background:${accent}; color:#fff; font-size:32px; line-height:64px; margin:0 auto 18px; font-weight:700; }
+    h1 { margin:0 0 10px; font-size:24px; }
+    p { margin:0; font-size:15px; line-height:1.6; color:#5C4A3C; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon">${badge}</div>
+    <h1>${opts.title}</h1>
+    <p>${opts.message}</p>
+  </div>
+</body>
+</html>`;
+}
+
+async function issueEmailVerification(
+  req: Request,
+  user: Record<string, any>
+): Promise<{ delivery: string; devVerificationLink?: string }> {
+  await VerificationToken.deleteMany({
+    type: "email_link",
+    target: user.email,
+  });
+
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  await VerificationToken.create({
+    type: "email_link",
+    target: user.email,
+    userId: user._id,
+    tokenHash: hashSecret(rawToken),
+    expiresAt: new Date(Date.now() + EMAIL_TOKEN_TTL_MS),
+  });
+
+  const verifyUrl = `${getBaseUrl(req)}/api/auth/verify-email?token=${rawToken}`;
+  const sent = await sendResendEmailIfConfigured(
+    user.email,
+    user.name,
+    verifyUrl,
+    user.lang
+  );
+  if (sent) {
+    return { delivery: "email" };
+  }
+  return {
+    delivery: "console",
+    devVerificationLink: verifyUrl,
+  };
+}
+
+async function loadUserData(userId: string) {
+  const [checkIns, reflections] = await Promise.all([
+    CheckIn.find({ userId }).sort({ date: 1, time: 1 }),
+    DailyReflection.find({ userId }),
+  ]);
+
+  const dailyReflections: Record<string, string> = {};
+  for (const r of reflections) {
+    dailyReflections[String(r.date)] = String(r.text);
+  }
+
+  return {
+    checkIns: checkIns.map((c: any) => c.toClientJSON()),
+    dailyReflections,
+  };
+}
+
+// ---- Router ----
+
+export default async (req: Request): Promise<Response> => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: CORS_HEADERS });
+  }
+
+  const url = new URL(req.url);
+  const path = url.pathname.replace(/\/+$/, "") || "/";
+  const method = req.method.toUpperCase();
+
+  try {
+    await connectDb();
+
+    // GET /api/health
+    if (method === "GET" && (path === "/api/health" || path === "/health")) {
+      const dbOk = mongoose.connection.readyState === 1;
+      if (dbOk && mongoose.connection.db) {
+        await mongoose.connection.db.admin().ping();
+      }
+      return jsonRes({
+        ok: true,
+        dbState: dbOk ? "connected" : "disconnected",
+        db: mongoose.connection.name || "energy_up",
+      });
+    }
+
+    // POST /api/auth/register
+    if (method === "POST" && path === "/api/auth/register") {
+      const body = await parseJson(req);
+      const name = String(body.name || "").trim();
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      const lang = body.lang === "en" ? "en" : "vi";
+
+      if (!name || name.length < 2) {
+        return jsonRes({ error: "Name must be at least 2 characters" }, 400);
+      }
+      if (!EMAIL_RE.test(email)) {
+        return jsonRes({ error: "Invalid email address" }, 400);
+      }
+      if (password.length < 6) {
+        return jsonRes(
+          { error: "Password must be at least 6 characters" },
+          400
+        );
+      }
+
+      const existing = await User.findOne({ email });
+      if (existing) {
+        if (!existing.emailVerified) {
+          const delivery = await issueEmailVerification(req, existing);
+          return jsonRes({
+            requiresEmailVerification: true,
+            email: existing.email,
+            delivery: delivery.delivery,
+            message: "Verification email resent. Please check your inbox.",
+            ...(delivery.devVerificationLink
+              ? { devVerificationLink: delivery.devVerificationLink }
+              : {}),
+          });
+        }
+        return jsonRes({ error: "Email is already registered" }, 409);
+      }
+
+      const passwordHash = await bcrypt.hash(password, 10);
+      const user = await User.create({
+        name,
+        email,
+        passwordHash,
+        emailVerified: false,
+        lang,
+      });
+
+      const delivery = await issueEmailVerification(req, user);
+      return jsonRes(
+        {
+          requiresEmailVerification: true,
+          email: user.email,
+          delivery: delivery.delivery,
+          message:
+            "Account created. Please verify your email via the link we sent.",
+          ...(delivery.devVerificationLink
+            ? { devVerificationLink: delivery.devVerificationLink }
+            : {}),
+        },
+        201
+      );
+    }
+
+    // GET /api/auth/verify-email
+    if (method === "GET" && path === "/api/auth/verify-email") {
+      const rawToken = String(url.searchParams.get("token") || "").trim();
+      const wantsJson =
+        url.searchParams.get("format") === "json" ||
+        (req.headers.get("accept") || "").includes("application/json");
+
+      if (!rawToken) {
+        if (wantsJson) return jsonRes({ error: "Missing verification token" }, 400);
+        return htmlRes(
+          renderVerifyHtml({
+            ok: false,
+            title: "Liên kết không hợp lệ",
+            message:
+              "Thiếu mã xác nhận. Vui lòng yêu cầu gửi lại email xác nhận trong ứng dụng EnergyUp.",
+          }),
+          400
+        );
+      }
+
+      const tokenDoc = await VerificationToken.findOne({
+        type: "email_link",
+        tokenHash: hashSecret(rawToken),
+        expiresAt: { $gt: new Date() },
+      });
+
+      if (!tokenDoc || !tokenDoc.userId) {
+        if (wantsJson) {
+          return jsonRes(
+            { error: "Verification link is invalid or expired" },
+            400
+          );
+        }
+        return htmlRes(
+          renderVerifyHtml({
+            ok: false,
+            title: "Liên kết đã hết hạn",
+            message:
+              "Liên kết xác nhận không hợp lệ hoặc đã hết hạn. Vui lòng mở ứng dụng EnergyUp để gửi lại liên kết mới.",
+          }),
+          400
+        );
+      }
+
+      const user = await User.findByIdAndUpdate(
+        tokenDoc.userId,
+        { $set: { emailVerified: true } },
+        { new: true }
+      );
+      await VerificationToken.deleteMany({
+        type: "email_link",
+        target: tokenDoc.target,
+      });
+
+      if (!user) {
+        if (wantsJson) return jsonRes({ error: "User not found" }, 404);
+        return htmlRes(
+          renderVerifyHtml({
+            ok: false,
+            title: "Không tìm thấy tài khoản",
+            message: "Tài khoản liên kết với email này không còn tồn tại.",
+          }),
+          404
+        );
+      }
+
+      if (wantsJson) {
+        return jsonRes({ verified: true, email: user.email });
+      }
+      return htmlRes(
+        renderVerifyHtml({
+          ok: true,
+          title: "Xác nhận email thành công!",
+          message: `Email ${user.email} đã được xác thực. Bạn có thể quay lại ứng dụng EnergyUp và đăng nhập ngay bây giờ.`,
+        })
+      );
+    }
+
+    // POST /api/auth/resend-verification
+    if (method === "POST" && path === "/api/auth/resend-verification") {
+      const body = await parseJson(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      if (!EMAIL_RE.test(email)) {
+        return jsonRes({ error: "Invalid email address" }, 400);
+      }
+
+      const user = await User.findOne({ email });
+      if (!user) {
+        return jsonRes({ error: "No account found with this email" }, 404);
+      }
+      if (user.emailVerified) {
+        return jsonRes({
+          requiresEmailVerification: false,
+          email: user.email,
+          message: "Email is already verified. You can sign in now.",
+        });
+      }
+
+      const delivery = await issueEmailVerification(req, user);
+      return jsonRes({
+        requiresEmailVerification: true,
+        email: user.email,
+        delivery: delivery.delivery,
+        message: "Verification email resent.",
+        ...(delivery.devVerificationLink
+          ? { devVerificationLink: delivery.devVerificationLink }
+          : {}),
+      });
+    }
+
+    // POST /api/auth/login
+    if (method === "POST" && path === "/api/auth/login") {
+      const body = await parseJson(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+
+      if (!EMAIL_RE.test(email) || !password) {
+        return jsonRes({ error: "Email and password are required" }, 400);
+      }
+
+      const user = await User.findOne({ email });
+      if (!user || !user.passwordHash) {
+        return jsonRes({ error: "Invalid email or password" }, 401);
+      }
+
+      const ok = await bcrypt.compare(password, String(user.passwordHash));
+      if (!ok) {
+        return jsonRes({ error: "Invalid email or password" }, 401);
+      }
+
+      if (!user.emailVerified) {
+        return jsonRes(
+          {
+            error:
+              "Email not verified. Please click the verification link sent to your email.",
+            code: "EMAIL_NOT_VERIFIED",
+            email: user.email,
+          },
+          403
+        );
+      }
+
+      const token = signToken(user._id.toString());
+      return jsonRes({ token, user: (user as any).toSafeJSON() });
+    }
+
+    // POST /api/auth/phone/request-otp
+    if (method === "POST" && path === "/api/auth/phone/request-otp") {
+      const body = await parseJson(req);
+      const mode = body.mode === "register" ? "register" : "login";
+      const phone = normalizePhone(body.phone);
+      const name = String(body.name || "").trim();
+      const lang = body.lang === "en" ? "en" : "vi";
+
+      if (!phone) {
+        return jsonRes(
+          {
+            error:
+              "Invalid phone number (use e.g. 0912345678 or +84912345678)",
+          },
+          400
+        );
+      }
+
+      const existing = await User.findOne({ phone });
+      if (mode === "register") {
+        if (!name || name.length < 2) {
+          return jsonRes({ error: "Name must be at least 2 characters" }, 400);
+        }
+        if (existing) {
+          return jsonRes(
+            {
+              error:
+                "Phone number is already registered. Please sign in instead.",
+            },
+            409
+          );
+        }
+      } else if (!existing) {
+        return jsonRes(
+          {
+            error:
+              "No account found with this phone number. Please register first.",
+          },
+          404
+        );
+      }
+
+      await VerificationToken.deleteMany({ type: "phone_otp", target: phone });
+
+      const otp = String(crypto.randomInt(100000, 1000000));
+      await VerificationToken.create({
+        type: "phone_otp",
+        target: phone,
+        userId: existing ? existing._id : null,
+        tokenHash: hashSecret(otp),
+        pendingName: mode === "register" ? name : null,
+        pendingLang: lang,
+        attempts: 0,
+        expiresAt: new Date(Date.now() + PHONE_OTP_TTL_MS),
+      });
+
+      const sentSms = await sendTwilioSmsIfConfigured(phone, otp, lang);
+      return jsonRes({
+        phone,
+        expiresInSeconds: Math.floor(PHONE_OTP_TTL_MS / 1000),
+        delivery: sentSms ? "sms" : "console",
+        ...(!sentSms ? { devOtp: otp } : {}),
+      });
+    }
+
+    // POST /api/auth/phone/verify-otp
+    if (method === "POST" && path === "/api/auth/phone/verify-otp") {
+      const body = await parseJson(req);
+      const phone = normalizePhone(body.phone);
+      const otp = String(body.otp || "").trim();
+
+      if (!phone || !/^\d{6}$/.test(otp)) {
+        return jsonRes(
+          { error: "Phone number and 6-digit OTP are required" },
+          400
+        );
+      }
+
+      const tokenDoc = await VerificationToken.findOne({
+        type: "phone_otp",
+        target: phone,
+        expiresAt: { $gt: new Date() },
+      });
+
+      if (!tokenDoc) {
+        return jsonRes({ error: "OTP is invalid or has expired" }, 400);
+      }
+
+      if (Number(tokenDoc.attempts || 0) >= MAX_OTP_ATTEMPTS) {
+        await VerificationToken.deleteOne({ _id: tokenDoc._id });
+        return jsonRes(
+          { error: "Too many failed attempts. Please request a new OTP." },
+          429
+        );
+      }
+
+      if (tokenDoc.tokenHash !== hashSecret(otp)) {
+        await VerificationToken.updateOne(
+          { _id: tokenDoc._id },
+          { $inc: { attempts: 1 } }
+        );
+        return jsonRes({ error: "Incorrect OTP code" }, 401);
+      }
+
+      let user;
+      if (tokenDoc.userId) {
+        user = await User.findByIdAndUpdate(
+          tokenDoc.userId,
+          { $set: { phoneVerified: true } },
+          { new: true }
+        );
+      } else {
+        user = await User.create({
+          name: tokenDoc.pendingName || "EnergyUp User",
+          phone,
+          phoneVerified: true,
+          lang: tokenDoc.pendingLang || "vi",
+        });
+      }
+
+      await VerificationToken.deleteMany({ type: "phone_otp", target: phone });
+
+      if (!user) {
+        return jsonRes({ error: "User not found" }, 404);
+      }
+
+      const token = signToken(user._id.toString());
+      return jsonRes({ token, user: (user as any).toSafeJSON() });
+    }
+
+    // ---- Protected Routes (require valid Bearer JWT) ----
+    const userId = requireUserId(req);
+    if (!userId) {
+      return jsonRes({ error: "Unauthorized: invalid or missing token" }, 401);
+    }
+
+    // GET /api/auth/me
+    if (method === "GET" && path === "/api/auth/me") {
+      const user = await User.findById(userId);
+      if (!user) return jsonRes({ error: "User not found" }, 404);
+      return jsonRes({ user: (user as any).toSafeJSON() });
+    }
+
+    // PATCH /api/auth/me
+    if (method === "PATCH" && path === "/api/auth/me") {
+      const body = await parseJson(req);
+      const updates: Record<string, string> = {};
+      if (typeof body.name === "string" && body.name.trim().length >= 2) {
+        updates.name = body.name.trim();
+      }
+      if (body.lang === "en" || body.lang === "vi") {
+        updates.lang = body.lang;
+      }
+
+      const user = await User.findByIdAndUpdate(
+        userId,
+        { $set: updates },
+        { new: true }
+      );
+      if (!user) return jsonRes({ error: "User not found" }, 404);
+      return jsonRes({ user: (user as any).toSafeJSON() });
+    }
+
+    // GET /api/data
+    if (method === "GET" && path === "/api/data") {
+      const data = await loadUserData(userId);
+      return jsonRes(data);
+    }
+
+    // POST /api/check-ins
+    if (method === "POST" && path === "/api/check-ins") {
+      const body = await parseJson(req);
+      const {
+        id,
+        date,
+        time,
+        timeOfDay,
+        emotion,
+        emotionEmoji = "",
+        score,
+        triggers = [],
+        reflection = "",
+      } = body;
+
+      if (
+        !id ||
+        !date ||
+        !time ||
+        !timeOfDay ||
+        !emotion ||
+        typeof score !== "number"
+      ) {
+        return jsonRes({ error: "Invalid check-in payload" }, 400);
+      }
+
+      const doc = await CheckIn.findOneAndUpdate(
+        { userId, clientId: String(id) },
+        {
+          $set: {
+            date: String(date),
+            time: String(time),
+            timeOfDay: String(timeOfDay),
+            emotion: String(emotion),
+            emotionEmoji: String(emotionEmoji),
+            score: Math.round(score),
+            triggers: Array.isArray(triggers) ? triggers.map(String) : [],
+            reflection: String(reflection),
+          },
+        },
+        { upsert: true, new: true }
+      );
+      return jsonRes({ checkIn: (doc as any).toClientJSON() }, 201);
+    }
+
+    // PUT /api/daily-reflections/:date
+    const reflMatch = path.match(/^\/api\/daily-reflections\/([^/]+)$/);
+    if (method === "PUT" && reflMatch) {
+      const body = await parseJson(req);
+      const date = decodeURIComponent(reflMatch[1] || "").trim();
+      const text = String(body.text || "").trim();
+      if (!date || !text) {
+        return jsonRes({ error: "Date and text are required" }, 400);
+      }
+
+      await DailyReflection.findOneAndUpdate(
+        { userId, date },
+        { $set: { text } },
+        { upsert: true, new: true }
+      );
+      return jsonRes({ date, text });
+    }
+
+    // POST /api/sync
+    if (method === "POST" && path === "/api/sync") {
+      const body = await parseJson(req);
+      const checkIns = Array.isArray(body.checkIns) ? body.checkIns : [];
+      const dailyReflections =
+        body.dailyReflections && typeof body.dailyReflections === "object"
+          ? (body.dailyReflections as Record<string, unknown>)
+          : {};
+
+      if (checkIns.length > 0) {
+        const ops = checkIns
+          .filter(
+            (c: any) =>
+              c &&
+              c.id &&
+              c.date &&
+              c.time &&
+              c.timeOfDay &&
+              c.emotion &&
+              typeof c.score === "number"
+          )
+          .map((c: any) => ({
+            updateOne: {
+              filter: { userId, clientId: String(c.id) },
+              update: {
+                $setOnInsert: {
+                  userId,
+                  clientId: String(c.id),
+                  date: String(c.date),
+                  time: String(c.time),
+                  timeOfDay: String(c.timeOfDay),
+                  emotion: String(c.emotion),
+                  emotionEmoji: String(c.emotionEmoji || ""),
+                  score: Math.round(c.score),
+                  triggers: Array.isArray(c.triggers)
+                    ? c.triggers.map(String)
+                    : [],
+                  reflection: String(c.reflection || ""),
+                },
+              },
+              upsert: true,
+            },
+          }));
+
+        if (ops.length > 0) {
+          await CheckIn.bulkWrite(ops, { ordered: false });
+        }
+      }
+
+      const reflectionEntries = Object.entries(dailyReflections).filter(
+        ([date, text]) => date && typeof text === "string" && text.trim().length > 0
+      );
+      if (reflectionEntries.length > 0) {
+        const ops = reflectionEntries.map(([date, text]) => ({
+          updateOne: {
+            filter: { userId, date: String(date) },
+            update: { $set: { text: String(text).trim() } },
+            upsert: true,
+          },
+        }));
+        await DailyReflection.bulkWrite(ops, { ordered: false });
+      }
+
+      const merged = await loadUserData(userId);
+      return jsonRes(merged);
+    }
+
+    return jsonRes({ error: "Not found" }, 404);
+  } catch (err: any) {
+    console.error("[EnergyUp Netlify API Error]", err);
+    if (err && err.code === 11000) {
+      return jsonRes({ error: "Duplicate entry" }, 409);
+    }
+    return jsonRes(
+      { error: err instanceof Error ? err.message : "Internal server error" },
+      500
+    );
+  }
+};
+
+export const config: Config = {
+  path: ["/api/*"],
+};

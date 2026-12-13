@@ -8,6 +8,7 @@ import '../i18n/strings.dart';
 import '../models/auth_user.dart';
 import '../models/check_in.dart';
 import '../services/api_service.dart';
+import '../services/web_speech.dart';
 
 /// Central app store — holds user data, persists locally with shared_preferences,
 /// and authenticates / syncs with MongoDB Cloud via the EnergyUp REST API.
@@ -132,8 +133,17 @@ class AppState extends ChangeNotifier {
 
     final savedUrl = prefs.getString(_kApiBaseUrl);
     if (savedUrl != null && savedUrl.trim().isNotEmpty) {
-      _apiBaseUrl = ApiConfig.normalize(savedUrl);
-      _api.baseUrl = _apiBaseUrl;
+      final normalized = ApiConfig.normalize(savedUrl);
+      final low = normalized.toLowerCase();
+      final isStaleLocalhost = WebSpeechBridge.isPublicHttps &&
+          (low.startsWith('http://localhost') ||
+              low.startsWith('http://127.0.0.1'));
+      if (!isStaleLocalhost) {
+        _apiBaseUrl = normalized;
+        _api.baseUrl = _apiBaseUrl;
+      } else {
+        await prefs.remove(_kApiBaseUrl);
+      }
     }
 
     _onboarded = prefs.getBool(_kOnboarded) ?? false;

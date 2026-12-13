@@ -10,6 +10,10 @@ class ApiConfig {
       String.fromEnvironment('API_BASE_URL', defaultValue: '');
   static const String _envRagBaseUrl =
       String.fromEnvironment('RAG_BASE_URL', defaultValue: '');
+  static const String _envCloudApiUrl = String.fromEnvironment(
+    'CLOUD_API_URL',
+    defaultValue: 'https://energyup-doctor.netlify.app',
+  );
   static const String _envCloudTtsUrl = String.fromEnvironment(
     'CLOUD_TTS_URL',
     defaultValue: 'https://energyup-doctor.netlify.app/.netlify/functions/tts',
@@ -18,6 +22,9 @@ class ApiConfig {
     'CLOUD_CHAT_URL',
     defaultValue: 'https://energyup-doctor.netlify.app/.netlify/functions/chat',
   );
+
+  /// Live Netlify Cloud Auth & MongoDB Atlas Sync API URL.
+  static String get cloudApiUrl => normalize(_envCloudApiUrl);
 
   /// Public HTTPS female MP3 TTS endpoint (Netlify Function) used when local
   /// FastAPI is unreachable (e.g. GitHub Pages on iPhone/iPad Safari).
@@ -30,11 +37,14 @@ class ApiConfig {
     if (_envBaseUrl.trim().isNotEmpty) {
       return normalize(_envBaseUrl);
     }
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (kIsWeb) {
+      return cloudApiUrl;
+    }
+    if (defaultTargetPlatform == TargetPlatform.android) {
       // Android emulator routes 10.0.2.2 to the host machine's localhost.
       return 'http://10.0.2.2:4000';
     }
-    return 'http://localhost:4000';
+    return cloudApiUrl;
   }
 
   /// Base URL for the Vietnamese CHW Health AI Companion RAG FastAPI service.

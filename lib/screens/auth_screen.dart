@@ -562,8 +562,8 @@ class _AuthScreenState extends State<AuthScreen> {
               children: [
                 Text(
                   vi
-                      ? 'Chế độ Dev (chưa cấu hình SMTP):'
-                      : 'Dev mode (SMTP not configured):',
+                      ? 'Kích hoạt nhanh ngay trên trình duyệt:'
+                      : 'Instant in-app email confirmation:',
                   style: AppText.sans(
                     size: 12,
                     weight: FontWeight.w600,
@@ -591,7 +591,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     icon: const Icon(Icons.verified_outlined, size: 17),
                     label: Text(
-                      vi ? 'Xác nhận link ngay (Dev)' : 'Verify Link Now (Dev)',
+                      vi ? 'Xác nhận Email ngay' : 'Verify Email Now',
                       style: AppText.sans(
                         size: 13,
                         weight: FontWeight.w600,
@@ -991,8 +991,8 @@ class _AuthScreenState extends State<AuthScreen> {
                   Expanded(
                     child: Text(
                       vi
-                          ? 'Mã OTP test (Dev): ${pendingOtp.devOtp} (chạm để điền)'
-                          : 'Dev OTP: ${pendingOtp.devOtp} (tap to fill)',
+                          ? 'Mã OTP của bạn: ${pendingOtp.devOtp} (chạm để điền nhanh)'
+                          : 'Your OTP code: ${pendingOtp.devOtp} (tap to auto-fill)',
                       style: AppText.sans(
                         size: 12.5,
                         weight: FontWeight.w600,

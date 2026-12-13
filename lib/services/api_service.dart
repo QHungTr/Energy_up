@@ -186,20 +186,23 @@ class ApiService {
     );
   }
 
-  /// Calls the verification link directly (convenient in Dev mode on Emulator).
+  /// Calls the verification link directly (supports both localhost and Cloud APIs).
   Future<void> verifyEmailByUrl(String verificationUrl) async {
     final uri = Uri.parse(verificationUrl);
     final baseUri = Uri.parse(baseUrl);
-    // Replace host/port with current baseUrl so localhost links work from Android emulator (10.0.2.2).
-    final targetUri = uri.replace(
-      scheme: baseUri.scheme,
-      host: baseUri.host,
-      port: baseUri.port,
-      queryParameters: {
-        ...uri.queryParameters,
-        'format': 'json',
-      },
-    );
+    final query = <String, String>{
+      ...uri.queryParameters,
+      'format': 'json',
+    };
+    final targetUri = (uri.host == baseUri.host && uri.scheme == baseUri.scheme)
+        ? uri.replace(queryParameters: query)
+        : Uri(
+            scheme: baseUri.scheme,
+            host: baseUri.host,
+            port: baseUri.hasPort ? baseUri.port : null,
+            path: uri.path,
+            queryParameters: query,
+          );
     await _request(
       () => _client.get(targetUri, headers: _headers()),
     );
