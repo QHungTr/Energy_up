@@ -3,6 +3,7 @@ import type { Config } from "@netlify/functions";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import mongoose from "mongoose";
+import nodemailer from "nodemailer";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -299,17 +300,73 @@ async function sendTwilioSmsIfConfigured(
   return true;
 }
 
-async function sendResendEmailIfConfigured(
+async function sendEmailIfConfigured(
   to: string,
   name: string,
   verifyUrl: string,
   lang: string
-): Promise<boolean> {
+): Promise<"smtp" | "resend" | null> {
+  const vi = lang !== "en";
+  const subject = vi
+    ? "Xác nhận địa chỉ email — EnergyUp"
+    : "Verify your email — EnergyUp";
+  const html = `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background:#FAF1E5; padding:32px; color:#3E322A;">
+      <div style="max-width:480px; margin:0 auto; background:#FFFBF4; border-radius:20px; padding:28px; border:1px solid #E6BE93;">
+        <h2 style="margin:0 0 12px; color:#3E322A;">EnergyUp</h2>
+        <p style="font-size:15px; line-height:1.6;">
+          ${vi ? `Xin chào <strong>${name}</strong>,` : `Hello <strong>${name}</strong>,`}
+        </p>
+        <p style="font-size:15px; line-height:1.6;">
+          ${
+            vi
+              ? "Nhấn vào nút bên dưới để xác nhận email và kích hoạt tài khoản EnergyUp của bạn:"
+              : "Click the button below to verify your email address and activate your EnergyUp account:"
+          }
+        </p>
+        <p style="margin:24px 0; text-align:center;">
+          <a href="${verifyUrl}" style="display:inline-block; background:#C2895C; color:#ffffff; text-decoration:none; padding:13px 26px; border-radius:14px; font-weight:600; font-size:15px;">
+            ${vi ? "Xác nhận Email" : "Verify Email"}
+          </a>
+        </p>
+        <p style="font-size:12.5px; color:#94806B; word-break:break-all;">
+          ${vi ? "Hoặc mở đường dẫn sau:" : "Or open this link:"}<br/>
+          <a href="${verifyUrl}" style="color:#C2895C;">${verifyUrl}</a>
+        </p>
+        <p style="font-size:12px; color:#94806B; margin-top:20px;">
+          ${vi ? "Đường link có hiệu lực trong 24 giờ." : "This link expires in 24 hours."}
+        </p>
+      </div>
+    </div>
+  `;
+
+  // 1. SMTP (e.g. Gmail App Password)
+  const smtpUser = getEnv("SMTP_USER").trim();
+  const smtpPass = getEnv("SMTP_PASS").trim().replace(/\s+/g, "");
+  if (smtpUser && smtpPass) {
+    const smtpHost = getEnv("SMTP_HOST").trim() || "smtp.gmail.com";
+    const smtpPort = Number(getEnv("SMTP_PORT").trim() || "587");
+    const smtpSecure = getEnv("SMTP_SECURE").trim().toLowerCase() === "true" || smtpPort === 465;
+    const transporter = nodemailer.createTransport({
+      host: smtpHost,
+      port: smtpPort,
+      secure: smtpSecure,
+      auth: { user: smtpUser, pass: smtpPass },
+    });
+    await transporter.sendMail({
+      from: getEnv("SMTP_FROM").trim() || `EnergyUp <${smtpUser}>`,
+      to,
+      subject,
+      html,
+    });
+    return "smtp";
+  }
+
+  // 2. Resend HTTP API
   const apiKey = getEnv("RESEND_API_KEY").trim();
   const from = getEnv("EMAIL_FROM").trim() || "EnergyUp <onboarding@resend.dev>";
-  if (!apiKey) return false;
+  if (!apiKey) return null;
 
-  const vi = lang !== "en";
   const resp = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -319,13 +376,11 @@ async function sendResendEmailIfConfigured(
     body: JSON.stringify({
       from,
       to: [to],
-      subject: vi
-        ? "Xác nhận địa chỉ email — EnergyUp"
-        : "Verify your email — EnergyUp",
-      html: `<p>${vi ? "Xin chào" : "Hello"} <strong>${name}</strong>,</p><p><a href="${verifyUrl}">${vi ? "Nhấn vào đây để xác nhận email EnergyUp" : "Click here to verify your EnergyUp email"}</a></p>`,
+      subject,
+      html,
     }),
   });
-  return resp.ok;
+  return resp.ok ? "resend" : null;
 }
 
 function renderVerifyHtml(opts: {
@@ -378,14 +433,14 @@ async function issueEmailVerification(
   });
 
   const verifyUrl = `${getBaseUrl(req)}/api/auth/verify-email?token=${rawToken}`;
-  const sent = await sendResendEmailIfConfigured(
+  const sentMethod = await sendEmailIfConfigured(
     user.email,
     user.name,
     verifyUrl,
     user.lang
   );
-  if (sent) {
-    return { delivery: "email" };
+  if (sentMethod) {
+    return { delivery: sentMethod };
   }
   return {
     delivery: "console",
