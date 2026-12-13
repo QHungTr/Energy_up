@@ -29,8 +29,9 @@ class EnergyScreen extends StatefulWidget {
 }
 
 class _EnergyScreenState extends State<EnergyScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _tubeCtrl;
+  late final AnimationController _rippleCtrl;
 
   bool _initialized = false;
   bool _revealAnalysis = false;
@@ -46,17 +47,26 @@ class _EnergyScreenState extends State<EnergyScreen>
     super.initState();
     _tubeCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1450),
+      duration: const Duration(milliseconds: 2800),
       animationBehavior: AnimationBehavior.preserve,
     )..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted && !_revealAnalysis) {
           setState(() => _revealAnalysis = true);
         }
       });
+    _rippleCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 3200),
+      animationBehavior: AnimationBehavior.preserve,
+    );
+    if (widget.isActive) {
+      _rippleCtrl.repeat();
+    }
   }
 
   @override
   void dispose() {
+    _rippleCtrl.dispose();
     _tubeCtrl.dispose();
     super.dispose();
   }
@@ -102,6 +112,11 @@ class _EnergyScreenState extends State<EnergyScreen>
   @override
   void didUpdateWidget(covariant EnergyScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !_rippleCtrl.isAnimating) {
+      _rippleCtrl.repeat();
+    } else if (!widget.isActive && _rippleCtrl.isAnimating) {
+      _rippleCtrl.stop();
+    }
     final enteredTab =
         (widget.visitSeq != _lastVisitSeq && widget.isActive) ||
             (!oldWidget.isActive && widget.isActive);
@@ -130,18 +145,18 @@ class _EnergyScreenState extends State<EnergyScreen>
         _fromScore = 0;
         _midScore = prev.toDouble();
         _toScore = curr.toDouble();
-        _tubeCtrl.duration = const Duration(milliseconds: 1950);
+        _tubeCtrl.duration = const Duration(milliseconds: 3800);
       } else {
         _fromScore = 0;
         _midScore = null;
         _toScore = curr.toDouble();
-        _tubeCtrl.duration = Duration(milliseconds: curr > 0 ? 1450 : 800);
+        _tubeCtrl.duration = Duration(milliseconds: curr > 0 ? 2800 : 1100);
       }
     } else {
       _fromScore = (explicitFrom ?? 0).toDouble();
       _midScore = null;
       _toScore = curr.toDouble();
-      _tubeCtrl.duration = const Duration(milliseconds: 1350);
+      _tubeCtrl.duration = const Duration(milliseconds: 2400);
     }
   }
 
@@ -300,7 +315,7 @@ class _EnergyScreenState extends State<EnergyScreen>
                     borderRadius: BorderRadius.circular(24),
                   ),
                   child: AnimatedBuilder(
-                    animation: _tubeCtrl,
+                    animation: Listenable.merge([_tubeCtrl, _rippleCtrl]),
                     builder: (context, _) {
                       final sample = _sampleTube(_tubeCtrl.value);
                       final animScore = sample.score;
@@ -439,7 +454,7 @@ class _EnergyScreenState extends State<EnergyScreen>
                             avgScore: todayAvgScore,
                             animatedScore: animScore,
                             pourDirection: pourDir,
-                            wavePhase: _tubeCtrl.value,
+                            wavePhase: _rippleCtrl.value,
                             showMarkers: _revealAnalysis,
                           ),
                         ],

@@ -800,8 +800,8 @@ void main() {
     expect(find.textContaining('Đang rót năng lượng lên mức'), findsOneWidget);
     expect(find.text(viStrings.energyWeeklyInsights), findsNothing);
 
-    // Finish intro animation -> daily analysis reveals cleanly
-    await tester.pump(const Duration(milliseconds: 1400));
+    // Finish gentle 2.8s intro animation -> daily analysis reveals cleanly
+    await tester.pump(const Duration(milliseconds: 2900));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('Mực năng lượng hiện tại: 350'), findsOneWidget);
     expect(find.text(viStrings.energyWeeklyInsights), findsOneWidget);
@@ -824,7 +824,7 @@ void main() {
     expect(find.text('Đang đo mực nước năng lượng...'), findsOneWidget);
     expect(find.text(viStrings.energyWeeklyInsights), findsNothing);
 
-    await tester.pump(const Duration(milliseconds: 1300));
+    await tester.pump(const Duration(milliseconds: 2500));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.textContaining('Mực năng lượng hiện tại: 150'), findsOneWidget);
     expect(find.text(viStrings.energyWeeklyInsights), findsOneWidget);
