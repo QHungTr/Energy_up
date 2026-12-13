@@ -207,9 +207,17 @@ class _UserAvatarState extends State<UserAvatar>
         child: Text(
           initial,
           style: AppText.serif(
-            size: widget.size * 0.42,
+            size: widget.size * 0.44,
             weight: FontWeight.w700,
             color: Colors.white,
+          ).copyWith(
+            shadows: const [
+              Shadow(
+                color: Color(0x443E322A),
+                blurRadius: 4,
+                offset: Offset(0, 1),
+              ),
+            ],
           ),
         ),
       );
@@ -217,8 +225,15 @@ class _UserAvatarState extends State<UserAvatar>
     return Center(
       child: Icon(
         Icons.spa_rounded,
-        size: widget.iconSize * 0.9,
+        size: widget.iconSize * 0.96,
         color: Colors.white,
+        shadows: const [
+          Shadow(
+            color: Color(0x443E322A),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ],
       ),
     );
   }
@@ -266,7 +281,9 @@ class _UserAvatarState extends State<UserAvatar>
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         gradient: const LinearGradient(
-          colors: [AppColors.lavender2, AppColors.pinkLight],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFC99063), Color(0xFFD99A82)],
         ),
         border: aura != null
             ? Border.all(
@@ -326,33 +343,38 @@ class _UserAvatarState extends State<UserAvatar>
 
     Widget avatarCore = circle;
     if (aura != null) {
-      final rayPad = aura.hasSunbeams ? (size * 0.28) : (size * 0.18);
-      final paintChild = _rayCtrl != null
-          ? AnimatedBuilder(
-              animation: _rayCtrl!,
-              builder: (_, child) => CustomPaint(
-                painter: _AuraRaysPainter(
-                  aura: aura,
-                  avatarRadius: size / 2,
-                  phase: _rayCtrl!.value,
-                ),
-                child: child,
-              ),
-              child: Padding(
-                padding: EdgeInsets.all(rayPad * 0.15),
-                child: circle,
-              ),
-            )
-          : CustomPaint(
+      final maxRayExt = aura.hasSunbeams
+          ? math.max(13.0, size * 0.34)
+          : math.max(8.5, size * 0.22);
+      final totalBox = size + (maxRayExt * 2);
+      Widget buildPainted(double phase) => SizedBox(
+            width: totalBox,
+            height: totalBox,
+            child: CustomPaint(
               painter: _AuraRaysPainter(
                 aura: aura,
                 avatarRadius: size / 2,
-                phase: 0.0,
+                maxRayExt: maxRayExt,
+                phase: phase,
+                foregroundLayer: false,
               ),
-              child: circle,
-            );
+              foregroundPainter: _AuraRaysPainter(
+                aura: aura,
+                avatarRadius: size / 2,
+                maxRayExt: maxRayExt,
+                phase: phase,
+                foregroundLayer: true,
+              ),
+              child: Center(child: circle),
+            ),
+          );
 
-      avatarCore = paintChild;
+      avatarCore = _rayCtrl != null
+          ? AnimatedBuilder(
+              animation: _rayCtrl!,
+              builder: (_, __) => buildPainted(_rayCtrl!.value),
+            )
+          : buildPainted(0.0);
     }
 
     if (aura != null && !widget.showCameraBadge && size >= 38) {
@@ -439,59 +461,64 @@ class _UserAvatarState extends State<UserAvatar>
 class _AuraRaysPainter extends CustomPainter {
   final AuraFrameSpec aura;
   final double avatarRadius;
+  final double maxRayExt;
   final double phase;
+  final bool foregroundLayer;
 
   const _AuraRaysPainter({
     required this.aura,
     required this.avatarRadius,
+    required this.maxRayExt,
     required this.phase,
+    required this.foregroundLayer,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
-    final baseR = avatarRadius * 0.94;
-    final maxRayExt = aura.hasSunbeams
-        ? math.max(9.0, avatarRadius * 0.44)
-        : math.max(5.5, avatarRadius * 0.25);
-
-    // Outer luminous corona halo
-    final coronaPaint = Paint()
-      ..shader = RadialGradient(
-        colors: [
-          aura.glowColor.withOpacity(aura.hasSunbeams ? 0.45 : 0.26),
-          aura.colors.first.withOpacity(aura.hasSunbeams ? 0.24 : 0.12),
-          Colors.transparent,
-        ],
-        stops: const [0.45, 0.78, 1.0],
-      ).createShader(
-        Rect.fromCircle(center: center, radius: baseR + maxRayExt * 1.1),
-      );
-    canvas.drawCircle(center, baseR + maxRayExt * 1.05, coronaPaint);
-
-    final count = aura.rayCount;
+    final rimR = avatarRadius * 0.99;
     final rot = phase * math.pi * 2;
+    final count = aura.rayCount;
 
+    if (!foregroundLayer) {
+      // Soft wide aura halo behind the avatar
+      final coronaPaint = Paint()
+        ..shader = RadialGradient(
+          colors: [
+            aura.glowColor.withOpacity(aura.hasSunbeams ? 0.50 : 0.30),
+            aura.colors.first.withOpacity(aura.hasSunbeams ? 0.26 : 0.14),
+            Colors.transparent,
+          ],
+          stops: const [0.42, 0.76, 1.0],
+        ).createShader(
+          Rect.fromCircle(center: center, radius: rimR + maxRayExt * 1.15),
+        );
+      canvas.drawCircle(center, rimR + maxRayExt * 1.05, coronaPaint);
+      return;
+    }
+
+    // Crisp outward radiating light beams / 500+ sunbeams painted ABOVE boxShadow blur
+    // starting cleanly from the outer rim radius outward so they never cover the face.
     for (var i = 0; i < count; i++) {
       final isPrimary = i.isEven;
       final angle = rot + (i * 2 * math.pi / count);
-      final rayLen = isPrimary ? maxRayExt : maxRayExt * 0.62;
-      final outerR = baseR + rayLen;
-      final halfBaseAngle = aura.hasSunbeams
-          ? (isPrimary ? 0.14 : 0.085)
-          : (isPrimary ? 0.11 : 0.07);
+      final rayLen = isPrimary ? maxRayExt : maxRayExt * 0.56;
+      final outerR = rimR + rayLen;
+      final halfSpanRad = aura.hasSunbeams
+          ? (isPrimary ? 0.125 : 0.075)
+          : (isPrimary ? 0.095 : 0.055);
 
       final tip = Offset(
         center.dx + math.cos(angle) * outerR,
         center.dy + math.sin(angle) * outerR,
       );
       final leftBase = Offset(
-        center.dx + math.cos(angle - halfBaseAngle) * (baseR * 0.92),
-        center.dy + math.sin(angle - halfBaseAngle) * (baseR * 0.92),
+        center.dx + math.cos(angle - halfSpanRad) * rimR,
+        center.dy + math.sin(angle - halfSpanRad) * rimR,
       );
       final rightBase = Offset(
-        center.dx + math.cos(angle + halfBaseAngle) * (baseR * 0.92),
-        center.dy + math.sin(angle + halfBaseAngle) * (baseR * 0.92),
+        center.dx + math.cos(angle + halfSpanRad) * rimR,
+        center.dy + math.sin(angle + halfSpanRad) * rimR,
       );
 
       final path = Path()
@@ -500,42 +527,46 @@ class _AuraRaysPainter extends CustomPainter {
         ..lineTo(rightBase.dx, rightBase.dy)
         ..close();
 
-      final colorA = aura.colors[i % aura.colors.length];
-      final beamColor = aura.hasSunbeams && isPrimary
-          ? const Color(0xFFFFD54F)
-          : colorA;
+      final beamColor = aura.hasSunbeams
+          ? (aura.minScore >= 600
+              ? aura.colors[i % aura.colors.length]
+              : (isPrimary
+                  ? const Color(0xFFE68A00)
+                  : const Color(0xFFFFB300)))
+          : aura.glowColor;
 
+      final startPt = Offset(
+        center.dx + math.cos(angle) * rimR,
+        center.dy + math.sin(angle) * rimR,
+      );
       final rayPaint = Paint()
         ..shader = LinearGradient(
           begin: Alignment.center,
           end: Alignment(math.cos(angle), math.sin(angle)),
           colors: [
-            beamColor.withOpacity(aura.hasSunbeams ? 0.85 : 0.62),
-            beamColor.withOpacity(aura.hasSunbeams ? 0.16 : 0.06),
+            beamColor.withOpacity(aura.hasSunbeams ? 0.94 : 0.78),
+            beamColor.withOpacity(aura.hasSunbeams ? 0.35 : 0.18),
           ],
-        ).createShader(Rect.fromCircle(center: center, radius: outerR));
+        ).createShader(Rect.fromPoints(startPt, tip));
 
       canvas.drawPath(path, rayPaint);
 
-      // Sharp bright core spine for crisp sunbeam look (especially 500+)
-      if (isPrimary) {
-        final spinePaint = Paint()
-          ..color = (aura.hasSunbeams
-                  ? const Color(0xFFFFF59D)
-                  : Colors.white)
-              .withOpacity(aura.hasSunbeams ? 0.86 : 0.45)
-          ..strokeWidth = aura.hasSunbeams ? 1.8 : 1.1
-          ..strokeCap = StrokeCap.round;
-        final innerStart = Offset(
-          center.dx + math.cos(angle) * baseR,
-          center.dy + math.sin(angle) * baseR,
-        );
-        final spineEnd = Offset(
-          center.dx + math.cos(angle) * (baseR + rayLen * 0.86),
-          center.dy + math.sin(angle) * (baseR + rayLen * 0.86),
-        );
-        canvas.drawLine(innerStart, spineEnd, spinePaint);
-      }
+      // Sharp glowing core needle along each beam
+      final needlePaint = Paint()
+        ..color = (aura.hasSunbeams
+                ? (aura.minScore >= 600
+                    ? const Color(0xFFFFE57F)
+                    : const Color(0xFFFFC107))
+                : aura.glowColor)
+            .withOpacity(
+                isPrimary ? (aura.hasSunbeams ? 0.95 : 0.85) : 0.65)
+        ..strokeWidth = isPrimary ? (aura.hasSunbeams ? 2.0 : 1.5) : 1.1
+        ..strokeCap = StrokeCap.round;
+      final needleEnd = Offset(
+        center.dx + math.cos(angle) * (rimR + rayLen * 0.92),
+        center.dy + math.sin(angle) * (rimR + rayLen * 0.92),
+      );
+      canvas.drawLine(startPt, needleEnd, needlePaint);
     }
   }
 
@@ -543,5 +574,6 @@ class _AuraRaysPainter extends CustomPainter {
   bool shouldRepaint(covariant _AuraRaysPainter oldDelegate) =>
       oldDelegate.phase != phase ||
       oldDelegate.aura.minScore != aura.minScore ||
-      oldDelegate.avatarRadius != avatarRadius;
+      oldDelegate.avatarRadius != avatarRadius ||
+      oldDelegate.foregroundLayer != foregroundLayer;
 }
