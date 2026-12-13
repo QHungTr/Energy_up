@@ -12,7 +12,7 @@ class ApiConfig {
       String.fromEnvironment('RAG_BASE_URL', defaultValue: '');
   static const String _envCloudApiUrl = String.fromEnvironment(
     'CLOUD_API_URL',
-    defaultValue: 'https://energyup-doctor.netlify.app',
+    defaultValue: 'https://energyup-api.vercel.app',
   );
   static const String _envCloudTtsUrl = String.fromEnvironment(
     'CLOUD_TTS_URL',
@@ -23,7 +23,7 @@ class ApiConfig {
     defaultValue: 'https://energyup-doctor.netlify.app/.netlify/functions/chat',
   );
 
-  /// Live Netlify Cloud Auth & MongoDB Atlas Sync API URL.
+  /// Live Cloud Auth, Friends & MongoDB Atlas Sync API URL (Vercel).
   static String get cloudApiUrl => normalize(_envCloudApiUrl);
 
   /// Public HTTPS female MP3 TTS endpoint (Netlify Function) used when local

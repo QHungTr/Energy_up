@@ -32673,7 +32673,7 @@ return s},
 aVL(a,b,c){var s=null
 return c.a(A.b7b(a,b,s,s,s,s))},
 b40(){if(B.d.av("").length!==0)return A.hP("")
-return A.hP("https://energyup-doctor.netlify.app")},
+return A.hP("https://energyup-api.vercel.app")},
 aPE(){if(B.d.av("").length!==0)return A.hP("")
 return"http://localhost:8000"},
 hP(a){var s=B.d.av(a)
@@ -58138,7 +58138,7 @@ case 3:o=A.hP(h)
 n=o.toLowerCase()
 if(A.aRD())m=B.d.bO(n,"http://localhost")||B.d.bO(n,"http://127.0.0.1")
 else m=!1
-s=!m?5:7
+s=!m&&n!=="https://energyup-doctor.netlify.app"?5:7
 break
 case 5:q.k2=o
 l=q.b

@@ -442,6 +442,9 @@ router.patch('/me', requireAuth, async (req, res, next) => {
     ) {
       updates.avatar = req.body.avatar;
     }
+    if (typeof req.body.shareScore === 'boolean') {
+      updates.shareScore = req.body.shareScore;
+    }
 
     const user = await User.findByIdAndUpdate(
       req.userId,

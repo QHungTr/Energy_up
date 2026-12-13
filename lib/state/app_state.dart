@@ -254,7 +254,8 @@ class AppState extends ChangeNotifier {
       final isStaleLocalhost = WebSpeechBridge.isPublicHttps &&
           (low.startsWith('http://localhost') ||
               low.startsWith('http://127.0.0.1'));
-      if (!isStaleLocalhost) {
+      final isLegacyNetlify = low == 'https://energyup-doctor.netlify.app';
+      if (!isStaleLocalhost && !isLegacyNetlify) {
         _apiBaseUrl = normalized;
         _api.baseUrl = _apiBaseUrl;
       } else {
