@@ -9,6 +9,8 @@ enum CompanionEmotion {
   dance,
   sad,
   cry,
+  frustrated,
+  worried,
   care,
   love,
   surprise,
@@ -28,6 +30,10 @@ extension CompanionEmotionX on CompanionEmotion {
         return 'sad';
       case CompanionEmotion.cry:
         return 'cry';
+      case CompanionEmotion.frustrated:
+        return 'frustrated';
+      case CompanionEmotion.worried:
+        return 'worried';
       case CompanionEmotion.care:
         return 'care';
       case CompanionEmotion.love:
@@ -53,6 +59,12 @@ extension CompanionEmotionX on CompanionEmotion {
         return vi ? 'Đồng cảm · Rưng rưng' : 'Tearful empathy';
       case CompanionEmotion.sad:
         return vi ? 'Buồn · Lắng nghe sâu' : 'Gentle sadness';
+      case CompanionEmotion.frustrated:
+        return vi
+            ? 'Bực tức · Quá tải công việc'
+            : 'Frustrated · Overworked';
+      case CompanionEmotion.worried:
+        return vi ? 'Lo lắng · Bất an' : 'Worried · Anxious';
       case CompanionEmotion.care:
         return vi ? 'Dịu dàng · An ủi' : 'Warm comfort';
       case CompanionEmotion.love:
@@ -90,8 +102,16 @@ class ConversationEmotionAnalyzer {
     r'(khóc|nước mắt|òa khóc|bật khóc|buồn quá|tủi thân|đau lòng|tan nát|chia tay|mất mát|tang|thất tình|tuyệt vọng|cô đơn quá|bế tắc|chịu không nổi|khổ quá|cry|crying|tears|sobbing|heartbroken|devastated|grief|hopeless|miserable|feel like crying|:\(|T_T|😭|😢)',
   );
 
+  static final _frustratedPattern = RegExp(
+    r'(bực tức|bực mình|bực bội|tức giận|tức quá|cáu quá|cáu|ức chế|quá tải|làm việc quá nhiều|làm quá nhiều|làm suốt|tăng ca|ot suốt|chạy deadline|ngập đầu|phát điên|kiệt vì việc|frustrated|overworked|working too much|too much work|angry|annoyed|mad|fed up|pissed|irritated|😤|😡|🤬)',
+  );
+
+  static final _worriedPattern = RegExp(
+    r'(lo lắng|lo quá|lo âu|bất an|hồi hộp|nơm nớp|không yên|bồn chồn|sợ quá|sợ hãi|áp lực quá|hoang mang|rối bời|worried|anxious|anxiety|nervous|uneasy|scared|afraid|panicking|😰|😟|😨)',
+  );
+
   static final _sadPattern = RegExp(
-    r'(buồn|chán|nản|trống rỗng|thất vọng|cô đơn|mất hứng|tụt mood|hụt hẫng|lo âu|u buồn|sad|down|lonely|upset|unhappy|depressed|blue|discouraged|disappointed)',
+    r'(buồn|chán|nản|trống rỗng|thất vọng|cô đơn|mất hứng|tụt mood|hụt hẫng|u buồn|sad|down|lonely|upset|unhappy|depressed|blue|discouraged|disappointed)',
   );
 
   static final _joyDancePattern = RegExp(
@@ -111,7 +131,7 @@ class ConversationEmotionAnalyzer {
   );
 
   static final _carePattern = RegExp(
-    r'(mệt|đuối|uể oải|kiệt sức|căng thẳng|stress|áp lực|lo lắng|mất ngủ|khó ngủ|nhức đầu|chóng mặt|oải|tired|exhausted|stressed|anxious|overwhelmed|insomnia|burnout)',
+    r'(mệt|đuối|uể oải|kiệt sức|căng thẳng|stress|áp lực|mất ngủ|khó ngủ|nhức đầu|chóng mặt|oải|tired|exhausted|stressed|overwhelmed|insomnia|burnout)',
   );
 
   static final _checkPattern = RegExp(
@@ -136,6 +156,16 @@ class ConversationEmotionAnalyzer {
     // Check explicit expressive triggers on the user's current words first!
     if (_cryPattern.hasMatch(u) || serverEmote == 'cry') {
       return CompanionEmotion.cry;
+    }
+    if (_frustratedPattern.hasMatch(u) ||
+        serverEmote == 'frustrated' ||
+        serverEmote == 'angry') {
+      return CompanionEmotion.frustrated;
+    }
+    if (_worriedPattern.hasMatch(u) ||
+        serverEmote == 'worried' ||
+        serverEmote == 'anxious') {
+      return CompanionEmotion.worried;
     }
     if (_joyDancePattern.hasMatch(u) || serverEmote == 'dance') {
       return CompanionEmotion.dance;
@@ -358,6 +388,8 @@ class CompanionPersona {
 
     if (emotion == CompanionEmotion.cry ||
         emotion == CompanionEmotion.sad ||
+        emotion == CompanionEmotion.worried ||
+        emotion == CompanionEmotion.frustrated ||
         emotion == CompanionEmotion.care ||
         emotion == CompanionEmotion.love) {
       w = (w + step * 1.4).clamp(0.15, 0.98);

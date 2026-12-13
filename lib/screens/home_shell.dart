@@ -3,9 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../i18n/strings.dart';
 import '../models/check_in.dart';
+import '../models/hawkins.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
+import '../widgets/chibi_messenger_bubble.dart';
 import 'check_in_flow.dart';
 import 'close_the_day.dart';
 import 'energy_screen.dart';
@@ -29,6 +31,7 @@ class _HomeShellState extends State<HomeShell>
     with SingleTickerProviderStateMixin {
   int _index = 0;
   int _energyVisitSeq = 0;
+  String? _dismissedBubbleKey;
   late final AnimationController _transitionController;
   late final Animation<double> _fade;
   late final Animation<Offset> _slide;
@@ -89,6 +92,17 @@ class _HomeShellState extends State<HomeShell>
     final vi = app.lang == Lang.vi;
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 860;
+    final todayLogs = app.todayCheckIns;
+    final rawAvg = getDailyEnergy(todayLogs);
+    final effectiveTodayScore = todayLogs.isNotEmpty
+        ? (rawAvg > 0 ? rawAvg : todayLogs.last.score)
+        : 0;
+    final bubbleKey = '${todayLogs.length}_$effectiveTodayScore';
+    final showMessengerBubble = todayLogs.isNotEmpty &&
+        effectiveTodayScore > 0 &&
+        effectiveTodayScore < 200 &&
+        _index != 5 &&
+        _dismissedBubbleKey != bubbleKey;
 
     final screens = [
       TodayScreen(
@@ -123,13 +137,32 @@ class _HomeShellState extends State<HomeShell>
       ),
     );
 
+    Widget wrapWithMessengerBubble(Widget shell) {
+      if (!showMessengerBubble) return shell;
+      return Stack(
+        children: [
+          shell,
+          ChibiMessengerBubble(
+            lowScore: effectiveTodayScore,
+            latestCheckIn: todayLogs.last,
+            doctorName: app.doctorDisplayName(isVi: vi),
+            vi: vi,
+            onOpenCompanion: () => _goToTab(5),
+            onDismiss: () => setState(() => _dismissedBubbleKey = bubbleKey),
+          ),
+        ],
+      );
+    }
+
     if (!isDesktop) {
-      return Scaffold(
-        backgroundColor: AppColors.canvas,
-        body: content,
-        bottomNavigationBar: BottomNav(
-          activeIndex: _index,
-          onTap: _goToTab,
+      return wrapWithMessengerBubble(
+        Scaffold(
+          backgroundColor: AppColors.canvas,
+          body: content,
+          bottomNavigationBar: BottomNav(
+            activeIndex: _index,
+            onTap: _goToTab,
+          ),
         ),
       );
     }
@@ -138,7 +171,8 @@ class _HomeShellState extends State<HomeShell>
         ? app.user!.name
         : (vi ? 'Bạn đồng hành' : 'Companion');
 
-    return Scaffold(
+    return wrapWithMessengerBubble(
+      Scaffold(
       backgroundColor: const Color(0xFFF3EBDD),
       body: Container(
         decoration: const BoxDecoration(
@@ -190,6 +224,7 @@ class _HomeShellState extends State<HomeShell>
           ),
         ),
       ),
+    ),
     );
   }
 }

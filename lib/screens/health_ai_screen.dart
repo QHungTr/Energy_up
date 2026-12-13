@@ -708,6 +708,16 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       reply = vi
           ? '$friendName ơi, nếu hôm nay có chuyện làm bạn tủi thân hay muốn khóc thì cứ tựa vào mình một chút nhé. Mình ở đây lặng lẽ nghe và thương bạn lắm.'
           : '$friendName, if today feels heavy or makes you want to cry, it is completely okay. I am right here feeling with you and listening gently.';
+    } else if (emote == 'frustrated' || emote == 'angry') {
+      nextEmotion = CompanionEmotion.frustrated;
+      reply = vi
+          ? '$friendName ơi, làm việc quá sức làm bạn bực tức và kiệt năng lượng rồi đúng không? Tạm đặt công việc xuống 5 phút uống ngụm nước mát và hít sâu xả hơi cùng mình nha!'
+          : 'Working non-stop really wears you down and makes everything feel frustrating, $friendName! Step back for five minutes, sip some water, and breathe with me.';
+    } else if (emote == 'worried' || emote == 'anxious') {
+      nextEmotion = CompanionEmotion.worried;
+      reply = vi
+          ? 'Mình thấy $friendName đang có điều lo lắng trong lòng nè... Đừng ôm một mình nhé, kể mình nghe xem điều gì đang làm bạn bất an để hai đứa cùng gỡ từ từ nào!'
+          : 'I can feel you carrying a lot of worry right now, $friendName. Do not carry it alone—tell me what is making you anxious and we will untangle it together.';
     } else if (emote == 'love') {
       nextEmotion = CompanionEmotion.love;
       reply = vi
@@ -1554,6 +1564,16 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
       ans = vi
           ? 'Dấu hiệu này không nên chủ quan đâu bạn ơi, bạn ghé cơ sở y tế gần nhất kiểm tra ngay cho yên tâm nhé.'
           : 'Please do not brush that off—get checked at the nearest clinic right away so you stay safe.';
+    } else if (inferred == CompanionEmotion.frustrated) {
+      emote = 'frustrated';
+      ans = vi
+          ? 'Trời ơi nghe bạn làm việc ngập đầu mà mình cũng bực thay luôn á!$recallHintVi Tạm rời màn hình 5 phút thả lỏng vai gáy đi nha, công việc còn đó chứ sức khỏe là của bạn đó!'
+          : 'No wonder you feel frustrated carrying all that workload!$recallHintEn Please step away from your desk for five minutes to unwind your shoulders—your well-being comes first!';
+    } else if (inferred == CompanionEmotion.worried) {
+      emote = 'worried';
+      ans = vi
+          ? 'Nghe bạn nói mà mình cũng lo theo nè, hít vào thật sâu thở ra thật chậm cùng mình một nhịp nha.$recallHintVi Điều gì làm bạn bồn chồn nhất lúc này, kể mình nghe đi?'
+          : 'I hear how worried you sound—let us take one slow, steady breath together right now.$recallHintEn What is weighing on your mind the most?';
     } else if (inferred == CompanionEmotion.cry || inferred == CompanionEmotion.sad) {
       emote = inferred.wireKey;
       ans = vi
@@ -3020,15 +3040,24 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                                                 _chibiEmotion ==
                                                     CompanionEmotion.sad)
                                             ? const Color(0xFF3E78C9)
-                                            : (_chibiEmotion ==
-                                                        CompanionEmotion
-                                                            .dance ||
-                                                    _chibiEmotion ==
-                                                        CompanionEmotion.joy ||
-                                                    _chibiEmotion ==
-                                                        CompanionEmotion.love)
-                                                ? const Color(0xFFD65187)
-                                                : AppColors.teal,
+                                            : _chibiEmotion ==
+                                                    CompanionEmotion.frustrated
+                                                ? const Color(0xFFD95B38)
+                                                : _chibiEmotion ==
+                                                        CompanionEmotion.worried
+                                                    ? const Color(0xFFC47B24)
+                                                    : (_chibiEmotion ==
+                                                                CompanionEmotion
+                                                                    .dance ||
+                                                            _chibiEmotion ==
+                                                                CompanionEmotion
+                                                                    .joy ||
+                                                            _chibiEmotion ==
+                                                                CompanionEmotion
+                                                                    .love)
+                                                        ? const Color(
+                                                            0xFFD65187)
+                                                        : AppColors.teal,
                                       ),
                                     ),
                                   Text(

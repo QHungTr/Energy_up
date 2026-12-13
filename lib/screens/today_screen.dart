@@ -568,19 +568,45 @@ class TodayScreen extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                if (onEditCheckIn != null)
+            SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  if (onEditCheckIn != null)
+                    TextButton.icon(
+                      onPressed: () => onEditCheckIn!(latest),
+                      icon: const Icon(Icons.refresh_rounded,
+                          size: 15, color: AppColors.gold),
+                      label: Text(
+                        isVi ? 'Chọn lại / Đổi' : 'Re-pick / Edit',
+                        style: AppText.sans(
+                          size: 12,
+                          weight: FontWeight.w600,
+                          color: AppColors.gold,
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
                   TextButton.icon(
-                    onPressed: () => onEditCheckIn!(latest),
-                    icon: const Icon(Icons.refresh_rounded,
-                        size: 15, color: AppColors.gold),
+                    onPressed: () => _confirmDiscardAllTodayCheckIns(
+                        context, checkIns.length, isVi),
+                    icon: const Icon(Icons.delete_outline_rounded,
+                        size: 15, color: AppColors.pink),
                     label: Text(
-                      isVi ? 'Chọn lại / Đổi' : 'Re-pick / Edit',
+                      isVi ? 'Bỏ ghi nhận' : 'Discard today',
                       style: AppText.sans(
                         size: 12,
                         weight: FontWeight.w600,
-                        color: AppColors.gold,
+                        color: AppColors.pink,
                       ),
                     ),
                     style: TextButton.styleFrom(
@@ -590,28 +616,8 @@ class TodayScreen extends StatelessWidget {
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                   ),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: () => _confirmDiscardAllTodayCheckIns(
-                      context, checkIns.length, isVi),
-                  icon: const Icon(Icons.delete_outline_rounded,
-                      size: 15, color: AppColors.pink),
-                  label: Text(
-                    isVi ? 'Bỏ ghi nhận' : 'Discard today',
-                    style: AppText.sans(
-                      size: 12,
-                      weight: FontWeight.w600,
-                      color: AppColors.pink,
-                    ),
-                  ),
-                  style: TextButton.styleFrom(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),

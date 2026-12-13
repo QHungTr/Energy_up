@@ -111,6 +111,8 @@
       <button class="emote-btn" id="btnWave" type="button">👋 Chào</button>
       <button class="emote-btn" id="btnDance" type="button">😄 Vui nhảy</button>
       <button class="emote-btn" id="btnCry" type="button">😢 Rưng rưng</button>
+      <button class="emote-btn" id="btnFrustrated" type="button">😤 Bực tức</button>
+      <button class="emote-btn" id="btnWorried" type="button">😟 Lo lắng</button>
       <button class="emote-btn" id="btnCheck" type="button">🩺 Hỏi thăm</button>
       <button class="emote-btn" id="btnReset" type="button">🔄 360°</button>
     </div>
@@ -125,16 +127,20 @@
     const btnWave = document.getElementById('btnWave');
     const btnDance = document.getElementById('btnDance');
     const btnCry = document.getElementById('btnCry');
+    const btnFrustrated = document.getElementById('btnFrustrated');
+    const btnWorried = document.getElementById('btnWorried');
     const btnCheck = document.getElementById('btnCheck');
     const btnReset = document.getElementById('btnReset');
 
-    let mood = 'idle'; // idle | listening | thinking | speaking | happy | dance | sad | cry | care | love | surprise | check | alert
-    let emotion = 'neutral'; // neutral | happy | dance | sad | cry | care | love | surprise | check | alert
+    let mood = 'idle'; // idle | listening | thinking | speaking | happy | dance | sad | cry | frustrated | worried | care | love | surprise | check | alert
+    let emotion = 'neutral'; // neutral | happy | dance | sad | cry | frustrated | worried | care | love | surprise | check | alert
     let lang = 'vi';
     let doctorName = '';
     let waveTimer = 0;
     let danceTimer = 0;
     let cryTimer = 0;
+    let frustratedTimer = 0;
+    let worriedTimer = 0;
     let loveTimer = 0;
     let surpriseTimer = 0;
     let checkTimer = 0;
@@ -210,6 +216,8 @@
       // Soft rosy anime cheeks (with pastel glow or tiny hearts for love)
       const isHappyExpr = expr === 'happy' || expr === 'dance' || expr === 'happySpeak' || expr === 'love';
       const isSadExpr = expr === 'sad' || expr === 'cry' || expr === 'crySpeak';
+      const isFrustratedExpr = expr === 'frustrated' || expr === 'frustratedSpeak';
+      const isWorriedExpr = expr === 'worried' || expr === 'worriedSpeak';
       for (const side of [-1, 1]) {
         const bx = cx + side * 114;
         const by = 308;
@@ -251,13 +259,29 @@
         }
       }
 
-      // Expressive Eyebrows (joy raised, sad/cry inner-up worried, surprise arched high)
+      // Expressive Eyebrows (joy raised, sad/cry/worried inner-up, frustrated steep V-fury, surprise high)
       ctx.strokeStyle = '#363D52';
       ctx.lineWidth = 6.5;
       ctx.lineCap = 'round';
       for (const side of [-1, 1]) {
         const ex = cx + side * eyeDX;
-        if (isSadExpr || expr === 'care') {
+        if (isFrustratedExpr) {
+          // Steep angry furrowed V-brows pointing down toward center nose!
+          ctx.strokeStyle = '#2B3042';
+          ctx.lineWidth = 8.0;
+          ctx.beginPath();
+          ctx.moveTo(ex - side * 30, 214);
+          ctx.quadraticCurveTo(ex, 200, ex + side * 28, 186);
+          ctx.stroke();
+        } else if (isWorriedExpr) {
+          // Steeply upturned inner worried brows
+          ctx.strokeStyle = '#363D52';
+          ctx.lineWidth = 6.8;
+          ctx.beginPath();
+          ctx.moveTo(ex - side * 28, 184);
+          ctx.quadraticCurveTo(ex, 192, ex + side * 28, 212);
+          ctx.stroke();
+        } else if (isSadExpr || expr === 'care') {
           const droop = expr === 'cry' || expr === 'crySpeak' ? 14 : 9;
           ctx.beginPath();
           ctx.moveTo(ex - side * 26, 194 - droop * 0.45);
@@ -270,6 +294,38 @@
           ctx.quadraticCurveTo(ex, 189 + lift, ex + 26, 201 + lift);
           ctx.stroke();
         }
+      }
+
+      // Red anime anger vein mark (💢) for overworked frustration, or sweat drop (💧) for worried
+      if (isFrustratedExpr) {
+        const ax = cx + 128;
+        const ay = 188;
+        ctx.strokeStyle = '#E04D4D';
+        ctx.lineWidth = 5.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ax - 12, ay - 4);
+        ctx.quadraticCurveTo(ax - 4, ay - 4, ax - 4, ay - 12);
+        ctx.moveTo(ax + 12, ay - 4);
+        ctx.quadraticCurveTo(ax + 4, ay - 4, ax + 4, ay - 12);
+        ctx.moveTo(ax - 12, ay + 4);
+        ctx.quadraticCurveTo(ax - 4, ay + 4, ax - 4, ay + 12);
+        ctx.moveTo(ax + 12, ay + 4);
+        ctx.quadraticCurveTo(ax + 4, ay + 4, ax + 4, ay + 12);
+        ctx.stroke();
+      } else if (isWorriedExpr) {
+        const sx = cx + 130;
+        const sy = 204;
+        ctx.fillStyle = 'rgba(130, 206, 255, 0.92)';
+        ctx.beginPath();
+        ctx.moveTo(sx, sy - 16);
+        ctx.quadraticCurveTo(sx + 13, sy + 2, sx, sy + 14);
+        ctx.quadraticCurveTo(sx - 13, sy + 2, sx, sy - 16);
+        ctx.fill();
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(sx - 3, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       // Eyes per expression
@@ -402,6 +458,44 @@
         ctx.beginPath();
         ctx.ellipse(cx, 334, 11, 6, 0, 0, Math.PI * 2);
         ctx.fill();
+      } else if (expr === 'frustratedSpeak') {
+        ctx.fillStyle = '#D14B4B';
+        ctx.beginPath();
+        ctx.ellipse(cx, 328, 17, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(cx - 10, 325);
+        ctx.lineTo(cx + 10, 325);
+        ctx.stroke();
+      } else if (expr === 'frustrated') {
+        // Clenched / puffy zig-zag annoyed frown
+        ctx.strokeStyle = '#C44545';
+        ctx.lineWidth = 6.0;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - 20, 330);
+        ctx.lineTo(cx - 9, 322);
+        ctx.lineTo(cx, 330);
+        ctx.lineTo(cx + 9, 322);
+        ctx.lineTo(cx + 20, 330);
+        ctx.stroke();
+      } else if (expr === 'worriedSpeak') {
+        ctx.fillStyle = '#C96672';
+        ctx.beginPath();
+        ctx.ellipse(cx, 329, 11, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (expr === 'worried') {
+        // Anxious trembling wavy ~ mouth
+        ctx.strokeStyle = '#B8626B';
+        ctx.lineWidth = 5.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - 18, 328);
+        ctx.quadraticCurveTo(cx - 9, 320, cx, 328);
+        ctx.quadraticCurveTo(cx + 9, 336, cx + 18, 328);
+        ctx.stroke();
       } else if (expr === 'crySpeak') {
         ctx.fillStyle = '#C96672';
         ctx.beginPath();
@@ -465,6 +559,10 @@
       crySpeak: createFaceTexture('crySpeak'),
       love: createFaceTexture('love'),
       surprise: createFaceTexture('surprise'),
+      frustrated: createFaceTexture('frustrated'),
+      frustratedSpeak: createFaceTexture('frustratedSpeak'),
+      worried: createFaceTexture('worried'),
+      worriedSpeak: createFaceTexture('worriedSpeak'),
     };
 
     // TFT Arena Pedestal Texture (delicate jade rune ring)
@@ -932,6 +1030,14 @@
       } else if (name === 'cry' || name === 'sad') {
         cryTimer = 3.8;
         danceTimer = 0;
+      } else if (name === 'frustrated' || name === 'angry') {
+        frustratedTimer = 3.6;
+        hopTimer = 0.35;
+        danceTimer = 0;
+        cryTimer = 0;
+      } else if (name === 'worried' || name === 'anxious') {
+        worriedTimer = 3.6;
+        danceTimer = 0;
       } else if (name === 'love') {
         loveTimer = 2.6;
         hopTimer = 0.45;
@@ -953,6 +1059,8 @@
     btnWave.addEventListener('click', (e) => { e.stopPropagation(); fireEmote('wave', true); });
     btnDance.addEventListener('click', (e) => { e.stopPropagation(); fireEmote('dance', true); });
     btnCry.addEventListener('click', (e) => { e.stopPropagation(); fireEmote('cry', true); });
+    btnFrustrated.addEventListener('click', (e) => { e.stopPropagation(); fireEmote('frustrated', true); });
+    btnWorried.addEventListener('click', (e) => { e.stopPropagation(); fireEmote('worried', true); });
     btnCheck.addEventListener('click', (e) => { e.stopPropagation(); fireEmote('check', true); });
     btnReset.addEventListener('click', (e) => { e.stopPropagation(); fireEmote('reset', false); });
 
@@ -1018,6 +1126,8 @@
           dance: `${doc} cười nhảy cổ vũ bạn!`,
           sad: `${doc} lắng nghe nỗi buồn...`,
           cry: `${doc} rưng rưng đồng cảm`,
+          frustrated: `${doc} đồng cảm nỗi bực tức quá tải!`,
+          worried: `${doc} đang lo lắng cho bạn nè...`,
           love: `${doc} mến bạn lắm!`,
           surprise: `${doc} ngạc nhiên lắng nghe!`,
           care: `Thở chậm cùng ${doc}`,
@@ -1041,6 +1151,8 @@
           dance: `${doc} jumps with joy!`,
           sad: `${doc} feels sad with you...`,
           cry: `${doc} sheds empathetic tears`,
+          frustrated: `${doc} feels your overwork frustration!`,
+          worried: `${doc} is worried for you...`,
           love: `${doc} sends warm care!`,
           surprise: `${doc} looks surprised!`,
           care: `Breathe gently with ${doc}`,
@@ -1055,6 +1167,8 @@
       btnWave.textContent = lang === 'en' ? '👋 Hi' : '👋 Chào';
       btnDance.textContent = lang === 'en' ? '😄 Dance' : '😄 Vui nhảy';
       btnCry.textContent = lang === 'en' ? '😢 Cry' : '😢 Rưng rưng';
+      btnFrustrated.textContent = lang === 'en' ? '😤 Overworked' : '😤 Bực tức';
+      btnWorried.textContent = lang === 'en' ? '😟 Worried' : '😟 Lo lắng';
       btnCheck.textContent = lang === 'en' ? '🩺 Check-in' : '🩺 Hỏi thăm';
       btnReset.textContent = '🔄 360°';
 
@@ -1068,6 +1182,8 @@
         love: 0xEC7FA9,
         sad: 0x5A95E2,
         cry: 0x4E8BE0,
+        frustrated: 0xE86F38,
+        worried: 0xD88B36,
         surprise: 0xE89B3C,
         care: 0x5E9E72,
         check: 0x5E9E72,
@@ -1090,6 +1206,8 @@
           if (mood === 'happy' || mood === 'wave') fireEmote('wave', false);
           if (mood === 'dance') fireEmote('dance', false);
           if ((mood === 'cry' || mood === 'sad') && prevMood !== mood) fireEmote('cry', false);
+          if ((mood === 'frustrated' || mood === 'angry') && prevMood !== mood) fireEmote('frustrated', false);
+          if ((mood === 'worried' || mood === 'anxious') && prevMood !== mood) fireEmote('worried', false);
           if (mood === 'love' && prevMood !== mood) fireEmote('love', false);
           if (mood === 'surprise' && prevMood !== mood) fireEmote('surprise', false);
           if (mood === 'check') fireEmote('check', false);
@@ -1136,6 +1254,8 @@
         danceBounce = Math.abs(Math.sin(t * 8)) * 0.14;
       }
       if (cryTimer > 0) cryTimer = Math.max(0, cryTimer - dt);
+      if (frustratedTimer > 0) frustratedTimer = Math.max(0, frustratedTimer - dt);
+      if (worriedTimer > 0) worriedTimer = Math.max(0, worriedTimer - dt);
       if (loveTimer > 0) loveTimer = Math.max(0, loveTimer - dt);
       if (surpriseTimer > 0) surpriseTimer = Math.max(0, surpriseTimer - dt);
 
@@ -1150,13 +1270,24 @@
 
       const isJoyEmotion = emotion === 'happy' || emotion === 'dance' || emotion === 'love';
       const isSadEmotion = emotion === 'sad' || emotion === 'cry' || cryTimer > 0;
+      const isFrustratedEmotion = emotion === 'frustrated' || mood === 'frustrated' || frustratedTimer > 0;
+      const isWorriedEmotion = emotion === 'worried' || mood === 'worried' || worriedTimer > 0;
       const joyfulSpeakingBounce = (mood === 'speaking' && isJoyEmotion)
         ? Math.abs(Math.sin(t * 7.2)) * 0.08
         : 0;
-      const breathSpeed = mood === 'speaking' ? 5.0 : isSadEmotion ? 1.5 : mood === 'listening' ? 3.2 : 2.1;
+      const breathSpeed = mood === 'speaking'
+        ? 5.0
+        : isFrustratedEmotion
+          ? 4.6
+          : isSadEmotion
+            ? 1.5
+            : (mood === 'listening' || isWorriedEmotion)
+              ? 3.2
+              : 2.1;
       const crySway = isSadEmotion ? Math.sin(t * 2.2) * 0.045 : 0;
+      const frustratedShake = isFrustratedEmotion ? Math.sin(t * 18) * 0.035 : 0;
       bodyGroup.position.y = Math.sin(t * breathSpeed) * 0.025 + hopY + danceBounce + joyfulSpeakingBounce;
-      bodyGroup.rotation.z = danceSway + crySway;
+      bodyGroup.rotation.z = danceSway + crySway + frustratedShake;
 
       // Pedestal gentle magical rotation
       runePad.rotation.z = t * 0.25;
@@ -1177,7 +1308,13 @@
       let headY = lookX * 0.16;
       let headX = targetPitch + lookY * 0.08;
       let headZ = Math.sin(t * 1.2) * 0.035;
-      if (isSadEmotion) {
+      if (isFrustratedEmotion) {
+        headX = 0.08 + Math.sin(t * 9) * 0.03;
+        headZ = Math.sin(t * 12) * 0.06;
+      } else if (isWorriedEmotion) {
+        headX = 0.11 + Math.sin(t * 3.1) * 0.03;
+        headZ = -0.08 + Math.sin(t * 2.4) * 0.06;
+      } else if (isSadEmotion) {
         headX = 0.15 + Math.sin(t * 2.6) * 0.03;
         headZ = 0.09 + Math.sin(t * 2.0) * 0.05;
       } else if (surpriseTimer > 0 || emotion === 'surprise') {
@@ -1210,7 +1347,11 @@
 
       if (mood === 'speaking') {
         const frame = Math.floor(t * 7.5) % 3;
-        if (emotion === 'cry' || cryTimer > 0) {
+        if (isFrustratedEmotion) {
+          setFace(frame === 2 ? 'frustrated' : 'frustratedSpeak');
+        } else if (isWorriedEmotion) {
+          setFace(frame === 2 ? 'worried' : 'worriedSpeak');
+        } else if (emotion === 'cry' || cryTimer > 0) {
           setFace(frame === 2 ? 'cry' : 'crySpeak');
         } else if (emotion === 'sad') {
           setFace(frame === 2 ? 'sad' : 'crySpeak');
@@ -1221,6 +1362,10 @@
         }
       } else if (danceTimer > 0 || waveTimer > 0 || mood === 'happy' || mood === 'dance') {
         setFace('happy');
+      } else if (isFrustratedEmotion) {
+        setFace('frustrated');
+      } else if (isWorriedEmotion) {
+        setFace('worried');
       } else if (cryTimer > 0 || mood === 'cry' || emotion === 'cry') {
         setFace('cry');
       } else if (mood === 'sad' || emotion === 'sad') {
@@ -1253,7 +1398,13 @@
         leftArm.rotation.z = -0.34;
         leftLeg.rotation.x *= 0.85;
         rightLeg.rotation.x *= 0.85;
-      } else if (isSadEmotion) {
+      } else if (isFrustratedEmotion) {
+        // Crossed / tense shaking arms from overwork frustration
+        rightArm.rotation.z = 1.15 + Math.sin(t * 14) * 0.14;
+        leftArm.rotation.z = -1.15 - Math.sin(t * 14) * 0.14;
+        leftLeg.rotation.x *= 0.85;
+        rightLeg.rotation.x *= 0.85;
+      } else if (isWorriedEmotion || isSadEmotion) {
         // Gentle comforting trembling arms tucked inward near heart
         rightArm.rotation.z = 0.72 + Math.sin(t * 3.0) * 0.08;
         leftArm.rotation.z = -0.72 - Math.sin(t * 3.0) * 0.08;

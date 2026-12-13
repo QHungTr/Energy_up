@@ -34,6 +34,7 @@ import 'package:angel/widgets/avatar_crop_dialog.dart';
 import 'package:angel/widgets/avatar_hover_menu.dart';
 import 'package:angel/widgets/bottom_nav.dart';
 import 'package:angel/widgets/chibi_3d_view.dart';
+import 'package:angel/widgets/chibi_messenger_bubble.dart';
 import 'package:angel/widgets/lang_toggle.dart';
 import 'package:angel/widgets/streak_flame.dart';
 import 'package:angel/widgets/user_avatar.dart';
@@ -2099,6 +2100,67 @@ void main() {
     await tester.tap(find.text('Cổ vũ').first);
     await tester.pumpAndSettle();
     expect(manualCheerSent, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      '3D Chibi detects overworked frustration & worry and shows Messenger low-energy bubble in HomeShell',
+      (tester) async {
+    final frustratedMood = ConversationEmotionAnalyzer.analyzeTurn(
+      userText: 'Mình làm việc quá nhiều tăng ca suốt nên bực tức lắm',
+    );
+    expect(frustratedMood, CompanionEmotion.frustrated);
+    expect(frustratedMood.wireKey, 'frustrated');
+
+    final worriedMood = ConversationEmotionAnalyzer.analyzeTurn(
+      userText: 'Hôm nay mình thấy lo lắng bất an quá',
+    );
+    expect(worriedMood, CompanionEmotion.worried);
+    expect(worriedMood.wireKey, 'worried');
+
+    final now = DateTime.now();
+    final todayStr =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+    await state.addCheckIn(
+      CheckIn(
+        id: 'low-msg-bubble-1',
+        date: todayStr,
+        time: '14:20',
+        timeOfDay: 'Afternoon',
+        emotion: 'Tức giận',
+        emotionEmoji: '😤',
+        score: 150,
+        triggers: const ['Công việc'],
+        reflection: 'Làm việc quá sức',
+      ),
+    );
+
+    tester.view.physicalSize = const Size(420, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: HomeShell()),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+
+    expect(find.byType(ChibiMessengerBubble), findsOneWidget);
+    expect(find.byType(MiniChibi3DIcon), findsOneWidget);
+    expect(find.text('Trò chuyện ngay'), findsOneWidget);
+
+    await tester.tap(find.text('Trò chuyện ngay'));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Switched to AI tab (index 5) so floating Messenger bubble hides automatically
+    expect(find.byType(ChibiMessengerBubble), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
