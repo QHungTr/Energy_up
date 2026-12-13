@@ -18,6 +18,7 @@ import 'package:angel/screens/health_ai_screen.dart';
 import 'package:angel/screens/home_shell.dart';
 import 'package:angel/screens/journal_screen.dart';
 import 'package:angel/screens/onboarding_screen.dart';
+import 'package:angel/screens/today_screen.dart';
 import 'package:angel/services/api_service.dart';
 import 'package:angel/services/rag_service.dart';
 import 'package:angel/services/voice_service.dart';
@@ -532,7 +533,7 @@ void main() {
     await state.load();
     await state.login(email: 'hung@example.com', password: 'password123');
 
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(1280, 1200);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
 
@@ -633,5 +634,125 @@ void main() {
         expect(enDetail, contains('Write 10 things'));
       }
     }
+  });
+
+  testWidgets(
+      'TodayScreen requires at least 3 ticked moments before Daily Energy Summary unlocks',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    tester.view.physicalSize = const Size(1280, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    var closeDayOpened = 0;
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: MaterialApp(
+          home: Scaffold(
+            body: TodayScreen(
+              onStartCheckIn: () {},
+              onCloseTheDay: () => closeDayOpened++,
+              onOpenProfile: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final today = dateKey(DateTime.now());
+    // 1 tick -> locked (1/3)
+    await state.addCheckIn(CheckIn(
+      id: 'm1',
+      date: today,
+      time: '08:00',
+      timeOfDay: 'Morning',
+      emotion: 'Joy',
+      emotionEmoji: '',
+      score: 540,
+      triggers: const [],
+      reflection: '',
+    ));
+    await tester.pump();
+    expect(find.text('1/4 đã tick · Cần ≥ 3'), findsOneWidget);
+    expect(find.text('${viStrings.todayCloseTheDay} (1/3)'), findsOneWidget);
+
+    // 2 ticks -> STILL locked (2/3)
+    await state.addCheckIn(CheckIn(
+      id: 'm2',
+      date: today,
+      time: '14:00',
+      timeOfDay: 'Afternoon',
+      emotion: 'Neutral',
+      emotionEmoji: '',
+      score: 250,
+      triggers: const [],
+      reflection: '',
+    ));
+    await tester.pump();
+    expect(find.text('2/4 đã tick · Cần ≥ 3'), findsOneWidget);
+    expect(find.text('${viStrings.todayCloseTheDay} (2/3)'), findsOneWidget);
+
+    // Tapping locked Close the Day shows 3-tick requirement dialog, does NOT open CloseTheDayScreen
+    await tester.tap(find.text('${viStrings.todayCloseTheDay} (2/3)'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(closeDayOpened, 0);
+    expect(find.text('Cần ít nhất 3 tick để tổng kết ngày'), findsOneWidget);
+    await tester.tap(find.text('Đóng'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    // 3rd distinct tick -> unlocks Daily Energy Summary & Close the Day!
+    await state.addCheckIn(CheckIn(
+      id: 'm3',
+      date: today,
+      time: '19:30',
+      timeOfDay: 'Evening',
+      emotion: 'Peace',
+      emotionEmoji: '',
+      score: 600,
+      triggers: const [],
+      reflection: '',
+    ));
+    await tester.pump();
+    expect(find.text('3/4 đã tick · Cần ≥ 3'), findsOneWidget);
+    expect(find.text(viStrings.todayCloseTheDay), findsOneWidget);
+
+    await tester.tap(find.text(viStrings.todayCloseTheDay));
+    await tester.pump();
+    expect(closeDayOpened, 1);
+
+    // CheckInFlow(initialTimeOfDay: 'Night') preserves chosen slot so Night card ticks
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: CheckInFlow(initialTimeOfDay: 'Night')),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text(viStrings.emotionLabel('Shame')));
+    await tester.pump();
+    await tester.tap(find.text(viStrings.emotionContinueWith(viStrings.emotionLabel('Shame'))));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.text(viStrings.triggerSkip));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.text(viStrings.journalSave));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(state.todayCheckIns.any((c) => c.timeOfDay == 'Night'), isTrue);
+    expect(tester.takeException(), isNull);
   });
 }

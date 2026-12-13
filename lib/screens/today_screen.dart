@@ -17,6 +17,7 @@ class TodayScreen extends StatelessWidget {
   final VoidCallback onCloseTheDay;
   final VoidCallback onOpenProfile;
   final void Function(CheckIn)? onEditCheckIn;
+  final void Function(String timeOfDay)? onStartMomentCheckIn;
 
   const TodayScreen({
     super.key,
@@ -24,7 +25,70 @@ class TodayScreen extends StatelessWidget {
     required this.onCloseTheDay,
     required this.onOpenProfile,
     this.onEditCheckIn,
+    this.onStartMomentCheckIn,
   });
+
+  Future<void> _showNeedThreeTicksDialog(
+    BuildContext context,
+    bool isVi,
+    int tickedCount,
+  ) async {
+    final addMore = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.paper,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            const Icon(Icons.check_circle_outline_rounded,
+                color: AppColors.gold, size: 22),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                isVi
+                    ? 'Cần ít nhất 3 tick để tổng kết ngày'
+                    : 'Need at least 3 check-in ticks',
+                style: AppText.serif(size: 18, weight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          isVi
+              ? 'Bạn hiện đã tick $tickedCount/4 khoảnh khắc hôm nay.\n\nHãy ghi nhận & tick đủ ít nhất 3 buổi (Buổi sáng, Buổi chiều, Buổi tối, Trước khi ngủ) để hệ thống tổng kết năng lượng ngày chính xác nhất.'
+              : 'You have ticked $tickedCount/4 moments today.\n\nPlease record at least 3 distinct moments (Morning, Afternoon, Evening, Night) before summarizing your daily energy.',
+          style: AppText.sans(size: 13.5, color: AppColors.textSoft, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              isVi ? 'Đóng' : 'Close',
+              style: AppText.sans(size: 13, color: AppColors.muted),
+            ),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            icon: const Icon(Icons.add_rounded, size: 16),
+            label: Text(
+              isVi ? 'Ghi nhận thêm' : 'Add check-in',
+              style: AppText.sans(
+                  size: 13, weight: FontWeight.w600, color: Colors.white),
+            ),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.lavender,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (addMore == true && context.mounted) {
+      onStartCheckIn();
+    }
+  }
 
   Future<void> _confirmDiscardCheckIn(
     BuildContext context,
@@ -111,6 +175,10 @@ class TodayScreen extends StatelessWidget {
     final rawName = app.user?.name.trim() ?? '';
     final displayName =
         rawName.isNotEmpty ? rawName : (isVi ? 'bạn' : 'friend');
+    final tickedMoments = timeOfDayOrder
+        .where((slot) => checkIns.any((c) => c.timeOfDay == slot))
+        .length;
+    final canSummarizeDay = tickedMoments >= 3;
 
     return PaperBackground(
       tint: const Color(0xFFF7ECDB),
@@ -171,8 +239,8 @@ class TodayScreen extends StatelessWidget {
               _emptyState(context, s)
             else
               ..._content(context, s, isVi, checkIns, currentScore, dailyEnergy,
-                  isAbove, latest!),
-            _gentleMoments(context, s, checkIns),
+                  isAbove, latest!, tickedMoments, canSummarizeDay),
+            _gentleMoments(context, s, isVi, checkIns, tickedMoments),
             const SizedBox(height: 24),
           ],
         ),
@@ -242,7 +310,9 @@ class TodayScreen extends StatelessWidget {
       int currentScore,
       int dailyEnergy,
       bool isAbove,
-      CheckIn latest) {
+      CheckIn latest,
+      int tickedMoments,
+      bool canSummarizeDay) {
     final currentLevel = getLevelForScore(currentScore);
     final scores = checkIns.map((c) => c.score).toList();
     final lowest = scores.reduce((a, b) => a < b ? a : b);
@@ -277,17 +347,16 @@ class TodayScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 2,
                         children: [
                           Text('$currentScore',
                               style: AppText.serif(
                                   size: 36, weight: FontWeight.w600, color: AppColors.text)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text('— ${s.levelName(currentLevel.name)}',
-                                style: AppText.sans(size: 16, color: AppColors.muted)),
-                          ),
+                          Text('— ${s.levelName(currentLevel.name)}',
+                              style: AppText.sans(size: 16, color: AppColors.muted)),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -372,24 +441,50 @@ class TodayScreen extends StatelessWidget {
                 const SizedBox(width: 8),
                 Flexible(
                   child: GestureDetector(
-                    onTap: onCloseTheDay,
+                    onTap: canSummarizeDay
+                        ? onCloseTheDay
+                        : () => _showNeedThreeTicksDialog(
+                            context, isVi, tickedMoments),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
                       decoration: BoxDecoration(
-                        color: AppColors.lavender2.withOpacity(0.2),
+                        color: canSummarizeDay
+                            ? AppColors.lavender2.withOpacity(0.24)
+                            : AppColors.muted3.withOpacity(0.18),
                         borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.lavender2.withOpacity(0.4), width: 1.5),
+                        border: Border.all(
+                            color: canSummarizeDay
+                                ? AppColors.lavender2.withOpacity(0.5)
+                                : AppColors.muted3.withOpacity(0.4),
+                            width: 1.5),
                       ),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.nightlight_round, size: 16, color: AppColors.belowText),
+                            Icon(
+                              canSummarizeDay
+                                  ? Icons.nightlight_round
+                                  : Icons.lock_outline_rounded,
+                              size: 16,
+                              color: canSummarizeDay
+                                  ? AppColors.belowText
+                                  : AppColors.muted,
+                            ),
                             const SizedBox(width: 6),
-                            Text(s.todayCloseTheDay,
-                                style: AppText.sans(
-                                    size: 13, weight: FontWeight.w500, color: AppColors.belowText)),
+                            Text(
+                              canSummarizeDay
+                                  ? s.todayCloseTheDay
+                                  : '${s.todayCloseTheDay} ($tickedMoments/3)',
+                              style: AppText.sans(
+                                size: 13,
+                                weight: FontWeight.w500,
+                                color: canSummarizeDay
+                                    ? AppColors.belowText
+                                    : AppColors.muted,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -498,8 +593,8 @@ class TodayScreen extends StatelessWidget {
           ),
         ),
 
-      // Daily energy
-      if (checkIns.length >= 2)
+      // Daily energy — unlocked once at least 3 distinct moments are ticked today
+      if (canSummarizeDay)
         Builder(builder: (_) {
           final dailyLevel = getLevelForScore(dailyEnergy);
           return Container(
@@ -515,8 +610,16 @@ class TodayScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(s.todayDailyEnergy.toUpperCase(),
-                    style: AppText.sans(size: 11, color: AppColors.muted, letterSpacing: 1.1)),
+                Row(
+                  children: [
+                    Text(s.todayDailyEnergy.toUpperCase(),
+                        style: AppText.sans(size: 11, color: AppColors.muted, letterSpacing: 1.1)),
+                    const Spacer(),
+                    Text('$tickedMoments/4 ✓',
+                        style: AppText.sans(
+                            size: 11, weight: FontWeight.w600, color: AppColors.aboveText)),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -541,7 +644,65 @@ class TodayScreen extends StatelessWidget {
               ],
             ),
           );
-        }),
+        })
+      else
+        Container(
+          margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.paper.withOpacity(0.85),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.gold.withOpacity(0.24)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.hourglass_bottom_rounded,
+                      size: 15, color: AppColors.gold),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      s.todayDailyEnergy.toUpperCase(),
+                      style: AppText.sans(
+                          size: 11,
+                          weight: FontWeight.w600,
+                          color: AppColors.gold,
+                          letterSpacing: 1.1),
+                    ),
+                  ),
+                  Text(
+                    isVi ? '$tickedMoments/3 tick' : '$tickedMoments/3 ticks',
+                    style: AppText.sans(
+                        size: 11.5,
+                        weight: FontWeight.w600,
+                        color: AppColors.gold),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  value: (tickedMoments / 3).clamp(0.0, 1.0),
+                  minHeight: 6,
+                  backgroundColor: AppColors.muted3.withOpacity(0.25),
+                  valueColor:
+                      const AlwaysStoppedAnimation<Color>(AppColors.gold),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                isVi
+                    ? 'Cần tick đủ ít nhất 3 khoảnh khắc trong ngày (Buổi sáng, Buổi chiều, Buổi tối, Trước khi ngủ) để mở khóa tổng kết năng lượng ngày. Còn thiếu ${3 - tickedMoments} tick nữa.'
+                    : 'Tick at least 3 distinct moments today (Morning, Afternoon, Evening, Night) to unlock your Daily Energy summary (${3 - tickedMoments} more needed).',
+                style: AppText.sans(
+                    size: 12.2, color: AppColors.textSoft, height: 1.5),
+              ),
+            ],
+          ),
+        ),
 
       // Insight
       Container(
@@ -572,14 +733,14 @@ class TodayScreen extends StatelessWidget {
                       style: AppText.sans(size: 13, weight: FontWeight.w600)),
                   const SizedBox(height: 4),
                   Text(
-                    checkIns.length > 1
+                    canSummarizeDay
                         ? s.todayInsightShifted
                         : isAbove
                             ? s.todayInsightAbove
                             : s.todayInsightBelow,
                     style: AppText.sans(size: 13, color: AppColors.textSoft, height: 1.7),
                   ),
-                  if (checkIns.length > 1)
+                  if (canSummarizeDay)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: GestureDetector(
@@ -709,7 +870,13 @@ class TodayScreen extends StatelessWidget {
     );
   }
 
-  Widget _gentleMoments(BuildContext context, Strings s, List<CheckIn> checkIns) {
+  Widget _gentleMoments(
+    BuildContext context,
+    Strings s,
+    bool isVi,
+    List<CheckIn> checkIns,
+    int tickedMoments,
+  ) {
     final moments = [
       ('Morning', s.tod('Morning'), Icons.wb_twilight_rounded, AppColors.gold, s.todayMorningQ),
       ('Afternoon', s.tod('Afternoon'), Icons.wb_sunny_rounded, AppColors.lavender, s.todayAfternoonQ),
@@ -721,8 +888,36 @@ class TodayScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(s.todayGentleMoments,
-              style: AppText.sans(size: 13, color: AppColors.muted)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(s.todayGentleMoments,
+                    style: AppText.sans(size: 13, color: AppColors.muted)),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: (tickedMoments >= 3
+                          ? AppColors.tealSoft
+                          : AppColors.goldLight)
+                      .withOpacity(0.24),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  isVi
+                      ? '$tickedMoments/4 đã tick · Cần ≥ 3'
+                      : '$tickedMoments/4 ticked · Need ≥ 3',
+                  style: AppText.sans(
+                    size: 10.8,
+                    weight: FontWeight.w600,
+                    color: tickedMoments >= 3
+                        ? AppColors.aboveText
+                        : AppColors.gold,
+                  ),
+                ),
+              ),
+            ],
+          ),
           const SizedBox(height: 10),
           GridView.count(
             crossAxisCount: 2,
@@ -730,11 +925,14 @@ class TodayScreen extends StatelessWidget {
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 8,
             crossAxisSpacing: 8,
-            childAspectRatio: 2.2,
+            childAspectRatio:
+                MediaQuery.sizeOf(context).width < 430 ? 1.65 : 2.2,
             children: moments.map((m) {
               final done = checkIns.any((c) => c.timeOfDay == m.$1);
               return GestureDetector(
-                onTap: onStartCheckIn,
+                onTap: onStartMomentCheckIn != null
+                    ? () => onStartMomentCheckIn!(m.$1)
+                    : onStartCheckIn,
                 child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
@@ -764,15 +962,19 @@ class TodayScreen extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(m.$2,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: AppText.sans(
                                     size: 13,
                                     weight: FontWeight.w600,
                                     color: done ? AppColors.aboveText : AppColors.text)),
-                            Text(m.$5,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppText.sans(
-                                    size: 11, color: AppColors.muted, height: 1.4)),
+                            Flexible(
+                              child: Text(m.$5,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.sans(
+                                      size: 11, color: AppColors.muted, height: 1.4)),
+                            ),
                           ],
                         ),
                       ),

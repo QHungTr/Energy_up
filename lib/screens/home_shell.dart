@@ -56,10 +56,13 @@ class _HomeShellState extends State<HomeShell>
     _transitionController.forward(from: 0);
   }
 
-  void _startCheckIn({CheckIn? edit}) {
+  void _startCheckIn({CheckIn? edit, String? timeOfDay}) {
     Navigator.of(context).push(MaterialPageRoute(
       fullscreenDialog: true,
-      builder: (_) => CheckInFlow(initialCheckIn: edit),
+      builder: (_) => CheckInFlow(
+        initialCheckIn: edit,
+        initialTimeOfDay: timeOfDay,
+      ),
     ));
   }
 
@@ -82,6 +85,7 @@ class _HomeShellState extends State<HomeShell>
         onCloseTheDay: _closeTheDay,
         onOpenProfile: () => _goToTab(6),
         onEditCheckIn: (c) => _startCheckIn(edit: c),
+        onStartMomentCheckIn: (slot) => _startCheckIn(timeOfDay: slot),
       ),
       JournalScreen(
         onStartCheckIn: () => _startCheckIn(),

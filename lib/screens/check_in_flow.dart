@@ -17,8 +17,13 @@ enum _Step { emotion, trigger, journal, practice }
 /// The full multi-step check-in flow, pushed as a full-screen route.
 class CheckInFlow extends StatefulWidget {
   final CheckIn? initialCheckIn;
+  final String? initialTimeOfDay;
 
-  const CheckInFlow({super.key, this.initialCheckIn});
+  const CheckInFlow({
+    super.key,
+    this.initialCheckIn,
+    this.initialTimeOfDay,
+  });
 
   @override
   State<CheckInFlow> createState() => _CheckInFlowState();
@@ -32,6 +37,7 @@ class _CheckInFlowState extends State<CheckInFlow> {
   int _score = 200;
   String _reflection = '';
   String? _savedCheckInId;
+  late String _timeOfDay;
   int _flowVersion = 0;
 
   @override
@@ -47,6 +53,25 @@ class _CheckInFlowState extends State<CheckInFlow> {
       _score = c.score;
       _reflection = c.reflection;
       _savedCheckInId = c.id;
+      _timeOfDay = c.timeOfDay;
+    } else if (widget.initialTimeOfDay != null &&
+        timeOfDayOrder.contains(widget.initialTimeOfDay)) {
+      _timeOfDay = widget.initialTimeOfDay!;
+    } else {
+      final nowSlot = getTimeOfDay(DateTime.now());
+      final existingSlots = context
+          .read<AppState>()
+          .todayCheckIns
+          .map((item) => item.timeOfDay)
+          .toSet();
+      if (!existingSlots.contains(nowSlot)) {
+        _timeOfDay = nowSlot;
+      } else {
+        _timeOfDay = timeOfDayOrder.firstWhere(
+          (slot) => !existingSlots.contains(slot),
+          orElse: () => nowSlot,
+        );
+      }
     }
   }
 
@@ -85,7 +110,7 @@ class _CheckInFlowState extends State<CheckInFlow> {
           '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}',
       time: existing?.time ??
           '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
-      timeOfDay: existing?.timeOfDay ?? getTimeOfDay(now),
+      timeOfDay: _timeOfDay,
       emotion: _emotion!.label,
       emotionEmoji: _emotion!.emoji,
       score: score,
@@ -167,6 +192,8 @@ class _CheckInFlowState extends State<CheckInFlow> {
               triggers: _triggers,
               initialScore: _score,
               initialReflection: _reflection,
+              selectedTimeOfDay: _timeOfDay,
+              onTimeOfDayChanged: (val) => setState(() => _timeOfDay = val),
               onSubmit: _onJournal,
               onBack: () => setState(() => _step = _Step.trigger),
               onReset: _resetToChooseAgain,
@@ -607,6 +634,8 @@ class _JournalStep extends StatefulWidget {
   final List<String> triggers;
   final int initialScore;
   final String initialReflection;
+  final String selectedTimeOfDay;
+  final ValueChanged<String> onTimeOfDayChanged;
   final Future<void> Function(int, String) onSubmit;
   final VoidCallback onBack;
   final VoidCallback onReset;
@@ -617,6 +646,8 @@ class _JournalStep extends StatefulWidget {
     required this.triggers,
     required this.initialScore,
     this.initialReflection = '',
+    required this.selectedTimeOfDay,
+    required this.onTimeOfDayChanged,
     required this.onSubmit,
     required this.onBack,
     required this.onReset,
@@ -675,6 +706,54 @@ class _JournalStepState extends State<_JournalStep> {
                     Text(s.journalBody,
                         style: AppText.sans(
                             size: 14, color: AppColors.muted, height: 1.6)),
+                    const SizedBox(height: 12),
+                    Text(
+                      vi ? 'Khoảnh khắc trong ngày' : 'Time of day',
+                      style: AppText.sans(
+                        size: 12,
+                        weight: FontWeight.w600,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 7,
+                      runSpacing: 7,
+                      children: timeOfDayOrder.map((slot) {
+                        final selected = widget.selectedTimeOfDay == slot;
+                        final label = slot == 'Night'
+                            ? s.todayBeforeSleep
+                            : s.tod(slot);
+                        return GestureDetector(
+                          onTap: () => widget.onTimeOfDayChanged(slot),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 11, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? AppColors.lavender
+                                  : AppColors.paper.withOpacity(0.85),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(
+                                color: selected
+                                    ? AppColors.lavender
+                                    : AppColors.lavender.withOpacity(0.25),
+                              ),
+                            ),
+                            child: Text(
+                              label,
+                              style: AppText.sans(
+                                size: 11.8,
+                                weight: FontWeight.w600,
+                                color: selected
+                                    ? Colors.white
+                                    : AppColors.textSoft,
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
                     const SizedBox(height: 16),
                     // Score selector card
                     Container(
