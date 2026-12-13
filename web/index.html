@@ -6,6 +6,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
 
   <title>EnergyUp — Trợ lý Sức khỏe &amp; Bác sĩ của bạn | Health AI Companion</title>
   <meta name="description" content="EnergyUp — Ứng dụng theo dõi năng lượng hằng ngày, trợ lý sức khỏe giọng nói tiếng Việt &amp; tiếng Anh, bác sĩ 3D tương tác và đánh giá triệu chứng khách quan.">
@@ -53,11 +56,34 @@
     <p>Ứng dụng theo dõi năng lượng, trò chuyện giọng nói song ngữ Việt - Anh cùng bác sĩ 3D tương tác và đánh giá triệu chứng khách quan. Vui lòng bật JavaScript để sử dụng ứng dụng.</p>
   </noscript>
   <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistrations().then(function(regs) {
-        regs.forEach(function(r) { r.unregister(); });
-      }).catch(function() {});
-    }
+    (function () {
+      var hadSwController = !!('serviceWorker' in navigator && navigator.serviceWorker.controller);
+      var tasks = [];
+      if ('serviceWorker' in navigator) {
+        tasks.push(
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            return Promise.all(regs.map(function (r) { return r.unregister(); }));
+          }).catch(function () {})
+        );
+      }
+      if ('caches' in window) {
+        tasks.push(
+          caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }).catch(function () {})
+        );
+      }
+      if (hadSwController) {
+        Promise.all(tasks).then(function () {
+          try {
+            if (!sessionStorage.getItem('__eu_sw_wiped')) {
+              sessionStorage.setItem('__eu_sw_wiped', '1');
+              window.location.reload();
+            }
+          } catch (_) {}
+        });
+      }
+    })();
   </script>
   <script src="voice_helper.js?v=6"></script>
   <script src="flutter_bootstrap.js" async></script>
