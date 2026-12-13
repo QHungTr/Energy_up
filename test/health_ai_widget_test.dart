@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:angel/i18n/strings.dart';
 import 'package:angel/models/chat_conversation.dart';
 import 'package:angel/models/check_in.dart';
+import 'package:angel/models/hawkins.dart';
 import 'package:angel/screens/auth_screen.dart';
 import 'package:angel/screens/check_in_flow.dart';
 import 'package:angel/screens/health_ai_screen.dart';
@@ -618,5 +619,19 @@ void main() {
     // Back on Emotion step with selection cleared
     expect(find.text(viStrings.emotionSelectPrompt), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('All 18 Hawkins practice details are localized in Vietnamese and English', () {
+    for (final lv in hawkinsLevels) {
+      final viDetail = viStrings.levelPracticeDetail(lv.name);
+      final enDetail = enStrings.levelPracticeDetail(lv.name);
+      expect(viDetail, isNotEmpty);
+      expect(enDetail, isNotEmpty);
+      expect(viDetail, isNot(equals(lv.name)));
+      if (lv.score == 350) {
+        expect(viDetail, contains('10 điều bạn thật sự biết ơn'));
+        expect(enDetail, contains('Write 10 things'));
+      }
+    }
   });
 }

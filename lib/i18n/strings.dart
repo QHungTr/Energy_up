@@ -76,7 +76,7 @@ class Strings {
   final String profileLanguage, profileDisclaimerTitle, profileDisclaimerBody, profileVersion, profileOn, profileOff;
 
   // Levels
-  final Map<String, String> levelNames, levelDescriptions, levelPractices;
+  final Map<String, String> levelNames, levelDescriptions, levelPractices, levelPracticeDetails;
 
   // Aura
   final String auraAbove, auraBelow, auraNoScore;
@@ -250,6 +250,7 @@ class Strings {
     required this.levelNames,
     required this.levelDescriptions,
     required this.levelPractices,
+    required this.levelPracticeDetails,
     required this.auraAbove,
     required this.auraBelow,
     required this.auraNoScore,
@@ -259,6 +260,8 @@ class Strings {
   String levelName(String key) => levelNames[key] ?? key;
   String levelDescription(String key) => levelDescriptions[key] ?? key;
   String levelPractice(String key) => levelPractices[key] ?? key;
+  String levelPracticeDetail(String key, [String? fallback]) =>
+      levelPracticeDetails[key] ?? fallback ?? key;
   String emotionLabel(String key) => emotionLabels[key] ?? key;
   String triggerLabel(String key) => triggerLabels[key] ?? key;
   String tod(String key) => timeOfDay[key] ?? key;
@@ -458,6 +461,26 @@ final Strings enStrings = Strings(
     'Silent sitting': 'Silent sitting',
     'Pure presence': 'Pure presence',
     'Being': 'Being',
+  },
+  levelPracticeDetails: {
+    'Shame': 'Place one hand on your heart. Breathe in slowly for 4 counts, hold for 4, and exhale for 6. With each exhale, whisper "I am worthy of gentleness." Repeat 5 times.',
+    'Guilt': 'Write a short letter to yourself acknowledging what happened, what you learned, and offering yourself forgiveness. You do not need to send it — just feel it.',
+    'Apathy': 'Lie down or sit comfortably. Starting at your feet, slowly notice each part of your body without judgment. When you reach your heart, place your hand there and breathe.',
+    'Grief': 'Light a candle or place your hand over your heart. Speak or write what you have lost or miss. Say aloud: "I honor what was real and meaningful to me."',
+    'Fear': 'Inhale quietly through your nose for 4 counts. Hold your breath for 7 counts. Exhale completely through your mouth for 8 counts. Repeat 4 cycles.',
+    'Desire': 'Notice what you are craving without acting on it. Ask yourself: "What deeper need is beneath this desire?" Journal three words that come up.',
+    'Anger': 'Go for a brisk 5-minute walk. As you walk, with each exhale, release the tension you are holding. Return and write one thing you can control in this situation.',
+    'Pride': 'Write down three things you genuinely admire in others today. Then write one way you can learn from one of those qualities.',
+    'Courage': 'Stand tall, feet shoulder-width apart. Take three deep breaths. Say aloud: "I have what it takes. I choose to face today with openness." Feel the truth in your body.',
+    'Neutrality': 'Sit quietly. Breathe naturally. With each inhale, receive peace. With each exhale, send that peace to someone you care about. Continue for 5 minutes.',
+    'Willingness': 'Write one intention for today that aligns with who you want to become. Not a task — a way of being. For example: "I choose to be patient with myself today."',
+    'Acceptance': 'Write 10 things you are genuinely grateful for right now — from the big to the small. With each one, pause and actually feel it in your body.',
+    'Reason': 'Ask yourself one meaningful question: "What is the deeper truth beneath what I\'m experiencing?" Write without stopping for 10 minutes.',
+    'Love': 'Focus your attention on the area of your heart. Breathe as if your breath is flowing in and out of your heart. Recall a moment of deep love. Stay in that feeling for 5 minutes.',
+    'Joy': 'Recall a moment when you felt pure, uncaused joy. Notice where you feel it in your body. Breathe into that area. Let it expand. Know you can return here.',
+    'Peace': 'Find a comfortable seat. Set a gentle timer for 10 minutes. Simply be. Let thoughts arise and pass like clouds. You are the sky, not the weather.',
+    'Enlightenment': 'Rest in open awareness. No technique needed. Simply notice the awareness itself — the space in which all experience arises. You are home.',
+    'Pure Consciousness': 'Simply be.',
   },
   auraAbove: 'Above the 200 threshold',
   auraBelow: 'Below the courage threshold',
@@ -659,6 +682,26 @@ final Strings viStrings = Strings(
     'Silent sitting': 'Ngồi yên lặng',
     'Pure presence': 'Hiện diện thuần túy',
     'Being': 'Chỉ là',
+  },
+  levelPracticeDetails: {
+    'Shame': 'Đặt một tay lên ngực. Hít vào thật chậm 4 nhịp, giữ 4 nhịp rồi thở ra 6 nhịp. Mỗi lần thở ra, hãy thì thầm: "Tôi xứng đáng được dịu dàng." Lặp lại 5 lần.',
+    'Guilt': 'Viết một bức thư ngắn cho chính mình để thừa nhận điều đã qua, bài học rút ra và tự trao cho mình sự tha thứ. Không cần gửi cho ai — chỉ cần cảm nhận.',
+    'Apathy': 'Nằm hoặc ngồi thật thoải mái. Bắt đầu từ bàn chân, chậm rãi quan sát từng phần cơ thể mà không phán xét. Khi chạm tới vùng tim, đặt tay lên đó và hít thở nhẹ.',
+    'Grief': 'Thắp một ngọn nến hoặc đặt tay lên trái tim. Nói hoặc viết ra điều bạn đã mất hay đang nhớ nhung. Nói thành lời: "Tôi trân trọng những gì đã từng chân thật và ý nghĩa."',
+    'Fear': 'Hít vào nhẹ nhàng bằng mũi trong 4 nhịp. Giữ hơi trong 7 nhịp. Thở ra hết bằng miệng trong 8 nhịp. Lặp lại 4 chu kỳ.',
+    'Desire': 'Nhận diện điều bạn đang khao khát mà chưa vội làm theo. Tự hỏi: "Nhu cầu sâu xa hơn bên dưới mong muốn này là gì?" Ghi lại 3 từ xuất hiện trong tâm trí.',
+    'Anger': 'Đi bộ nhanh khoảng 5 phút. Khi bước đi, theo mỗi nhịp thở ra hãy thả lỏng sự căng cứng đang giữ lại. Quay về và viết một điều bạn thật sự kiểm soát được.',
+    'Pride': 'Viết xuống ba điều bạn thật lòng ngưỡng mộ ở người khác hôm nay. Sau đó viết một cách bạn có thể học hỏi từ một trong những phẩm chất ấy.',
+    'Courage': 'Đứng thẳng, hai chân rộng bằng vai. Hít thở sâu ba nhịp. Nói thành lời: "Tôi có đủ nội lực. Tôi chọn đón ngày hôm nay với tâm thế cởi mở." Cảm nhận sự vững vàng ấy.',
+    'Neutrality': 'Ngồi yên lặng và thở tự nhiên. Mỗi nhịp hít vào, đón nhận bình an. Mỗi nhịp thở ra, gửi bình an đó đến một người bạn thương quý. Duy trì trong 5 phút.',
+    'Willingness': 'Viết một ý định cho hôm nay phù hợp với con người bạn muốn trở thành — không phải đầu việc, mà là cách hiện diện. Ví dụ: "Hôm nay tôi chọn kiên nhẫn với chính mình."',
+    'Acceptance': 'Viết xuống 10 điều bạn thật sự biết ơn ngay lúc này — từ lớn đến nhỏ. Với mỗi điều, hãy dừng lại một nhịp và thật sự cảm nhận nó trong cơ thể.',
+    'Reason': 'Tự hỏi một câu sâu sắc: "Sự thật sâu xa hơn bên dưới điều mình đang trải qua là gì?" Viết liên tục không ngừng nghỉ trong 10 phút.',
+    'Love': 'Hướng sự chú ý vào vùng tim. Hít thở như thể hơi thở đang vào ra qua trái tim bạn. Gợi lại một khoảnh khắc yêu thương sâu sắc và ở lại trong cảm giác đó 5 phút.',
+    'Joy': 'Nhớ lại một khoảnh khắc bạn cảm thấy niềm vui thuần khiết không nguyên cớ. Để ý vị trí cảm giác đó trong cơ thể, hít thở vào vùng ấy và để niềm vui lan tỏa.',
+    'Peace': 'Chọn một chỗ ngồi thật êm ái và đặt hẹn giờ nhẹ 10 phút. Chỉ đơn giản hiện hữu. Hãy để suy nghĩ đến rồi trôi qua như mây — bạn là bầu trời, không phải cơn gió.',
+    'Enlightenment': 'An trú trong sự nhận biết rộng mở. Không cần kỹ thuật nào cả. Chỉ cần nhận ra chính không gian nhận biết nơi mọi trải nghiệm sinh khởi. Bạn đang ở nhà.',
+    'Pure Consciousness': 'Chỉ đơn giản là hiện hữu.',
   },
   auraAbove: 'Trên ngưỡng 200',
   auraBelow: 'Dưới ngưỡng can đảm',

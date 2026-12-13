@@ -967,7 +967,7 @@ class _PracticeStep extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 12),
-                          Text(level.practiceDetail,
+                          Text(s.levelPracticeDetail(level.name, level.practiceDetail),
                               style: AppText.sans(
                                   size: 15, color: AppColors.text, height: 1.8)),
                         ],
