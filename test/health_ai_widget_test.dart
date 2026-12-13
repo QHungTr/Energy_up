@@ -1171,6 +1171,108 @@ void main() {
     expect(find.text('0 mục'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'TodayScreen Discard button clears ALL check-ins of today while preserving earlier days',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    final today = dateKey(DateTime.now());
+    final yesterday = dateKey(DateTime.now().subtract(const Duration(days: 1)));
+
+    await state.addCheckIn(CheckIn(
+      id: 'prev-day',
+      date: yesterday,
+      time: '10:00',
+      timeOfDay: 'Morning',
+      emotion: 'Joy',
+      emotionEmoji: '',
+      score: 540,
+      triggers: const [],
+      reflection: 'Yesterday stays safe',
+    ));
+    await state.addCheckIn(CheckIn(
+      id: 'today-1',
+      date: today,
+      time: '08:00',
+      timeOfDay: 'Morning',
+      emotion: 'Fear',
+      emotionEmoji: '',
+      score: 100,
+      triggers: const [],
+      reflection: '',
+    ));
+    await state.addCheckIn(CheckIn(
+      id: 'today-2',
+      date: today,
+      time: '13:00',
+      timeOfDay: 'Afternoon',
+      emotion: 'Courage',
+      emotionEmoji: '',
+      score: 200,
+      triggers: const [],
+      reflection: '',
+    ));
+    await state.addCheckIn(CheckIn(
+      id: 'today-3',
+      date: today,
+      time: '18:00',
+      timeOfDay: 'Evening',
+      emotion: 'Love',
+      emotionEmoji: '',
+      score: 500,
+      triggers: const [],
+      reflection: '',
+    ));
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: MaterialApp(
+          home: Scaffold(
+            body: TodayScreen(
+              onStartCheckIn: () {},
+              onCloseTheDay: () {},
+              onOpenProfile: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(state.todayCheckIns.length, 3);
+    expect(find.text('Bỏ ghi nhận'), findsOneWidget);
+
+    // Tap Bỏ ghi nhận -> confirm Bỏ toàn bộ -> clears ALL 3 check-ins today
+    await tester.ensureVisible(find.text('Bỏ ghi nhận'));
+    await tester.tap(find.text('Bỏ ghi nhận'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('Bỏ toàn bộ ghi nhận trong ngày?'), findsOneWidget);
+    expect(
+      find.textContaining('Toàn bộ 3 lần ghi nhận hôm nay sẽ được xóa sạch'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Bỏ toàn bộ'));
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(state.todayCheckIns, isEmpty);
+    expect(state.checkIns.length, 1);
+    expect(state.checkIns.first.id, 'prev-day');
+    expect(find.text(viStrings.todayEmptyTitle), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _FakeHandsFreeVoiceService extends VoiceService {

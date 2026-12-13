@@ -640,6 +640,38 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Removes every check-in (and any end-of-day reflection) recorded today,
+  /// preserving earlier days' history and syncing deletions to MongoDB Atlas.
+  Future<void> clearTodayCheckIns() async {
+    final idsToDelete = todayCheckIns.map((c) => c.id).toList();
+    final hadReflection = _dailyReflections.remove(_today) != null;
+    if (idsToDelete.isEmpty && !hadReflection) return;
+
+    _checkIns.removeWhere((c) => c.date == _today);
+    await _persistCheckIns();
+    if (hadReflection) {
+      await _persistDailyReflections();
+    }
+    notifyListeners();
+
+    if (isAuthenticated && _token != null) {
+      try {
+        for (final id in idsToDelete) {
+          await _api.deleteCheckIn(_token!, id);
+        }
+        if (hadReflection) {
+          await _api.deleteDailyReflection(_token!, _today);
+        }
+        _lastSyncedAt = DateTime.now();
+        _lastSyncError = null;
+        notifyListeners();
+      } on ApiException catch (e) {
+        _lastSyncError = e.message;
+        notifyListeners();
+      } catch (_) {}
+    }
+  }
+
   Future<void> _pushCheckInToCloud(CheckIn checkIn) async {
     try {
       await _api.upsertCheckIn(_token!, checkIn);

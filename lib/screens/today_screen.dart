@@ -90,6 +90,58 @@ class TodayScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _confirmDiscardAllTodayCheckIns(
+    BuildContext context,
+    int count,
+    bool isVi,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.paper,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          isVi
+              ? 'Bỏ toàn bộ ghi nhận trong ngày?'
+              : "Discard all today's check-ins?",
+          style: AppText.serif(size: 18, weight: FontWeight.w600),
+        ),
+        content: Text(
+          isVi
+              ? 'Toàn bộ $count lần ghi nhận hôm nay sẽ được xóa sạch để bạn chọn lại từ đầu.'
+              : 'All $count check-ins recorded today will be cleared so you can start today fresh.',
+          style: AppText.sans(size: 13.5, color: AppColors.textSoft, height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              isVi ? 'Giữ lại' : 'Keep',
+              style: AppText.sans(size: 13, color: AppColors.muted),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.pink,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+            ),
+            child: Text(
+              isVi ? 'Bỏ toàn bộ' : 'Discard all',
+              style: AppText.sans(
+                  size: 13, weight: FontWeight.w600, color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && context.mounted) {
+      await context.read<AppState>().clearTodayCheckIns();
+    }
+  }
+
   Future<void> _confirmDiscardCheckIn(
     BuildContext context,
     CheckIn checkIn,
@@ -546,12 +598,12 @@ class TodayScreen extends StatelessWidget {
                   ),
                 const Spacer(),
                 TextButton.icon(
-                  onPressed: () =>
-                      _confirmDiscardCheckIn(context, latest, isVi),
+                  onPressed: () => _confirmDiscardAllTodayCheckIns(
+                      context, checkIns.length, isVi),
                   icon: const Icon(Icons.delete_outline_rounded,
                       size: 15, color: AppColors.pink),
                   label: Text(
-                    isVi ? 'Bỏ ghi nhận' : 'Discard check-in',
+                    isVi ? 'Bỏ ghi nhận' : 'Discard today',
                     style: AppText.sans(
                       size: 12,
                       weight: FontWeight.w600,
