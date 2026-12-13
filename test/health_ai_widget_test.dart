@@ -1160,12 +1160,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.byType(SettingsScreen), findsOneWidget);
 
-    // 0. Experience & Privacy settings switches in SettingsScreen work & persist
-    await tester.ensureVisible(find.text('Tự động phát giọng nói AI'));
-    await tester.tap(find.byType(Switch).first);
-    await tester.pumpAndSettle();
-    expect(state.autoSpeakEnabled, isFalse);
-
     // 1. Daily reminder: change preset to 9:00 AM
     await tester.ensureVisible(find.text(viStrings.profileDailyReminder));
     await tester.pumpAndSettle();
@@ -1202,6 +1196,16 @@ void main() {
     Navigator.of(tester.element(find.byType(Switch).last)).pop();
     await tester.pumpAndSettle();
     expect(find.text(viStrings.profileOff), findsOneWidget);
+
+    // 3b. Experience & AI switches in SettingsScreen work & persist
+    await tester.scrollUntilVisible(
+      find.text('Tự động phát giọng nói AI'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.byType(Switch).first);
+    await tester.pumpAndSettle();
+    expect(state.autoSpeakEnabled, isFalse);
 
     // 4. About Map of Consciousness opens Hawkins spectrum list
     await tester.ensureVisible(find.text(viStrings.profileAboutMap));

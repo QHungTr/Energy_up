@@ -339,6 +339,13 @@ class SettingsScreen extends StatelessWidget {
                       vi: vi,
                     ),
                   ),
+                  _SettingsRow(
+                    Icons.dns_outlined,
+                    vi ? 'Máy chủ API (Vercel / Render)' : 'Backend API URL',
+                    Uri.tryParse(app.apiBaseUrl)?.host ?? app.apiBaseUrl,
+                    AppColors.lavender,
+                    onTap: () => _editServerUrlDialog(context, vi, app),
+                  ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -1343,6 +1350,76 @@ Future<void> _confirmLogout(BuildContext context, bool vi) async {
     Navigator.of(context).popUntil((r) => r.isFirst);
     await context.read<AppState>().logout();
   }
+}
+
+Future<void> _editServerUrlDialog(
+  BuildContext context,
+  bool vi,
+  AppState app,
+) async {
+  final ctrl = TextEditingController(text: app.apiBaseUrl);
+  final result = await showDialog<String?>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: AppColors.paper,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Text(
+        vi ? 'Đổi URL Máy chủ API' : 'Backend API Server URL',
+        style: AppText.serif(size: 18, color: AppColors.text),
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            vi
+                ? 'Nhập URL Vercel / Render hoặc localhost:4000 đang chạy backend mới nhất:'
+                : 'Enter your Vercel, Render, or localhost:4000 backend URL:',
+            style: AppText.sans(size: 12.5, color: AppColors.muted),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: ctrl,
+            style: AppText.sans(size: 13.5, color: AppColors.text),
+            decoration: InputDecoration(
+              hintText: 'https://your-api.vercel.app',
+              filled: true,
+              fillColor: AppColors.canvas,
+              border:
+                  OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(null),
+          child: Text(vi ? 'Hủy' : 'Cancel',
+              style: AppText.sans(size: 13, color: AppColors.muted)),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.teal),
+          onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+          child: Text(vi ? 'Lưu URL' : 'Save URL',
+              style: AppText.sans(
+                  size: 13, weight: FontWeight.w600, color: Colors.white)),
+        ),
+      ],
+    ),
+  );
+  ctrl.dispose();
+  if (result == null || result.trim().isEmpty || !context.mounted) return;
+  await app.setApiBaseUrl(result);
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        vi
+            ? 'Đã đổi máy chủ API sang ${app.apiBaseUrl}'
+            : 'Updated API server to ${app.apiBaseUrl}',
+      ),
+    ),
+  );
 }
 
 Future<void> editDisplayNameDialog(

@@ -86,8 +86,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
       });
     } on ApiException catch (e) {
       if (!mounted) return;
+      final vi = context.read<AppState>().lang == Lang.vi;
       setState(() {
-        _searchError = e.message;
+        _searchError = _localizeFriendError(e.message, vi, statusCode: e.statusCode);
         _searching = false;
       });
     } catch (e) {
@@ -99,8 +100,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
     }
   }
 
-  String _localizeFriendError(String raw, bool vi) {
+  String _localizeFriendError(String raw, bool vi, {int? statusCode}) {
     final low = raw.toLowerCase();
+    if (statusCode == 404 && (low == 'not found' || low == 'not found.')) {
+      return vi
+          ? 'Máy chủ API hiện tại chưa cập nhật tính năng Bạn bè (404). Hãy chuyển URL máy chủ sang Render/Vercel trong Cài đặt.'
+          : 'Current API server is missing the Friends endpoints (404). Update the Server URL to Vercel/Render in Settings.';
+    }
     if (low.contains('user not found')) {
       return vi
           ? 'Không tìm thấy tài khoản với ID hoặc Email này. Hãy kiểm tra lại hoặc mời bạn ấy đăng ký EnergyUp!'
@@ -166,7 +172,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       }
     } on ApiException catch (e) {
       if (!mounted) return;
-      final msg = _localizeFriendError(e.message, vi);
+      final msg = _localizeFriendError(e.message, vi, statusCode: e.statusCode);
       setState(() => _searchError = msg);
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(msg)));
