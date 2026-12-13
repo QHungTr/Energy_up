@@ -103,6 +103,7 @@ const userSchema = new mongoose.Schema(
     emailVerified: { type: Boolean, default: false },
     phoneVerified: { type: Boolean, default: false },
     lang: { type: String, enum: ["vi", "en"], default: "vi" },
+    avatar: { type: String, default: "" },
   },
   { timestamps: true }
 );
@@ -116,6 +117,7 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     emailVerified: Boolean(this.emailVerified),
     phoneVerified: Boolean(this.phoneVerified),
     lang: this.lang,
+    avatar: this.avatar || "",
     createdAt: this.createdAt ? this.createdAt.toISOString() : null,
   };
 };
@@ -974,6 +976,14 @@ export default async (req: Request): Promise<Response> => {
       }
       if (body.lang === "en" || body.lang === "vi") {
         updates.lang = body.lang;
+      }
+      if (
+        typeof body.avatar === "string" &&
+        (body.avatar === "" ||
+          (body.avatar.startsWith("data:image/") &&
+            body.avatar.length <= 250000))
+      ) {
+        updates.avatar = body.avatar;
       }
 
       const user = await User.findByIdAndUpdate(

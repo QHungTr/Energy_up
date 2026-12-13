@@ -4,10 +4,12 @@ import 'package:provider/provider.dart';
 
 import '../i18n/strings.dart';
 import '../models/hawkins.dart';
+import '../services/avatar_picker.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/lang_toggle.dart';
 import '../widgets/paper_background.dart';
+import '../widgets/user_avatar.dart';
 import 'close_the_day.dart';
 
 class ProfileScreen extends StatelessWidget {
@@ -38,22 +40,46 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
 
-            // Avatar
+            // Avatar (clickable to upload photo or take live camera picture)
             Column(
               children: [
-                Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(colors: [AppColors.lavender2, AppColors.pinkLight]),
-                    boxShadow: [
-                      BoxShadow(color: AppColors.lavender2.withOpacity(0.2), spreadRadius: 4),
-                    ],
-                  ),
-                  child: const Center(child: Icon(Icons.spa_rounded, size: 36, color: Colors.white)),
+                UserAvatar(
+                  avatarDataUrl: app.avatarDataUrl,
+                  size: 84,
+                  showCameraBadge: true,
+                  onTap: () => _showAvatarOptionsSheet(context, vi: vi),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                GestureDetector(
+                  onTap: () => _showAvatarOptionsSheet(context, vi: vi),
+                  child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 11, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.paper.withOpacity(0.9),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                          color: AppColors.lavender.withOpacity(0.28)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.photo_camera_outlined,
+                            size: 13, color: AppColors.lavender),
+                        const SizedBox(width: 5),
+                        Text(
+                          vi ? 'Tải ảnh / Chụp ảnh' : 'Upload / Take photo',
+                          style: AppText.sans(
+                            size: 11.2,
+                            weight: FontWeight.w600,
+                            color: AppColors.lavender,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
@@ -397,6 +423,142 @@ class _Row extends StatelessWidget {
     ),
     );
   }
+}
+
+/// Interactive bottom sheet to upload a photo, take a camera picture, or reset avatar.
+void _showAvatarOptionsSheet(
+  BuildContext context, {
+  required bool vi,
+}) {
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: Colors.transparent,
+    isScrollControlled: true,
+    builder: (ctx) {
+      final app = ctx.watch<AppState>();
+      final hasCustom = app.avatarDataUrl.isNotEmpty;
+      return _profileSheetShell(
+        color: AppColors.lavender,
+        icon: Icons.photo_camera_outlined,
+        title: vi ? 'Đổi ảnh đại diện' : 'Change profile avatar',
+        children: [
+          Text(
+            vi
+                ? 'Chọn tải ảnh từ thiết bị hoặc chụp trực tiếp bằng camera để làm ảnh đại diện hồ sơ của bạn.'
+                : 'Upload a picture from your device or take a photo live with your camera.',
+            style: AppText.sans(
+                size: 13.5, color: AppColors.textSoft, height: 1.5),
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.lavender,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+              ),
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                final photo = await AvatarPickerService.showCameraCaptureDialog(
+                  context,
+                  vi: vi,
+                );
+                if (photo == null || !context.mounted) return;
+                await app.setAvatarDataUrl(photo);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      vi
+                          ? 'Đã cập nhật ảnh đại diện từ camera!'
+                          : 'Updated profile avatar from camera!',
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.camera_alt_rounded, size: 19),
+              label: Text(
+                vi ? 'Chụp ảnh bằng Camera' : 'Take photo with Camera',
+                style: AppText.sans(
+                    size: 13.5, weight: FontWeight.w600, color: Colors.white),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.teal,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14)),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+              ),
+              onPressed: () async {
+                Navigator.of(ctx).pop();
+                final photo = await AvatarPickerService.pickImageFromDevice();
+                if (photo == null || !context.mounted) return;
+                await app.setAvatarDataUrl(photo);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      vi
+                          ? 'Đã tải ảnh đại diện mới lên thành công!'
+                          : 'Uploaded new profile avatar!',
+                    ),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.photo_library_outlined, size: 19),
+              label: Text(
+                vi ? 'Tải ảnh từ thiết bị' : 'Upload photo from device',
+                style: AppText.sans(
+                    size: 13.5, weight: FontWeight.w600, color: Colors.white),
+              ),
+            ),
+          ),
+          if (hasCustom) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.pink,
+                  side: BorderSide(color: AppColors.pink.withOpacity(0.4)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+                onPressed: () async {
+                  await app.setAvatarDataUrl('');
+                  if (ctx.mounted) Navigator.of(ctx).pop();
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        vi
+                            ? 'Đã đặt lại ảnh đại diện mặc định.'
+                            : 'Reset to default avatar.',
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                label: Text(
+                  vi ? 'Xóa ảnh hiện tại' : 'Remove current photo',
+                  style: AppText.sans(
+                      size: 13, weight: FontWeight.w600, color: AppColors.pink),
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+    },
+  );
 }
 
 /// Interactive bottom sheet for configuring Daily Reminder or Evening Reflection.

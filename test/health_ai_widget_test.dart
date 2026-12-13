@@ -30,6 +30,7 @@ import 'package:angel/state/app_state.dart';
 import 'package:angel/widgets/bottom_nav.dart';
 import 'package:angel/widgets/chibi_3d_view.dart';
 import 'package:angel/widgets/streak_flame.dart';
+import 'package:angel/widgets/user_avatar.dart';
 
 void main() {
   setUpAll(() {
@@ -1271,6 +1272,59 @@ void main() {
     expect(state.checkIns.length, 1);
     expect(state.checkIns.first.id, 'prev-day');
     expect(find.text(viStrings.todayEmptyTitle), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'ProfileScreen supports avatar upload/camera sheet, persists custom photo in AppState, and resets cleanly',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    // Tiny valid 1x1 PNG encoded cleanly as Data URL
+    const samplePngDataUrl =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(
+          home: Scaffold(body: ProfileScreen()),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Tap "Tải ảnh / Chụp ảnh" -> verify both Camera and File Upload options appear
+    expect(find.byType(UserAvatar), findsOneWidget);
+    await tester.tap(find.text('Tải ảnh / Chụp ảnh'));
+    await tester.pumpAndSettle();
+    expect(find.text('Chụp ảnh bằng Camera'), findsOneWidget);
+    expect(find.text('Tải ảnh từ thiết bị'), findsOneWidget);
+    expect(find.text('Xóa ảnh hiện tại'), findsNothing);
+    Navigator.of(tester.element(find.text('Chụp ảnh bằng Camera'))).pop();
+    await tester.pumpAndSettle();
+
+    // Simulate setting a custom avatar (e.g. from upload or camera) -> renders Image.memory & persists
+    await state.setAvatarDataUrl(samplePngDataUrl);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(state.avatarDataUrl, samplePngDataUrl);
+    expect(find.byType(Image), findsOneWidget);
+
+    // Re-open avatar options sheet -> "Xóa ảnh hiện tại" now visible and resets cleanly
+    await tester.tap(find.byType(UserAvatar));
+    await tester.pumpAndSettle();
+    expect(find.text('Xóa ảnh hiện tại'), findsOneWidget);
+    await tester.tap(find.text('Xóa ảnh hiện tại'));
+    await tester.pumpAndSettle();
+    expect(state.avatarDataUrl, isEmpty);
+    expect(find.byType(Image), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

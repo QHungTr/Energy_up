@@ -291,6 +291,7 @@ class ApiService {
     String token, {
     String? name,
     String? lang,
+    String? avatar,
   }) async {
     final data = await _request(
       () => _client.patch(
@@ -299,6 +300,7 @@ class ApiService {
         body: jsonEncode({
           if (name != null) 'name': name,
           if (lang != null) 'lang': lang,
+          if (avatar != null) 'avatar': avatar,
         }),
       ),
     );

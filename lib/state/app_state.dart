@@ -26,6 +26,7 @@ class AppState extends ChangeNotifier {
   static const _kApiBaseUrl = 'angel.apiBaseUrl';
   static const _kDoctorName = 'angel.doctorName';
   static const _kGuestMode = 'angel.guestMode';
+  static const _kAvatarDataUrl = 'angel.avatarDataUrl';
   static const _kCompanionPersona = 'angel.companionPersona';
   static const _kDailyReminderEnabled = 'angel.dailyReminderEnabled';
   static const _kDailyReminderHour = 'angel.dailyReminderHour';
@@ -42,6 +43,7 @@ class AppState extends ChangeNotifier {
   bool _onboarded = false;
   bool _guestMode = false;
   String _doctorName = '';
+  String _avatarDataUrl = '';
   CompanionPersona _companionPersona = const CompanionPersona();
   bool _dailyReminderEnabled = true;
   int _dailyReminderHour = 8;
@@ -73,6 +75,8 @@ class AppState extends ChangeNotifier {
   Strings get s => stringsFor(_lang);
   bool get onboarded => _onboarded;
   String get customDoctorName => _doctorName;
+  String get avatarDataUrl =>
+      _avatarDataUrl.isNotEmpty ? _avatarDataUrl : (_user?.avatar ?? '');
   CompanionPersona get companionPersona => _companionPersona;
   bool get dailyReminderEnabled => _dailyReminderEnabled;
   int get dailyReminderHour => _dailyReminderHour;
@@ -208,6 +212,9 @@ class AppState extends ChangeNotifier {
   String get _personaStorageKey =>
       _user != null ? '$_kCompanionPersona.${_user!.id}' : _kCompanionPersona;
 
+  String get _avatarStorageKey =>
+      _user != null ? '$_kAvatarDataUrl.${_user!.id}' : _kAvatarDataUrl;
+
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
     final prefs = _prefs!;
@@ -269,6 +276,8 @@ class AppState extends ChangeNotifier {
     _dailyReflections.clear();
     _chatConversations.clear();
     _companionPersona = const CompanionPersona();
+    _avatarDataUrl =
+        (prefs.getString(_avatarStorageKey) ?? _user?.avatar ?? '').trim();
 
     final rawPersona = prefs.getString(_personaStorageKey);
     if (rawPersona != null) {
@@ -390,6 +399,30 @@ class AppState extends ChangeNotifier {
       await _prefs?.setString(_kDoctorName, cleaned);
     }
     notifyListeners();
+  }
+
+  Future<void> setAvatarDataUrl(String dataUrl) async {
+    final cleaned = dataUrl.trim();
+    _avatarDataUrl = cleaned;
+    if (cleaned.isEmpty) {
+      await _prefs?.remove(_avatarStorageKey);
+    } else {
+      await _prefs?.setString(_avatarStorageKey, cleaned);
+    }
+    if (_user != null) {
+      _user = _user!.copyWith(avatar: cleaned);
+      await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
+    }
+    notifyListeners();
+
+    if (isAuthenticated && _token != null) {
+      try {
+        final updated = await _api.updateProfile(_token!, avatar: cleaned);
+        _user = updated;
+        await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
+        notifyListeners();
+      } catch (_) {}
+    }
   }
 
   Future<bool> updateUserName(String newName) async {
@@ -590,6 +623,7 @@ class AppState extends ChangeNotifier {
     _dailyReflections.clear();
     _chatConversations.clear();
     _companionPersona = const CompanionPersona();
+    _avatarDataUrl = '';
 
     await _prefs?.remove(_kGuestMode);
     await _prefs?.remove(_kAuthToken);

@@ -7,6 +7,7 @@ class AuthUser {
   final bool emailVerified;
   final bool phoneVerified;
   final String lang;
+  final String? avatar;
   final DateTime? createdAt;
 
   const AuthUser({
@@ -17,6 +18,7 @@ class AuthUser {
     this.emailVerified = false,
     this.phoneVerified = false,
     this.lang = 'vi',
+    this.avatar,
     this.createdAt,
   });
 
@@ -34,6 +36,7 @@ class AuthUser {
     bool? emailVerified,
     bool? phoneVerified,
     String? lang,
+    String? avatar,
   }) =>
       AuthUser(
         id: id,
@@ -43,6 +46,7 @@ class AuthUser {
         emailVerified: emailVerified ?? this.emailVerified,
         phoneVerified: phoneVerified ?? this.phoneVerified,
         lang: lang ?? this.lang,
+        avatar: avatar ?? this.avatar,
         createdAt: createdAt,
       );
 
@@ -54,6 +58,7 @@ class AuthUser {
         'emailVerified': emailVerified,
         'phoneVerified': phoneVerified,
         'lang': lang,
+        if (avatar != null && avatar!.isNotEmpty) 'avatar': avatar,
         'createdAt': createdAt?.toIso8601String(),
       };
 
@@ -65,6 +70,7 @@ class AuthUser {
         emailVerified: (json['emailVerified'] as bool?) ?? false,
         phoneVerified: (json['phoneVerified'] as bool?) ?? false,
         lang: (json['lang'] as String?) ?? 'vi',
+        avatar: json['avatar'] as String?,
         createdAt: json['createdAt'] != null
             ? DateTime.tryParse(json['createdAt'] as String)
             : null,

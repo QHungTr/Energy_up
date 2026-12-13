@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../i18n/strings.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import 'user_avatar.dart';
 
 class BottomNav extends StatelessWidget {
   final int activeIndex;
@@ -301,17 +302,10 @@ class DesktopNavSidebar extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        colors: [AppColors.lavender2, AppColors.pinkLight],
-                      ),
-                    ),
-                    child: const Icon(Icons.spa_rounded,
-                        size: 15, color: Colors.white),
+                  UserAvatar(
+                    avatarDataUrl: app.avatarDataUrl,
+                    size: 28,
+                    iconSize: 15,
                   ),
                   const SizedBox(width: 9),
                   Expanded(

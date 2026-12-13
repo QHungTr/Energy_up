@@ -434,6 +434,14 @@ router.patch('/me', requireAuth, async (req, res, next) => {
     if (req.body.lang === 'en' || req.body.lang === 'vi') {
       updates.lang = req.body.lang;
     }
+    if (
+      typeof req.body.avatar === 'string' &&
+      (req.body.avatar === '' ||
+        (req.body.avatar.startsWith('data:image/') &&
+          req.body.avatar.length <= 250000))
+    ) {
+      updates.avatar = req.body.avatar;
+    }
 
     const user = await User.findByIdAndUpdate(
       req.userId,

@@ -40,6 +40,10 @@ const userSchema = new mongoose.Schema(
       enum: ['vi', 'en'],
       default: 'vi',
     },
+    avatar: {
+      type: String,
+      default: '',
+    },
   },
   { timestamps: true }
 );
@@ -53,6 +57,7 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     emailVerified: Boolean(this.emailVerified),
     phoneVerified: Boolean(this.phoneVerified),
     lang: this.lang,
+    avatar: this.avatar || '',
     createdAt: this.createdAt ? this.createdAt.toISOString() : null,
   };
 };

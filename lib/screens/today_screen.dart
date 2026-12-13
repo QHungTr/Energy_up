@@ -11,6 +11,7 @@ import '../widgets/aura_circle.dart';
 import '../widgets/gradient_button.dart';
 import '../widgets/lang_toggle.dart';
 import '../widgets/paper_background.dart';
+import '../widgets/user_avatar.dart';
 
 class TodayScreen extends StatelessWidget {
   final VoidCallback onStartCheckIn;
@@ -269,20 +270,10 @@ class TodayScreen extends StatelessWidget {
                   const SizedBox(width: 8),
                   const LangToggle(),
                   const SizedBox(width: 8),
-                  GestureDetector(
+                  UserAvatar(
+                    avatarDataUrl: app.avatarDataUrl,
+                    size: 40,
                     onTap: onOpenProfile,
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          colors: [AppColors.lavender2, AppColors.pinkLight],
-                        ),
-                      ),
-                      child: const Center(
-                          child: Icon(Icons.spa_rounded, size: 20, color: Colors.white)),
-                    ),
                   ),
                 ],
               ),
