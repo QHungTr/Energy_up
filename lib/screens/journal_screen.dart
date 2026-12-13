@@ -9,7 +9,6 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/energy_slider.dart';
 import '../widgets/gradient_button.dart';
-import '../widgets/lang_toggle.dart';
 import '../widgets/paper_background.dart';
 import 'check_in_flow.dart';
 
@@ -299,8 +298,6 @@ class JournalScreen extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      const LangToggle(),
-                      const SizedBox(height: 6),
                       GestureDetector(
                         onTap: () => _openCheckIn(context),
                         child: Container(

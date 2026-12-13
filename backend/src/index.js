@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const mongoose = require('mongoose');
 
 const authRoutes = require('./routes/auth');
+const friendsRoutes = require('./routes/friends');
 const syncRoutes = require('./routes/sync');
 
 const PORT = process.env.PORT || 4000;
@@ -35,6 +36,7 @@ app.get('/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/friends', friendsRoutes);
 app.use('/api', syncRoutes);
 
 // 404 fallback

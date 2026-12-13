@@ -13,7 +13,6 @@ import '../services/web_speech.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/chibi_3d_view.dart';
-import '../widgets/lang_toggle.dart';
 import '../widgets/paper_background.dart';
 import '../widgets/paper_card.dart';
 
@@ -2194,7 +2193,6 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
                       ),
                     ),
                   ),
-                  const LangToggle(),
                 ],
               ),
               const SizedBox(height: 4),

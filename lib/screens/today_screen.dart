@@ -8,10 +8,9 @@ import '../state/app_state.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/aura_circle.dart';
+import '../widgets/avatar_hover_menu.dart';
 import '../widgets/gradient_button.dart';
-import '../widgets/lang_toggle.dart';
 import '../widgets/paper_background.dart';
-import '../widgets/user_avatar.dart';
 
 class TodayScreen extends StatelessWidget {
   final VoidCallback onStartCheckIn;
@@ -268,12 +267,12 @@ class TodayScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  const LangToggle(),
-                  const SizedBox(width: 8),
-                  UserAvatar(
-                    avatarDataUrl: app.avatarDataUrl,
-                    size: 40,
-                    onTap: onOpenProfile,
+                  AvatarHoverMenu(
+                    onOpenProfile: onOpenProfile,
+                    size: 42,
+                    energyScore: hasCheckIns
+                        ? (dailyEnergy > 0 ? dailyEnergy : currentScore)
+                        : null,
                   ),
                 ],
               ),

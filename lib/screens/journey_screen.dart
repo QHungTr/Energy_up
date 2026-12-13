@@ -6,7 +6,6 @@ import '../models/check_in.dart';
 import '../models/hawkins.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
-import '../widgets/lang_toggle.dart';
 import '../widgets/paper_background.dart';
 import '../widgets/streak_flame.dart';
 
@@ -119,7 +118,6 @@ class JourneyScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const LangToggle(),
                 ],
               ),
             ),

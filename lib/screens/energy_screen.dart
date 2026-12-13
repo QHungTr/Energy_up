@@ -11,7 +11,6 @@ import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/energy_chart.dart';
 import '../widgets/energy_funnel.dart';
-import '../widgets/lang_toggle.dart';
 import '../widgets/paper_background.dart';
 
 class EnergyScreen extends StatefulWidget {
@@ -297,7 +296,6 @@ class _EnergyScreenState extends State<EnergyScreen>
                       ],
                     ),
                   ),
-                  const LangToggle(),
                 ],
               ),
             ),

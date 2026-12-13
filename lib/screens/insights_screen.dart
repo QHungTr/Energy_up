@@ -7,7 +7,6 @@ import '../models/hawkins.dart';
 import '../state/app_state.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
-import '../widgets/lang_toggle.dart';
 import '../widgets/paper_background.dart';
 
 class InsightsScreen extends StatefulWidget {
@@ -132,7 +131,6 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       ],
                     ),
                   ),
-                  const LangToggle(),
                 ],
               ),
             ),

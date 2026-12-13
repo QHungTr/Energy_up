@@ -3,11 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/strings.dart';
+import '../models/check_in.dart';
 import '../models/hawkins.dart';
 import '../services/avatar_picker.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
-import '../widgets/lang_toggle.dart';
 import '../widgets/paper_background.dart';
 import '../widgets/user_avatar.dart';
 import 'close_the_day.dart';
@@ -20,6 +20,11 @@ class ProfileScreen extends StatelessWidget {
     final app = context.watch<AppState>();
     final s = app.s;
     final vi = s.lang == Lang.vi;
+    final todayCheckIns = app.todayCheckIns;
+    final todayAvg = getDailyEnergy(todayCheckIns);
+    final myScore = todayCheckIns.isNotEmpty
+        ? (todayAvg > 0 ? todayAvg : todayCheckIns.last.score)
+        : (app.checkIns.isNotEmpty ? app.checkIns.last.score : null);
 
     return PaperBackground(
       tint: const Color(0xFFF4E6D2),
@@ -35,7 +40,6 @@ class ProfileScreen extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(s.profileTitle, style: AppText.serif(size: 26, color: AppColors.text)),
-                  const LangToggle(),
                 ],
               ),
             ),
@@ -47,6 +51,7 @@ class ProfileScreen extends StatelessWidget {
                   avatarDataUrl: app.avatarDataUrl,
                   size: 84,
                   showCameraBadge: true,
+                  energyScore: myScore,
                   onTap: () => _showAvatarOptionsSheet(context, vi: vi),
                 ),
                 const SizedBox(height: 8),

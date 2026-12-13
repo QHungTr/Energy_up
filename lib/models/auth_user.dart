@@ -8,6 +8,7 @@ class AuthUser {
   final bool phoneVerified;
   final String lang;
   final String? avatar;
+  final String? friendCode;
   final DateTime? createdAt;
 
   const AuthUser({
@@ -19,8 +20,22 @@ class AuthUser {
     this.phoneVerified = false,
     this.lang = 'vi',
     this.avatar,
+    this.friendCode,
     this.createdAt,
   });
+
+  /// Shareable friend code (EU-XXXXXX) shown on the Friends tab.
+  String get shareFriendCode {
+    if (friendCode != null && friendCode!.trim().isNotEmpty) {
+      return friendCode!.trim().toUpperCase();
+    }
+    final clean = id.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
+    if (clean.isEmpty) return 'EU-GUEST1';
+    final suffix = clean.length >= 6
+        ? clean.substring(clean.length - 6)
+        : clean.padLeft(6, '0');
+    return 'EU-${suffix.toUpperCase()}';
+  }
 
   /// Primary contact label displayed in Profile (email if set, otherwise phone).
   String get contactLabel {
@@ -37,6 +52,7 @@ class AuthUser {
     bool? phoneVerified,
     String? lang,
     String? avatar,
+    String? friendCode,
   }) =>
       AuthUser(
         id: id,
@@ -47,6 +63,7 @@ class AuthUser {
         phoneVerified: phoneVerified ?? this.phoneVerified,
         lang: lang ?? this.lang,
         avatar: avatar ?? this.avatar,
+        friendCode: friendCode ?? this.friendCode,
         createdAt: createdAt,
       );
 
@@ -59,6 +76,8 @@ class AuthUser {
         'phoneVerified': phoneVerified,
         'lang': lang,
         if (avatar != null && avatar!.isNotEmpty) 'avatar': avatar,
+        if (friendCode != null && friendCode!.isNotEmpty)
+          'friendCode': friendCode,
         'createdAt': createdAt?.toIso8601String(),
       };
 
@@ -71,6 +90,7 @@ class AuthUser {
         phoneVerified: (json['phoneVerified'] as bool?) ?? false,
         lang: (json['lang'] as String?) ?? 'vi',
         avatar: json['avatar'] as String?,
+        friendCode: json['friendCode'] as String?,
         createdAt: json['createdAt'] != null
             ? DateTime.tryParse(json['createdAt'] as String)
             : null,

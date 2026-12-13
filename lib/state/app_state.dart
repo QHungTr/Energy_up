@@ -8,6 +8,7 @@ import '../i18n/strings.dart';
 import '../models/auth_user.dart';
 import '../models/chat_conversation.dart';
 import '../models/check_in.dart';
+import '../models/friend_profile.dart';
 import '../services/api_service.dart';
 import '../services/emotion_analyzer.dart';
 import '../services/web_speech.dart';
@@ -65,6 +66,12 @@ class AppState extends ChangeNotifier {
   String? _lastSyncError;
   DateTime? _lastSyncedAt;
   String _apiBaseUrl = ApiConfig.defaultBaseUrl;
+  FriendProfile? _myFriendProfile;
+  final List<FriendProfile> _friends = [];
+  final List<FriendProfile> _incomingFriendRequests = [];
+  final List<FriendProfile> _outgoingFriendRequests = [];
+  bool _friendsLoading = false;
+  String? _friendsError;
 
   AppState({ApiService? apiService}) {
     _api = apiService ?? ApiService(baseUrl: _apiBaseUrl);
@@ -135,6 +142,14 @@ class AppState extends ChangeNotifier {
   String? get lastSyncError => _lastSyncError;
   DateTime? get lastSyncedAt => _lastSyncedAt;
   String get apiBaseUrl => _apiBaseUrl;
+  FriendProfile? get myFriendProfile => _myFriendProfile;
+  List<FriendProfile> get friends => List.unmodifiable(_friends);
+  List<FriendProfile> get incomingFriendRequests =>
+      List.unmodifiable(_incomingFriendRequests);
+  List<FriendProfile> get outgoingFriendRequests =>
+      List.unmodifiable(_outgoingFriendRequests);
+  bool get friendsLoading => _friendsLoading;
+  String? get friendsError => _friendsError;
 
   /// All user check-ins, most recent first by date+time.
   List<CheckIn> get checkIns => List.unmodifiable(_checkIns);
@@ -537,6 +552,7 @@ class AppState extends ChangeNotifier {
 
     // Sync local + cloud data from MongoDB Atlas right after sign-in.
     await syncWithCloud();
+    unawaited(loadFriends());
   }
 
   Future<void> _refreshSessionAndSync() async {
@@ -624,6 +640,12 @@ class AppState extends ChangeNotifier {
     _chatConversations.clear();
     _companionPersona = const CompanionPersona();
     _avatarDataUrl = '';
+    _myFriendProfile = null;
+    _friends.clear();
+    _incomingFriendRequests.clear();
+    _outgoingFriendRequests.clear();
+    _friendsLoading = false;
+    _friendsError = null;
 
     await _prefs?.remove(_kGuestMode);
     await _prefs?.remove(_kAuthToken);
@@ -994,5 +1016,79 @@ class AppState extends ChangeNotifier {
       _reflectionsStorageKey,
       jsonEncode(_dailyReflections),
     );
+  }
+
+  // ---- Friends & High-Score Aura ----
+
+  Future<void> loadFriends() async {
+    if (!isAuthenticated || _token == null) return;
+    _friendsLoading = true;
+    _friendsError = null;
+    notifyListeners();
+    try {
+      final overview = await _api.fetchFriends(_token!, today: _today);
+      _myFriendProfile = overview.myProfile;
+      _friends
+        ..clear()
+        ..addAll(overview.friends);
+      _incomingFriendRequests
+        ..clear()
+        ..addAll(overview.incomingRequests);
+      _outgoingFriendRequests
+        ..clear()
+        ..addAll(overview.outgoingRequests);
+      _friendsLoading = false;
+      notifyListeners();
+    } on ApiException catch (e) {
+      _friendsLoading = false;
+      _friendsError = e.message;
+      notifyListeners();
+    } catch (e) {
+      _friendsLoading = false;
+      _friendsError = e.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<List<FriendProfile>> searchUsersForFriend(String query) async {
+    if (!isAuthenticated || _token == null || query.trim().isEmpty) {
+      return const [];
+    }
+    return _api.searchUsers(_token!, query: query.trim(), today: _today);
+  }
+
+  Future<String> sendFriendRequest({
+    String? targetUserId,
+    String? identifier,
+  }) async {
+    if (!isAuthenticated || _token == null) {
+      throw const ApiException('Sign in required to add friends');
+    }
+    final status = await _api.sendFriendRequest(
+      _token!,
+      targetUserId: targetUserId,
+      identifier: identifier,
+    );
+    await loadFriends();
+    return status;
+  }
+
+  Future<void> respondToFriendRequest({
+    required String friendshipId,
+    required bool accept,
+  }) async {
+    if (!isAuthenticated || _token == null) return;
+    await _api.respondFriendRequest(
+      _token!,
+      friendshipId: friendshipId,
+      accept: accept,
+    );
+    await loadFriends();
+  }
+
+  Future<void> removeFriend(String friendUserId) async {
+    if (!isAuthenticated || _token == null) return;
+    await _api.removeFriend(_token!, friendUserId);
+    await loadFriends();
   }
 }

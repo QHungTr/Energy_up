@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../i18n/strings.dart';
+import '../models/check_in.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'user_avatar.dart';
@@ -13,7 +14,9 @@ class BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final s = context.watch<AppState>().s;
+    final app = context.watch<AppState>();
+    final s = app.s;
+    final pendingFriends = app.incomingFriendRequests.length;
     final tabs = [
       _Tab(s.navToday, Icons.wb_sunny_outlined, AppColors.lavender,
           const Color(0xFFF4E6D2)),
@@ -27,6 +30,8 @@ class BottomNav extends StatelessWidget {
           const Color(0xFFF4E6D2)),
       _Tab(s.navHealthAi, Icons.medical_services_outlined, AppColors.teal,
           const Color(0xFFE5F0E7)),
+      _Tab(s.navFriends, Icons.group_outlined, AppColors.teal,
+          const Color(0xFFE5F0E7), badgeCount: pendingFriends),
       _Tab(s.navProfile, Icons.person_outline, AppColors.lavender,
           const Color(0xFFF4E6D2)),
     ];
@@ -79,11 +84,30 @@ class BottomNav extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            tab.icon,
-                            size: isVeryNarrow ? 18 : (isCompact ? 19 : 20),
-                            color:
-                                isActive ? tab.activeColor : AppColors.muted2,
+                          Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Icon(
+                                tab.icon,
+                                size: isVeryNarrow ? 17 : (isCompact ? 18 : 20),
+                                color: isActive
+                                    ? tab.activeColor
+                                    : AppColors.muted2,
+                              ),
+                              if (tab.badgeCount > 0)
+                                Positioned(
+                                  right: -4,
+                                  top: -2,
+                                  child: Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.pink,
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                           const SizedBox(height: 2),
                           SizedBox(
@@ -97,7 +121,7 @@ class BottomNav extends StatelessWidget {
                                   softWrap: false,
                                   textAlign: TextAlign.center,
                                   style: AppText.sans(
-                                    size: isVeryNarrow ? 9 : 9.5,
+                                    size: isVeryNarrow ? 8.5 : 9.2,
                                     weight: isActive
                                         ? FontWeight.w600
                                         : FontWeight.w400,
@@ -142,6 +166,12 @@ class DesktopNavSidebar extends StatelessWidget {
     final app = context.watch<AppState>();
     final s = app.s;
     final vi = app.lang == Lang.vi;
+    final pendingFriends = app.incomingFriendRequests.length;
+    final todayCheckIns = app.todayCheckIns;
+    final todayAvg = getDailyEnergy(todayCheckIns);
+    final myScore = todayCheckIns.isNotEmpty
+        ? (todayAvg > 0 ? todayAvg : todayCheckIns.last.score)
+        : (app.checkIns.isNotEmpty ? app.checkIns.last.score : null);
     final tabs = [
       _Tab(s.navToday, Icons.wb_sunny_outlined, AppColors.lavender,
           const Color(0xFFF4E6D2)),
@@ -155,6 +185,8 @@ class DesktopNavSidebar extends StatelessWidget {
           const Color(0xFFF4E6D2)),
       _Tab(s.navHealthAi, Icons.medical_services_outlined, AppColors.teal,
           const Color(0xFFE5F0E7)),
+      _Tab(s.navFriends, Icons.group_outlined, AppColors.teal,
+          const Color(0xFFE5F0E7), badgeCount: pendingFriends),
       _Tab(s.navProfile, Icons.person_outline, AppColors.lavender,
           const Color(0xFFF4E6D2)),
     ];
@@ -272,7 +304,24 @@ class DesktopNavSidebar extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (isActive)
+                          if (tab.badgeCount > 0)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 1),
+                              decoration: BoxDecoration(
+                                color: AppColors.pink,
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                '${tab.badgeCount}',
+                                style: AppText.sans(
+                                  size: 10,
+                                  weight: FontWeight.w700,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            )
+                          else if (isActive)
                             Container(
                               width: 6,
                               height: 6,
@@ -291,7 +340,7 @@ class DesktopNavSidebar extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           InkWell(
-            onTap: () => onTap(6),
+            onTap: () => onTap(7),
             borderRadius: BorderRadius.circular(14),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
@@ -304,8 +353,9 @@ class DesktopNavSidebar extends StatelessWidget {
                 children: [
                   UserAvatar(
                     avatarDataUrl: app.avatarDataUrl,
-                    size: 28,
+                    size: 30,
                     iconSize: 15,
+                    energyScore: myScore,
                   ),
                   const SizedBox(width: 9),
                   Expanded(
@@ -350,5 +400,7 @@ class _Tab {
   final IconData icon;
   final Color activeColor;
   final Color activeBg;
-  _Tab(this.label, this.icon, this.activeColor, this.activeBg);
+  final int badgeCount;
+  _Tab(this.label, this.icon, this.activeColor, this.activeBg,
+      {this.badgeCount = 0});
 }

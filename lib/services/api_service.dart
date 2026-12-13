@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../models/auth_user.dart';
 import '../models/chat_conversation.dart';
 import '../models/check_in.dart';
+import '../models/friend_profile.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -410,6 +411,81 @@ class ApiService {
     await _request(
       () => _client.delete(
         _uri('/api/chat-conversations/${Uri.encodeComponent(conversationId)}'),
+        headers: _headers(token),
+      ),
+    );
+  }
+
+  Future<FriendsOverview> fetchFriends(
+    String token, {
+    required String today,
+  }) async {
+    final uri = _uri('/api/friends').replace(queryParameters: {'today': today});
+    final data = await _request(
+      () => _client.get(uri, headers: _headers(token)),
+    );
+    return FriendsOverview.fromJson(data);
+  }
+
+  Future<List<FriendProfile>> searchUsers(
+    String token, {
+    required String query,
+    required String today,
+  }) async {
+    final uri = _uri('/api/friends/search').replace(
+      queryParameters: {'q': query, 'today': today},
+    );
+    final data = await _request(
+      () => _client.get(uri, headers: _headers(token)),
+    );
+    final raw = (data['results'] as List?) ?? const [];
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(FriendProfile.fromJson)
+        .toList();
+  }
+
+  Future<String> sendFriendRequest(
+    String token, {
+    String? targetUserId,
+    String? identifier,
+  }) async {
+    final data = await _request(
+      () => _client.post(
+        _uri('/api/friends/request'),
+        headers: _headers(token),
+        body: jsonEncode({
+          if (targetUserId != null && targetUserId.isNotEmpty)
+            'targetUserId': targetUserId,
+          if (identifier != null && identifier.trim().isNotEmpty)
+            'identifier': identifier.trim(),
+        }),
+      ),
+    );
+    return (data['status'] as String?) ?? 'pending';
+  }
+
+  Future<void> respondFriendRequest(
+    String token, {
+    required String friendshipId,
+    required bool accept,
+  }) async {
+    await _request(
+      () => _client.post(
+        _uri('/api/friends/respond'),
+        headers: _headers(token),
+        body: jsonEncode({
+          'friendshipId': friendshipId,
+          'action': accept ? 'accept' : 'decline',
+        }),
+      ),
+    );
+  }
+
+  Future<void> removeFriend(String token, String friendUserId) async {
+    await _request(
+      () => _client.delete(
+        _uri('/api/friends/${Uri.encodeComponent(friendUserId)}'),
         headers: _headers(token),
       ),
     );

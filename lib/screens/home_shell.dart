@@ -9,6 +9,7 @@ import '../widgets/bottom_nav.dart';
 import 'check_in_flow.dart';
 import 'close_the_day.dart';
 import 'energy_screen.dart';
+import 'friends_screen.dart';
 import 'health_ai_screen.dart';
 import 'insights_screen.dart';
 import 'journal_screen.dart';
@@ -92,7 +93,7 @@ class _HomeShellState extends State<HomeShell>
       TodayScreen(
         onStartCheckIn: () => _startCheckIn(),
         onCloseTheDay: _closeTheDay,
-        onOpenProfile: () => _goToTab(6),
+        onOpenProfile: () => _goToTab(7),
         onEditCheckIn: (c) => _startCheckIn(edit: c),
         onStartMomentCheckIn: (slot) => _startCheckIn(timeOfDay: slot),
       ),
@@ -107,6 +108,7 @@ class _HomeShellState extends State<HomeShell>
       const InsightsScreen(),
       JourneyScreen(isActive: _index == 4),
       const HealthAiScreen(),
+      FriendsScreen(isActive: _index == 6),
       const ProfileScreen(),
     ];
 

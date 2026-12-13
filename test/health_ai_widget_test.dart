@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -15,6 +16,7 @@ import 'package:angel/models/hawkins.dart';
 import 'package:angel/screens/auth_screen.dart';
 import 'package:angel/screens/check_in_flow.dart';
 import 'package:angel/screens/energy_screen.dart';
+import 'package:angel/screens/friends_screen.dart';
 import 'package:angel/screens/health_ai_screen.dart';
 import 'package:angel/screens/home_shell.dart';
 import 'package:angel/screens/journal_screen.dart';
@@ -28,8 +30,10 @@ import 'package:angel/services/rag_service.dart';
 import 'package:angel/services/voice_service.dart';
 import 'package:angel/state/app_state.dart';
 import 'package:angel/widgets/avatar_crop_dialog.dart';
+import 'package:angel/widgets/avatar_hover_menu.dart';
 import 'package:angel/widgets/bottom_nav.dart';
 import 'package:angel/widgets/chibi_3d_view.dart';
+import 'package:angel/widgets/lang_toggle.dart';
 import 'package:angel/widgets/streak_flame.dart';
 import 'package:angel/widgets/user_avatar.dart';
 
@@ -198,7 +202,7 @@ void main() {
     expect(find.text('Health Q&A'), findsOneWidget);
 
     await tester.tap(find.text(enStrings.navProfile));
-    expect(tapped, 6);
+    expect(tapped, 7);
   });
 
   test('AppState Guest Mode grants immediate app access and clears cleanly on logout', () async {
@@ -266,6 +270,7 @@ void main() {
       viStrings.navInsights,
       viStrings.navJourney,
       viStrings.navHealthAi,
+      viStrings.navFriends,
       viStrings.navProfile,
     ]) {
       await tester.tap(find.text(label));
@@ -320,6 +325,7 @@ void main() {
       viStrings.navEnergy,
       viStrings.navInsights,
       viStrings.navJourney,
+      viStrings.navFriends,
       viStrings.navProfile,
       viStrings.navHealthAi,
     ]) {
@@ -1418,6 +1424,289 @@ void main() {
         () => Future<void>.delayed(const Duration(milliseconds: 250)));
     await tester.pumpAndSettle();
     expect(croppedResult, startsWith('data:image/png;base64,'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Headers remove top LangToggle; AvatarHoverMenu reveals Language, Profile & Logout on hover',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    var profileOpened = 0;
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: MaterialApp(
+          home: Scaffold(
+            body: TodayScreen(
+              onStartCheckIn: () {},
+              onCloseTheDay: () {},
+              onOpenProfile: () => profileOpened++,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+
+    // Top-right LangToggle pill is completely removed from TodayScreen header
+    expect(find.byType(LangToggle), findsNothing);
+    expect(find.byType(AvatarHoverMenu), findsOneWidget);
+
+    // Hover mouse over top-right Avatar -> popup opens with Language + Profile + Sign in/Logout
+    final gesture =
+        await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(find.byType(AvatarHoverMenu)));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(find.text('Ngôn ngữ'), findsOneWidget);
+    expect(find.text('🇬🇧 EN'), findsOneWidget);
+    expect(find.text('🇻🇳 VI'), findsOneWidget);
+    expect(find.text('Mở Hồ sơ cá nhân'), findsOneWidget);
+
+    // Switch language directly from hover popup
+    await tester.tap(find.text('🇬🇧 EN'));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(state.lang, Lang.en);
+    expect(find.text('Language'), findsOneWidget);
+    expect(find.text('Open Profile'), findsOneWidget);
+
+    // Tap Open Profile shortcut inside hover menu
+    await tester.tap(find.text('Open Profile'));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(profileOpened, 1);
+
+    // ProfileScreen retains its inline Language selector without top LangToggle
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: Scaffold(body: ProfileScreen())),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.byType(LangToggle), findsNothing);
+    expect(find.text('English'), findsOneWidget);
+    expect(find.text('Tiếng Việt'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Friends tab searches users, manages friend requests, and renders high-score Aura Frames',
+      (tester) async {
+    final jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
+    var acceptedRequest = false;
+    var sentToSearchUser = false;
+
+    final mockClient = MockClient((req) async {
+      if (req.url.path == '/api/auth/login') {
+        return http.Response(
+          jsonEncode({
+            'token': 'jwt-friends-token',
+            'user': {
+              'id': '675c11111111111111a1b2c3',
+              'name': 'Hung',
+              'email': 'hung@example.com',
+              'emailVerified': true,
+              'lang': 'vi',
+              'friendCode': 'EU-A1B2C3',
+            },
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/sync') {
+        return http.Response(
+          jsonEncode({
+            'checkIns': [],
+            'dailyReflections': {},
+            'chatConversations': [],
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/friends' && req.method == 'GET') {
+        return http.Response(
+          jsonEncode({
+            'myProfile': {
+              'id': '675c11111111111111a1b2c3',
+              'name': 'Hung',
+              'avatar': '',
+              'friendCode': 'EU-A1B2C3',
+              'todayAverageScore': 540,
+              'latestScore': 540,
+              'bestScore': 540,
+              'totalCheckIns': 2,
+              'streak': 2,
+              'hasAuraFrame': true,
+              'relationship': 'self',
+            },
+            'friends': [
+              {
+                'id': 'u-high',
+                'friendshipId': 'f-high',
+                'name': 'An Nhien',
+                'avatar': '',
+                'friendCode': 'EU-600AAA',
+                'todayAverageScore': 600,
+                'latestScore': 600,
+                'bestScore': 620,
+                'latestEmotion': 'Peace',
+                'totalCheckIns': 9,
+                'streak': 5,
+                'hasAuraFrame': true,
+                'relationship': 'accepted',
+              },
+              if (acceptedRequest)
+                {
+                  'id': 'u-req',
+                  'friendshipId': 'f-req-1',
+                  'name': 'Bao Tram',
+                  'avatar': '',
+                  'friendCode': 'EU-500BBB',
+                  'todayAverageScore': 500,
+                  'latestScore': 500,
+                  'bestScore': 500,
+                  'latestEmotion': 'Love',
+                  'totalCheckIns': 4,
+                  'streak': 3,
+                  'hasAuraFrame': true,
+                  'relationship': 'accepted',
+                },
+            ],
+            'incomingRequests': acceptedRequest
+                ? []
+                : [
+                    {
+                      'id': 'u-req',
+                      'friendshipId': 'f-req-1',
+                      'name': 'Bao Tram',
+                      'avatar': '',
+                      'friendCode': 'EU-500BBB',
+                      'todayAverageScore': 500,
+                      'latestScore': 500,
+                      'bestScore': 500,
+                      'totalCheckIns': 4,
+                      'streak': 3,
+                      'hasAuraFrame': true,
+                      'relationship': 'pending_received',
+                    },
+                  ],
+            'outgoingRequests': sentToSearchUser
+                ? [
+                    {
+                      'id': 'u-search',
+                      'friendshipId': 'f-out-1',
+                      'name': 'Minh Khoa',
+                      'avatar': '',
+                      'friendCode': 'EU-350CCC',
+                      'todayAverageScore': 350,
+                      'latestScore': 350,
+                      'hasAuraFrame': true,
+                      'relationship': 'pending_sent',
+                    },
+                  ]
+                : [],
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/friends/search') {
+        return http.Response(
+          jsonEncode({
+            'results': [
+              {
+                'id': 'u-search',
+                'name': 'Minh Khoa',
+                'avatar': '',
+                'friendCode': 'EU-350CCC',
+                'todayAverageScore': 350,
+                'latestScore': 350,
+                'hasAuraFrame': true,
+                'relationship': sentToSearchUser ? 'pending_sent' : 'none',
+              },
+            ],
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/friends/request' && req.method == 'POST') {
+        sentToSearchUser = true;
+        return http.Response(
+          jsonEncode({'status': 'pending', 'friendshipId': 'f-out-1'}),
+          201,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/friends/respond' && req.method == 'POST') {
+        acceptedRequest = true;
+        return http.Response(
+          jsonEncode({'ok': true, 'status': 'accepted'}),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      return http.Response('{}', 404, headers: jsonHeaders);
+    });
+
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final api = ApiService(baseUrl: 'https://example.com', client: mockClient);
+    final state = AppState(apiService: api);
+    await state.load();
+    await state.login(email: 'hung@example.com', password: 'password123');
+    await state.loadFriends();
+
+    expect(AuraFrameSpec.forScore(150), isNull);
+    expect(AuraFrameSpec.forScore(200)?.minScore, 200);
+    expect(AuraFrameSpec.forScore(350)?.minScore, 350);
+    expect(AuraFrameSpec.forScore(540)?.minScore, 500);
+    expect(AuraFrameSpec.forScore(600)?.minScore, 600);
+
+    tester.view.physicalSize = const Size(1280, 950);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: Scaffold(body: FriendsScreen())),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // Own share code + high-score friend leaderboard + Aura label visible
+    expect(find.text('Mã: EU-A1B2C3'), findsOneWidget);
+    expect(find.text('An Nhien'), findsOneWidget);
+    expect(find.text('600'), findsOneWidget);
+    expect(find.text('Hào quang Đỉnh cao (600+)'), findsOneWidget);
+
+    // Incoming friend request -> tap Accept -> moves Bao Tram into Friends list
+    expect(find.text('Bao Tram'), findsOneWidget);
+    await tester.tap(find.text('Chấp nhận'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(state.friends.any((f) => f.name == 'Bao Tram'), isTrue);
+    expect(find.text('Hào quang Rực rỡ (500+)'), findsOneWidget);
+
+    // Search for Minh Khoa & send friend request
+    await tester.enterText(find.byType(TextField), 'Minh Khoa');
+    await tester.tap(find.text('Tìm'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.textContaining('EU-350CCC'), findsOneWidget);
+    await tester.tap(find.text('Kết bạn'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(sentToSearchUser, isTrue);
     expect(tester.takeException(), isNull);
   });
 }

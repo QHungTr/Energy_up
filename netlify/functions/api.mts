@@ -104,9 +104,17 @@ const userSchema = new mongoose.Schema(
     phoneVerified: { type: Boolean, default: false },
     lang: { type: String, enum: ["vi", "en"], default: "vi" },
     avatar: { type: String, default: "" },
+    friendCode: { type: String, uppercase: true, trim: true, index: true },
   },
   { timestamps: true }
 );
+
+userSchema.methods.getFriendCode = function getFriendCode() {
+  if (this.friendCode && String(this.friendCode).trim()) {
+    return String(this.friendCode).trim().toUpperCase();
+  }
+  return `EU-${this._id.toString().slice(-6).toUpperCase()}`;
+};
 
 userSchema.methods.toSafeJSON = function toSafeJSON() {
   return {
@@ -118,6 +126,7 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
     phoneVerified: Boolean(this.phoneVerified),
     lang: this.lang,
     avatar: this.avatar || "",
+    friendCode: (this as any).getFriendCode(),
     createdAt: this.createdAt ? this.createdAt.toISOString() : null,
   };
 };
@@ -262,6 +271,31 @@ chatConversationSchema.methods.toClientJSON = function toClientJSON() {
   };
 };
 
+const friendshipSchema = new mongoose.Schema(
+  {
+    pairKey: { type: String, required: true, unique: true, index: true },
+    requesterId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    recipientId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    status: {
+      type: String,
+      enum: ["pending", "accepted"],
+      default: "pending",
+      index: true,
+    },
+  },
+  { timestamps: true }
+);
+
 const User =
   (mongoose.models.User as mongoose.Model<mongoose.Document & Record<string, any>>) ||
   mongoose.model("User", userSchema);
@@ -280,6 +314,136 @@ const ChatConversation =
   (mongoose.models.ChatConversation as mongoose.Model<
     mongoose.Document & Record<string, any>
   >) || mongoose.model("ChatConversation", chatConversationSchema);
+const Friendship =
+  (mongoose.models.Friendship as mongoose.Model<
+    mongoose.Document & Record<string, any>
+  >) || mongoose.model("Friendship", friendshipSchema);
+
+function makePairKey(a: unknown, b: unknown): string {
+  return [String(a), String(b)].sort().join("_");
+}
+
+function escapeRegex(raw: string): string {
+  return String(raw || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function getFriendCodeForDoc(doc: Record<string, any>): string {
+  if (doc.friendCode && String(doc.friendCode).trim()) {
+    return String(doc.friendCode).trim().toUpperCase();
+  }
+  return `EU-${String(doc._id).slice(-6).toUpperCase()}`;
+}
+
+function computeStreakForDates(datesSet: Set<string>, todayStr: string): number {
+  if (datesSet.size === 0) return 0;
+  const cursor = new Date(`${todayStr}T00:00:00Z`);
+  if (!datesSet.has(todayStr)) {
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  let streak = 0;
+  while (true) {
+    const key = cursor.toISOString().slice(0, 10);
+    if (!datesSet.has(key)) break;
+    streak++;
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+  return streak;
+}
+
+async function buildFriendStatsMap(userIds: string[], todayStr: string) {
+  const objectIds = userIds
+    .filter((id) => mongoose.Types.ObjectId.isValid(id))
+    .map((id) => new mongoose.Types.ObjectId(id));
+  const map = new Map<
+    string,
+    {
+      latestScore: number | null;
+      todayAverageScore: number | null;
+      bestScore: number | null;
+      latestEmotion: string | null;
+      totalCheckIns: number;
+      streak: number;
+    }
+  >();
+  if (objectIds.length === 0) return map;
+
+  const docs = await CheckIn.find({ userId: { $in: objectIds } })
+    .sort({ date: -1, time: -1, createdAt: -1 })
+    .select("userId date time score emotion")
+    .lean();
+
+  const grouped = new Map<string, any[]>();
+  for (const d of docs) {
+    const uid = String(d.userId);
+    const list = grouped.get(uid) || [];
+    list.push(d);
+    grouped.set(uid, list);
+  }
+
+  for (const [uid, items] of grouped.entries()) {
+    const latest = items[0];
+    const todayScores = items
+      .filter((i) => i.date === todayStr && typeof i.score === "number")
+      .map((i) => i.score as number);
+    const todayAverageScore = todayScores.length
+      ? Math.round(todayScores.reduce((a, b) => a + b, 0) / todayScores.length)
+      : null;
+    const allScores = items
+      .filter((i) => typeof i.score === "number")
+      .map((i) => i.score as number);
+    const bestScore = allScores.length ? Math.max(...allScores) : null;
+    const datesSet = new Set<string>(items.map((i) => String(i.date || "")).filter(Boolean));
+    map.set(uid, {
+      latestScore: typeof latest?.score === "number" ? latest.score : null,
+      todayAverageScore,
+      bestScore,
+      latestEmotion: latest?.emotion ? String(latest.emotion) : null,
+      totalCheckIns: items.length,
+      streak: computeStreakForDates(datesSet, todayStr),
+    });
+  }
+  return map;
+}
+
+function toPublicFriendJson(
+  userDoc: Record<string, any>,
+  stats:
+    | {
+        latestScore: number | null;
+        todayAverageScore: number | null;
+        bestScore: number | null;
+        latestEmotion: string | null;
+        totalCheckIns: number;
+        streak: number;
+      }
+    | undefined,
+  opts: { friendshipId?: string | null; relationship?: string } = {}
+) {
+  const s = stats || {
+    latestScore: null,
+    todayAverageScore: null,
+    bestScore: null,
+    latestEmotion: null,
+    totalCheckIns: 0,
+    streak: 0,
+  };
+  const effectiveScore = s.todayAverageScore ?? s.latestScore ?? 0;
+  return {
+    id: String(userDoc._id),
+    friendshipId: opts.friendshipId ?? null,
+    name: String(userDoc.name || ""),
+    avatar: String(userDoc.avatar || ""),
+    friendCode: getFriendCodeForDoc(userDoc),
+    latestScore: s.latestScore,
+    todayAverageScore: s.todayAverageScore,
+    bestScore: s.bestScore,
+    latestEmotion: s.latestEmotion,
+    totalCheckIns: s.totalCheckIns,
+    streak: s.streak,
+    hasAuraFrame: effectiveScore >= 200,
+    relationship: opts.relationship || "none",
+  };
+}
 
 // ---- Helpers ----
 
@@ -993,6 +1157,260 @@ export default async (req: Request): Promise<Response> => {
       );
       if (!user) return jsonRes({ error: "User not found" }, 404);
       return jsonRes({ user: (user as any).toSafeJSON() });
+    }
+
+    // ---- Friends & High-Score Aura Leaderboard ----
+    const reqUrlObj = new URL(req.url);
+    const todayParam = reqUrlObj.searchParams.get("today") || "";
+    const todayStr = /^\d{4}-\d{2}-\d{2}$/.test(todayParam)
+      ? todayParam
+      : new Date().toISOString().slice(0, 10);
+
+    // GET /api/friends
+    if (method === "GET" && path === "/api/friends") {
+      const me = await User.findById(userId);
+      if (!me) return jsonRes({ error: "User not found" }, 404);
+      if (!me.friendCode) {
+        me.friendCode = getFriendCodeForDoc(me as any);
+        await me.save().catch(() => {});
+      }
+
+      const myObjId = new mongoose.Types.ObjectId(userId);
+      const links = await Friendship.find({
+        $or: [{ requesterId: myObjId }, { recipientId: myObjId }],
+      })
+        .sort({ updatedAt: -1 })
+        .lean();
+
+      const otherIds = Array.from(
+        new Set(
+          links.map((l: any) =>
+            String(l.requesterId) === userId
+              ? String(l.recipientId)
+              : String(l.requesterId)
+          )
+        )
+      );
+
+      const otherUsers = otherIds.length
+        ? await User.find({ _id: { $in: otherIds } })
+            .select("name avatar friendCode")
+            .lean()
+        : [];
+      const userMap = new Map(otherUsers.map((u: any) => [String(u._id), u]));
+      const statsMap = await buildFriendStatsMap([userId, ...otherIds], todayStr);
+
+      const friends: any[] = [];
+      const incomingRequests: any[] = [];
+      const outgoingRequests: any[] = [];
+
+      for (const link of links as any[]) {
+        const isRequester = String(link.requesterId) === userId;
+        const otherId = isRequester ? String(link.recipientId) : String(link.requesterId);
+        const other = userMap.get(otherId);
+        if (!other) continue;
+
+        if (link.status === "accepted") {
+          friends.push(
+            toPublicFriendJson(other, statsMap.get(otherId), {
+              friendshipId: String(link._id),
+              relationship: "accepted",
+            })
+          );
+        } else if (isRequester) {
+          outgoingRequests.push(
+            toPublicFriendJson(other, statsMap.get(otherId), {
+              friendshipId: String(link._id),
+              relationship: "pending_sent",
+            })
+          );
+        } else {
+          incomingRequests.push(
+            toPublicFriendJson(other, statsMap.get(otherId), {
+              friendshipId: String(link._id),
+              relationship: "pending_received",
+            })
+          );
+        }
+      }
+
+      friends.sort((a, b) => {
+        const sa = a.todayAverageScore ?? a.latestScore ?? 0;
+        const sb = b.todayAverageScore ?? b.latestScore ?? 0;
+        return sb - sa;
+      });
+
+      return jsonRes({
+        myProfile: toPublicFriendJson(me as any, statsMap.get(userId), {
+          relationship: "self",
+        }),
+        friends,
+        incomingRequests,
+        outgoingRequests,
+      });
+    }
+
+    // GET /api/friends/search?q=...
+    if (method === "GET" && path === "/api/friends/search") {
+      const q = (reqUrlObj.searchParams.get("q") || "").trim();
+      if (!q) return jsonRes({ results: [] });
+
+      const myObjId = new mongoose.Types.ObjectId(userId);
+      const rx = new RegExp(escapeRegex(q), "i");
+      const upper = q.toUpperCase();
+      const codeQuery = upper.startsWith("EU-") ? upper.slice(3) : upper;
+
+      const candidates = (await User.find({
+        _id: { $ne: myObjId },
+        $or: [{ name: rx }, { email: rx }, { phone: rx }, { friendCode: rx }],
+      })
+        .limit(20)
+        .select("name avatar friendCode")
+        .lean()) as any[];
+
+      if (candidates.length < 10 && /^[0-9A-F]{4,6}$/.test(codeQuery)) {
+        const allUsers = (await User.find({ _id: { $ne: myObjId } })
+          .limit(80)
+          .select("name avatar friendCode")
+          .lean()) as any[];
+        const seen = new Set(candidates.map((c) => String(c._id)));
+        for (const u of allUsers) {
+          if (!seen.has(String(u._id)) && getFriendCodeForDoc(u).endsWith(codeQuery)) {
+            candidates.push(u);
+            seen.add(String(u._id));
+          }
+        }
+      }
+
+      const candIds = candidates.map((c) => String(c._id));
+      const links = candIds.length
+        ? ((await Friendship.find({
+            $or: [
+              { requesterId: myObjId, recipientId: { $in: candIds } },
+              { recipientId: myObjId, requesterId: { $in: candIds } },
+            ],
+          }).lean()) as any[])
+        : [];
+      const linkByOther = new Map<string, any>();
+      for (const l of links) {
+        const isReq = String(l.requesterId) === userId;
+        const otherId = isReq ? String(l.recipientId) : String(l.requesterId);
+        linkByOther.set(otherId, l);
+      }
+
+      const statsMap = await buildFriendStatsMap(candIds, todayStr);
+      const results = candidates.slice(0, 15).map((u) => {
+        const uid = String(u._id);
+        const link = linkByOther.get(uid);
+        let relationship = "none";
+        if (link) {
+          if (link.status === "accepted") relationship = "accepted";
+          else if (String(link.requesterId) === userId) relationship = "pending_sent";
+          else relationship = "pending_received";
+        }
+        return toPublicFriendJson(u, statsMap.get(uid), {
+          friendshipId: link ? String(link._id) : null,
+          relationship,
+        });
+      });
+
+      return jsonRes({ results });
+    }
+
+    // POST /api/friends/request
+    if (method === "POST" && path === "/api/friends/request") {
+      const body = await parseJson(req);
+      const targetUserId = body.targetUserId ? String(body.targetUserId) : "";
+      const identifier = body.identifier ? String(body.identifier).trim() : "";
+
+      let target: any = null;
+      if (targetUserId && mongoose.Types.ObjectId.isValid(targetUserId)) {
+        target = await User.findById(targetUserId);
+      } else if (identifier) {
+        const upper = identifier.toUpperCase();
+        target = await User.findOne({
+          $or: [
+            { email: identifier.toLowerCase() },
+            { phone: identifier },
+            { friendCode: upper },
+          ],
+        });
+        if (!target && /^EU-[0-9A-F]{6}$/.test(upper)) {
+          const recentUsers = (await User.find({}).select("_id friendCode").lean()) as any[];
+          const match = recentUsers.find((u) => getFriendCodeForDoc(u) === upper);
+          if (match) target = await User.findById(match._id);
+        }
+      }
+
+      if (!target) return jsonRes({ error: "User not found" }, 404);
+      if (String(target._id) === userId) {
+        return jsonRes({ error: "Cannot add yourself as a friend" }, 400);
+      }
+
+      const pairKey = makePairKey(userId, target._id);
+      const existing = await Friendship.findOne({ pairKey });
+      if (existing) {
+        if (existing.status === "accepted") {
+          return jsonRes({ error: "Already friends" }, 409);
+        }
+        if (String(existing.requesterId) === userId) {
+          return jsonRes({ error: "Friend request already sent" }, 409);
+        }
+        existing.status = "accepted";
+        await existing.save();
+        return jsonRes({ status: "accepted", friendshipId: existing._id.toString() });
+      }
+
+      const created = await Friendship.create({
+        pairKey,
+        requesterId: userId,
+        recipientId: target._id,
+        status: "pending",
+      });
+      return jsonRes(
+        { status: "pending", friendshipId: created._id.toString() },
+        201
+      );
+    }
+
+    // POST /api/friends/respond
+    if (method === "POST" && path === "/api/friends/respond") {
+      const body = await parseJson(req);
+      const friendshipId = String(body.friendshipId || "");
+      const action = String(body.action || "");
+      if (!friendshipId || !mongoose.Types.ObjectId.isValid(friendshipId)) {
+        return jsonRes({ error: "Valid friendshipId is required" }, 400);
+      }
+      const link = await Friendship.findById(friendshipId);
+      if (!link) return jsonRes({ error: "Friend request not found" }, 404);
+
+      const isRecipient = String(link.recipientId) === userId;
+      const isRequester = String(link.requesterId) === userId;
+      if (action === "accept") {
+        if (!isRecipient) return jsonRes({ error: "Only recipient can accept" }, 403);
+        link.status = "accepted";
+        await link.save();
+        return jsonRes({ ok: true, status: "accepted" });
+      }
+      if (action === "decline") {
+        if (!isRecipient && !isRequester) {
+          return jsonRes({ error: "Forbidden" }, 403);
+        }
+        await Friendship.deleteOne({ _id: link._id });
+        return jsonRes({ ok: true, status: "removed" });
+      }
+      return jsonRes({ error: "Invalid action (use accept or decline)" }, 400);
+    }
+
+    // DELETE /api/friends/:friendUserId
+    if (method === "DELETE" && path.startsWith("/api/friends/")) {
+      const targetId = decodeURIComponent(path.slice("/api/friends/".length));
+      if (!targetId || !mongoose.Types.ObjectId.isValid(targetId)) {
+        return jsonRes({ error: "Invalid user id" }, 400);
+      }
+      const pairKey = makePairKey(userId, targetId);
+      await Friendship.deleteOne({ pairKey });
+      return jsonRes({ ok: true });
     }
 
     // GET /api/data

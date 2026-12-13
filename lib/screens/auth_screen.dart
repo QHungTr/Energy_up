@@ -10,7 +10,6 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/brand_logo.dart';
 import '../widgets/gradient_button.dart';
-import '../widgets/lang_toggle.dart';
 import '../widgets/paper_background.dart';
 import '../widgets/paper_card.dart';
 
@@ -383,11 +382,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: const [LangToggle()],
-                    ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 6),
                     const Center(child: BrandLogo(height: 118)),
                     const SizedBox(height: 6),
                     Text(

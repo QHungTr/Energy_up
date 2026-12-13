@@ -1,0 +1,1182 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
+
+import '../i18n/strings.dart';
+import '../models/check_in.dart';
+import '../models/friend_profile.dart';
+import '../models/hawkins.dart';
+import '../services/api_service.dart';
+import '../state/app_state.dart';
+import '../theme/app_theme.dart';
+import '../widgets/paper_background.dart';
+import '../widgets/user_avatar.dart';
+
+class FriendsScreen extends StatefulWidget {
+  final bool isActive;
+  const FriendsScreen({super.key, this.isActive = true});
+
+  @override
+  State<FriendsScreen> createState() => _FriendsScreenState();
+}
+
+class _FriendsScreenState extends State<FriendsScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  List<FriendProfile> _searchResults = const [];
+  bool _searching = false;
+  bool _hasSearched = false;
+  String? _searchError;
+  String? _busyId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final app = context.read<AppState>();
+      if (app.isAuthenticated && app.friends.isEmpty && !app.friendsLoading) {
+        unawaited(app.loadFriends());
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant FriendsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !oldWidget.isActive) {
+      final app = context.read<AppState>();
+      if (app.isAuthenticated) {
+        unawaited(app.loadFriends());
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _runSearch() async {
+    final q = _searchCtrl.text.trim();
+    if (q.isEmpty) {
+      setState(() {
+        _searchResults = const [];
+        _hasSearched = false;
+        _searchError = null;
+      });
+      return;
+    }
+    setState(() {
+      _searching = true;
+      _searchError = null;
+      _hasSearched = true;
+    });
+    try {
+      final results =
+          await context.read<AppState>().searchUsersForFriend(q);
+      if (!mounted) return;
+      setState(() {
+        _searchResults = results;
+        _searching = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _searchError = e.message;
+        _searching = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _searchError = e.toString();
+        _searching = false;
+      });
+    }
+  }
+
+  Future<void> _sendRequest({
+    String? targetUserId,
+    String? identifier,
+  }) async {
+    final app = context.read<AppState>();
+    final vi = app.lang == Lang.vi;
+    final key = targetUserId ?? identifier ?? '';
+    setState(() => _busyId = key);
+    try {
+      final status = await app.sendFriendRequest(
+        targetUserId: targetUserId,
+        identifier: identifier,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            status == 'accepted'
+                ? (vi ? 'Hai bạn đã trở thành bạn bè!' : 'You are now friends!')
+                : (vi ? 'Đã gửi lời mời kết bạn!' : 'Friend request sent!'),
+          ),
+        ),
+      );
+      if (_hasSearched) {
+        await _runSearch();
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Future<void> _respond(String friendshipId, bool accept) async {
+    final app = context.read<AppState>();
+    final vi = app.lang == Lang.vi;
+    setState(() => _busyId = friendshipId);
+    try {
+      await app.respondToFriendRequest(
+        friendshipId: friendshipId,
+        accept: accept,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            accept
+                ? (vi ? 'Đã chấp nhận lời mời kết bạn!' : 'Friend request accepted!')
+                : (vi ? 'Đã gỡ lời mời kết bạn.' : 'Friend request declined.'),
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  void _showFriendDetailSheet(FriendProfile friend, bool vi, Strings s) {
+    final score = friend.displayScore;
+    final aura = AuraFrameSpec.forScore(score);
+    final level = score != null && score > 0 ? getLevelForScore(score) : null;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => Container(
+        decoration: const BoxDecoration(
+          color: AppColors.paper,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+        ),
+        padding: const EdgeInsets.fromLTRB(22, 16, 22, 26),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.muted2.withOpacity(0.35),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              const SizedBox(height: 18),
+              UserAvatar(
+                avatarDataUrl: friend.avatar,
+                size: 84,
+                energyScore: score,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                friend.name,
+                style: AppText.serif(size: 22, color: AppColors.text),
+              ),
+              if (friend.friendCode.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  friend.friendCode,
+                  style: AppText.sans(
+                    size: 12,
+                    weight: FontWeight.w600,
+                    color: AppColors.muted,
+                  ),
+                ),
+              ],
+              if (aura != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: aura.glowColor.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(999),
+                    border:
+                        Border.all(color: aura.glowColor.withOpacity(0.38)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(aura.icon, size: 14, color: aura.glowColor),
+                      const SizedBox(width: 6),
+                      Text(
+                        vi ? aura.labelVi : aura.labelEn,
+                        style: AppText.sans(
+                          size: 12,
+                          weight: FontWeight.w700,
+                          color: aura.glowColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: _statBox(
+                      label: vi ? 'Điểm hiện tại' : 'Current score',
+                      value: score != null && score > 0 ? '$score' : '—',
+                      sub: level != null ? s.levelName(level.name) : '',
+                      color: aura?.glowColor ?? AppColors.teal,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _statBox(
+                      label: vi ? 'Điểm cao nhất' : 'Best score',
+                      value: friend.bestScore != null
+                          ? '${friend.bestScore}'
+                          : '—',
+                      sub: friend.latestEmotion != null
+                          ? s.emotionLabel(friend.latestEmotion!)
+                          : '',
+                      color: AppColors.gold,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _statBox(
+                      label: vi ? 'Chuỗi ngày' : 'Streak',
+                      value: '${friend.streak}',
+                      sub: '${friend.totalCheckIns} ${vi ? 'lần' : 'logs'}',
+                      color: AppColors.lavender,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.pink,
+                    side: BorderSide(color: AppColors.pink.withOpacity(0.4)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14)),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  onPressed: () async {
+                    Navigator.of(ctx).pop();
+                    await context.read<AppState>().removeFriend(friend.id);
+                  },
+                  icon: const Icon(Icons.person_remove_outlined, size: 18),
+                  label: Text(
+                    vi ? 'Hủy kết bạn' : 'Remove friend',
+                    style: AppText.sans(
+                      size: 13.5,
+                      weight: FontWeight.w600,
+                      color: AppColors.pink,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _statBox({
+    required String label,
+    required String value,
+    required String sub,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.canvas.withOpacity(0.85),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withOpacity(0.22)),
+      ),
+      child: Column(
+        children: [
+          Text(
+            label,
+            textAlign: TextAlign.center,
+            style: AppText.sans(size: 10.5, color: AppColors.muted),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            style: AppText.serif(
+              size: 21,
+              weight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+          if (sub.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              sub,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.sans(size: 10.5, color: AppColors.textSoft),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppState>();
+    final s = app.s;
+    final vi = app.lang == Lang.vi;
+    final todayCheckIns = app.todayCheckIns;
+    final todayAvg = getDailyEnergy(todayCheckIns);
+    final myScore = todayCheckIns.isNotEmpty
+        ? (todayAvg > 0 ? todayAvg : todayCheckIns.last.score)
+        : (app.checkIns.isNotEmpty ? app.checkIns.last.score : null);
+    final myAura = AuraFrameSpec.forScore(myScore);
+    final myName = app.user?.name.isNotEmpty == true
+        ? app.user!.name
+        : (vi ? 'Bạn đồng hành (Khách)' : 'Guest Companion');
+    final myCode = app.user?.shareFriendCode ?? 'EU-GUEST1';
+
+    return PaperBackground(
+      tint: const Color(0xFFEAF2EC),
+      blob: AppColors.lavenderLight,
+      child: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        vi ? 'CỘNG ĐỒNG NĂNG LƯỢNG' : 'ENERGY CIRCLE',
+                        style: AppText.sans(
+                          size: 11,
+                          color: AppColors.teal,
+                          letterSpacing: 1.2,
+                          weight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        s.navFriends,
+                        style: AppText.serif(size: 26, color: AppColors.text),
+                      ),
+                      Text(
+                        vi
+                            ? 'Kết nối bạn bè, xem điểm năng lượng và nhận khung Aura khi đạt điểm cao'
+                            : 'Add friends, share energy scores, and unlock glowing Aura Frames',
+                        style: AppText.sans(size: 13.5, color: AppColors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                if (app.isAuthenticated)
+                  IconButton(
+                    tooltip: vi ? 'Làm mới' : 'Refresh',
+                    onPressed:
+                        app.friendsLoading ? null : () => app.loadFriends(),
+                    icon: app.friendsLoading
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.teal,
+                            ),
+                          )
+                        : const Icon(Icons.refresh_rounded,
+                            color: AppColors.teal),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // My Profile + Shareable Friend Code + Current Aura Frame
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.paper.withOpacity(0.92),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: (myAura?.glowColor ?? AppColors.teal).withOpacity(0.28),
+                  width: 1.3,
+                ),
+              ),
+              child: Row(
+                children: [
+                  UserAvatar(
+                    avatarDataUrl: app.avatarDataUrl,
+                    size: 58,
+                    energyScore: myScore,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          myName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.serif(
+                              size: 18,
+                              weight: FontWeight.w600,
+                              color: AppColors.text),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          myScore != null && myScore > 0
+                              ? (vi
+                                  ? 'Điểm năng lượng của bạn: $myScore'
+                                  : 'Your energy score: $myScore')
+                              : (vi
+                                  ? 'Đạt từ 200 điểm trở lên để mở khóa Khung Aura'
+                                  : 'Reach 200+ score to unlock your Aura Frame'),
+                          style: AppText.sans(
+                            size: 12.2,
+                            color: myAura?.glowColor ?? AppColors.muted,
+                            weight: myAura != null
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
+                        ),
+                        if (app.isAuthenticated) ...[
+                          const SizedBox(height: 6),
+                          GestureDetector(
+                            onTap: () async {
+                              await Clipboard.setData(
+                                  ClipboardData(text: myCode));
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    vi
+                                        ? 'Đã sao chép mã bạn bè: $myCode'
+                                        : 'Copied friend code: $myCode',
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.teal.withOpacity(0.12),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                    color: AppColors.teal.withOpacity(0.28)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.qr_code_2_rounded,
+                                      size: 13.5, color: AppColors.teal),
+                                  const SizedBox(width: 5),
+                                  Text(
+                                    vi ? 'Mã: $myCode' : 'Code: $myCode',
+                                    style: AppText.sans(
+                                      size: 11.5,
+                                      weight: FontWeight.w700,
+                                      color: AppColors.teal,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  const Icon(Icons.copy_rounded,
+                                      size: 12, color: AppColors.teal),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // Aura Frame Tier Showcase
+            _auraTierShowcase(vi, app.avatarDataUrl),
+            const SizedBox(height: 16),
+
+            if (!app.isAuthenticated)
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: AppColors.paper.withOpacity(0.92),
+                  borderRadius: BorderRadius.circular(22),
+                  border:
+                      Border.all(color: AppColors.lavender.withOpacity(0.26)),
+                ),
+                child: Column(
+                  children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: AppColors.lavender.withOpacity(0.14),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.group_add_rounded,
+                          size: 26, color: AppColors.lavender),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      vi
+                          ? 'Đăng nhập để kết bạn & xem bảng điểm'
+                          : 'Sign in to add friends & view scores',
+                      textAlign: TextAlign.center,
+                      style: AppText.serif(size: 19, color: AppColors.text),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      vi
+                          ? 'Bạn đang dùng chế độ Khách. Hãy đăng nhập hoặc tạo tài khoản để tìm bạn qua tên, email hoặc mã EU-..., gửi lời mời kết bạn và xem điểm năng lượng của nhau.'
+                          : 'You are in Guest mode. Sign in or create an account to find friends by name, email, or EU-... code and compare energy scores.',
+                      textAlign: TextAlign.center,
+                      style: AppText.sans(
+                        size: 13,
+                        color: AppColors.textSoft,
+                        height: 1.5,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.lavender,
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14)),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                        onPressed: () => context.read<AppState>().logout(),
+                        icon: const Icon(Icons.login_rounded, size: 18),
+                        label: Text(
+                          vi
+                              ? 'Đăng nhập / Tạo tài khoản'
+                              : 'Sign in / Create account',
+                          style: AppText.sans(
+                            size: 13.8,
+                            weight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              // Find / Add friend card
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.paper.withOpacity(0.92),
+                  borderRadius: BorderRadius.circular(22),
+                  border: Border.all(color: AppColors.teal.withOpacity(0.22)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      vi ? 'Tìm & Kết bạn' : 'Find & Add Friends',
+                      style: AppText.serif(size: 18, color: AppColors.text),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: _searchCtrl,
+                            textInputAction: TextInputAction.search,
+                            onSubmitted: (_) => _runSearch(),
+                            decoration: InputDecoration(
+                              hintText: vi
+                                  ? 'Nhập tên, email, SĐT hoặc mã EU-...'
+                                  : 'Name, email, phone, or EU-... code',
+                              hintStyle: AppText.sans(
+                                  size: 12.8, color: AppColors.muted2),
+                              filled: true,
+                              fillColor: AppColors.canvas,
+                              prefixIcon: const Icon(Icons.search_rounded,
+                                  size: 19, color: AppColors.teal),
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 10),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(
+                                    color: AppColors.teal.withOpacity(0.2)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide(
+                                    color: AppColors.teal.withOpacity(0.2)),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.teal,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14)),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 14),
+                          ),
+                          onPressed: _searching ? null : _runSearch,
+                          child: _searching
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(
+                                  vi ? 'Tìm' : 'Search',
+                                  style: AppText.sans(
+                                    size: 13,
+                                    weight: FontWeight.w600,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                    if (_searchError != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _searchError!,
+                        style: AppText.sans(size: 12, color: AppColors.pink),
+                      ),
+                    ],
+                    if (_hasSearched && !_searching && _searchResults.isEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        vi
+                            ? 'Không tìm thấy người dùng phù hợp.'
+                            : 'No matching users found.',
+                        style: AppText.sans(size: 12.5, color: AppColors.muted),
+                      ),
+                    ],
+                    if (_searchResults.isNotEmpty) ...[
+                      const SizedBox(height: 12),
+                      ..._searchResults.map((cand) {
+                        final score = cand.displayScore;
+                        final busy = _busyId == cand.id;
+                        return Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: AppColors.canvas.withOpacity(0.85),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                                color: AppColors.lavender.withOpacity(0.18)),
+                          ),
+                          child: Row(
+                            children: [
+                              UserAvatar(
+                                avatarDataUrl: cand.avatar,
+                                size: 42,
+                                energyScore: score,
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      cand.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppText.sans(
+                                        size: 13.5,
+                                        weight: FontWeight.w700,
+                                        color: AppColors.text,
+                                      ),
+                                    ),
+                                    Text(
+                                      score != null && score > 0
+                                          ? '${cand.friendCode} · ${vi ? 'Điểm' : 'Score'} $score'
+                                          : cand.friendCode,
+                                      style: AppText.sans(
+                                          size: 11.5, color: AppColors.muted),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (cand.relationship == 'accepted')
+                                Chip(
+                                  label: Text(
+                                    vi ? 'Bạn bè' : 'Friends',
+                                    style: AppText.sans(
+                                      size: 11,
+                                      weight: FontWeight.w600,
+                                      color: AppColors.teal,
+                                    ),
+                                  ),
+                                  backgroundColor:
+                                      AppColors.teal.withOpacity(0.12),
+                                  side: BorderSide.none,
+                                )
+                              else if (cand.relationship == 'pending_sent')
+                                Chip(
+                                  label: Text(
+                                    vi ? 'Đã gửi' : 'Sent',
+                                    style: AppText.sans(
+                                      size: 11,
+                                      weight: FontWeight.w600,
+                                      color: AppColors.gold,
+                                    ),
+                                  ),
+                                  backgroundColor:
+                                      AppColors.gold.withOpacity(0.14),
+                                  side: BorderSide.none,
+                                )
+                              else
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppColors.lavender,
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius:
+                                            BorderRadius.circular(10)),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 8),
+                                  ),
+                                  onPressed: busy
+                                      ? null
+                                      : () => _sendRequest(
+                                            targetUserId: cand.id,
+                                          ),
+                                  child: Text(
+                                    cand.relationship == 'pending_received'
+                                        ? (vi ? 'Chấp nhận' : 'Accept')
+                                        : (vi ? 'Kết bạn' : 'Add'),
+                                    style: AppText.sans(
+                                      size: 12,
+                                      weight: FontWeight.w600,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Incoming friend requests
+              if (app.incomingFriendRequests.isNotEmpty) ...[
+                _sectionLabel(
+                  vi
+                      ? 'Lời mời kết bạn (${app.incomingFriendRequests.length})'
+                      : 'Friend Requests (${app.incomingFriendRequests.length})',
+                  AppColors.gold,
+                ),
+                const SizedBox(height: 8),
+                ...app.incomingFriendRequests.map((req) {
+                  final fid = req.friendshipId ?? '';
+                  final busy = _busyId == fid;
+                  final score = req.displayScore;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.paper.withOpacity(0.95),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: AppColors.gold.withOpacity(0.3)),
+                    ),
+                    child: Row(
+                      children: [
+                        UserAvatar(
+                          avatarDataUrl: req.avatar,
+                          size: 46,
+                          energyScore: score,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                req.name,
+                                style: AppText.sans(
+                                  size: 14,
+                                  weight: FontWeight.w700,
+                                  color: AppColors.text,
+                                ),
+                              ),
+                              Text(
+                                score != null && score > 0
+                                    ? '${req.friendCode} · ${vi ? 'Điểm' : 'Score'}: $score'
+                                    : req.friendCode,
+                                style: AppText.sans(
+                                    size: 11.5, color: AppColors.muted),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: vi ? 'Từ chối' : 'Decline',
+                          onPressed:
+                              busy || fid.isEmpty ? null : () => _respond(fid, false),
+                          icon: const Icon(Icons.close_rounded,
+                              color: AppColors.pink),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.teal,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10)),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
+                          ),
+                          onPressed:
+                              busy || fid.isEmpty ? null : () => _respond(fid, true),
+                          child: Text(
+                            vi ? 'Chấp nhận' : 'Accept',
+                            style: AppText.sans(
+                              size: 12,
+                              weight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+                const SizedBox(height: 10),
+              ],
+
+              // Outgoing requests
+              if (app.outgoingFriendRequests.isNotEmpty) ...[
+                _sectionLabel(
+                  vi
+                      ? 'Lời mời đã gửi (${app.outgoingFriendRequests.length})'
+                      : 'Sent Requests (${app.outgoingFriendRequests.length})',
+                  AppColors.muted,
+                ),
+                const SizedBox(height: 8),
+                ...app.outgoingFriendRequests.map((req) {
+                  final fid = req.friendshipId ?? '';
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.paper.withOpacity(0.85),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      children: [
+                        UserAvatar(
+                          avatarDataUrl: req.avatar,
+                          size: 38,
+                          energyScore: req.displayScore,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            '${req.name} (${req.friendCode})',
+                            style: AppText.sans(
+                              size: 13,
+                              weight: FontWeight.w600,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: fid.isEmpty
+                              ? null
+                              : () => _respond(fid, false),
+                          child: Text(
+                            vi ? 'Hủy' : 'Cancel',
+                            style: AppText.sans(
+                                size: 12,
+                                weight: FontWeight.w600,
+                                color: AppColors.pink),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+                const SizedBox(height: 10),
+              ],
+
+              // Friends Leaderboard
+              _sectionLabel(
+                vi
+                    ? 'Bạn bè & Bảng điểm (${app.friends.length})'
+                    : 'Friends & Energy Board (${app.friends.length})',
+                AppColors.teal,
+              ),
+              const SizedBox(height: 8),
+              if (app.friendsError != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    app.friendsError!,
+                    style: AppText.sans(size: 12.5, color: AppColors.pink),
+                  ),
+                ),
+              if (app.friends.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppColors.paper.withOpacity(0.88),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    vi
+                        ? 'Chưa có bạn bè nào. Hãy tìm bạn ở ô phía trên hoặc gửi mã $myCode cho bạn bè nhé!'
+                        : 'No friends yet. Search above or share your code $myCode to connect!',
+                    textAlign: TextAlign.center,
+                    style: AppText.sans(
+                      size: 13.5,
+                      color: AppColors.muted,
+                      height: 1.5,
+                    ),
+                  ),
+                )
+              else
+                ...List.generate(app.friends.length, (index) {
+                  final friend = app.friends[index];
+                  final score = friend.displayScore;
+                  final aura = AuraFrameSpec.forScore(score);
+                  final level = score != null && score > 0
+                      ? getLevelForScore(score)
+                      : null;
+
+                  return GestureDetector(
+                    onTap: () => _showFriendDetailSheet(friend, vi, s),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.paper.withOpacity(0.94),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: aura != null
+                              ? aura.glowColor.withOpacity(0.45)
+                              : AppColors.lavender.withOpacity(0.16),
+                          width: aura != null ? 1.5 : 1.0,
+                        ),
+                        boxShadow: aura != null
+                            ? [
+                                BoxShadow(
+                                  color: aura.glowColor.withOpacity(0.12),
+                                  blurRadius: 14,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 24,
+                            child: Text(
+                              '#${index + 1}',
+                              textAlign: TextAlign.center,
+                              style: AppText.sans(
+                                size: 13,
+                                weight: FontWeight.w800,
+                                color: index == 0 && score != null && score >= 200
+                                    ? AppColors.gold
+                                    : AppColors.muted,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          UserAvatar(
+                            avatarDataUrl: friend.avatar,
+                            size: 52,
+                            energyScore: score,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  friend.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.serif(
+                                    size: 16.5,
+                                    weight: FontWeight.w600,
+                                    color: AppColors.text,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                if (aura != null)
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: aura.glowColor.withOpacity(0.13),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      vi ? aura.labelVi : aura.labelEn,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppText.sans(
+                                        size: 10.5,
+                                        weight: FontWeight.w700,
+                                        color: aura.glowColor,
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Text(
+                                    vi
+                                        ? '${friend.totalCheckIns} lần ghi nhận · ${friend.streak} ngày'
+                                        : '${friend.totalCheckIns} check-ins · ${friend.streak}d streak',
+                                    style: AppText.sans(
+                                        size: 11.5, color: AppColors.muted),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                score != null && score > 0 ? '$score' : '—',
+                                style: AppText.serif(
+                                  size: 22,
+                                  weight: FontWeight.w700,
+                                  color: aura?.glowColor ?? AppColors.textSoft,
+                                ),
+                              ),
+                              if (level != null)
+                                Text(
+                                  s.levelName(level.name),
+                                  style: AppText.sans(
+                                    size: 11,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _sectionLabel(String text, Color color) => Padding(
+        padding: const EdgeInsets.only(left: 2),
+        child: Text(
+          text.toUpperCase(),
+          style: AppText.sans(
+            size: 11,
+            weight: FontWeight.w700,
+            color: color,
+            letterSpacing: 1.0,
+          ),
+        ),
+      );
+
+  Widget _auraTierShowcase(bool vi, String avatarUrl) {
+    final tiers = const [200, 350, 500, 600];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: AppColors.paper.withOpacity(0.84),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.lavender.withOpacity(0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            vi ? 'KHUNG AURA ĐIỂM CAO' : 'HIGH-SCORE AURA FRAMES',
+            style: AppText.sans(
+              size: 10.8,
+              weight: FontWeight.w700,
+              color: AppColors.lavender,
+              letterSpacing: 0.9,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: tiers.map((score) {
+              final aura = AuraFrameSpec.forScore(score)!;
+              return Expanded(
+                child: Column(
+                  children: [
+                    UserAvatar(
+                      avatarDataUrl: avatarUrl,
+                      size: 40,
+                      energyScore: score,
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      '$score+',
+                      style: AppText.sans(
+                        size: 11.5,
+                        weight: FontWeight.w700,
+                        color: aura.glowColor,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+}
