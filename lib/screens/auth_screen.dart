@@ -28,6 +28,7 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameCtrl = TextEditingController();
+  final _firstNameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
@@ -59,6 +60,7 @@ class _AuthScreenState extends State<AuthScreen> {
   void dispose() {
     _resendTimer?.cancel();
     _nameCtrl.dispose();
+    _firstNameCtrl.dispose();
     _emailCtrl.dispose();
     _passwordCtrl.dispose();
     _confirmCtrl.dispose();
@@ -173,6 +175,7 @@ class _AuthScreenState extends State<AuthScreen> {
       if (_isRegister) {
         final result = await app.register(
           name: _nameCtrl.text.trim(),
+          firstName: _firstNameCtrl.text.trim(),
           email: _emailCtrl.text.trim(),
           password: _passwordCtrl.text,
         );
@@ -676,6 +679,24 @@ class _AuthScreenState extends State<AuthScreen> {
                 }
                 return null;
               },
+            ),
+            const SizedBox(height: 12),
+            _fieldLabel(vi
+                ? 'Tên gọi riêng / First name (tùy chọn)'
+                : 'First name (optional)'),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _firstNameCtrl,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              maxLength: 40,
+              style: AppText.sans(size: 15, color: AppColors.text),
+              decoration: _fieldDecoration(
+                hint: vi
+                    ? 'VD: Hưng — dùng trong lời cổ vũ, an ủi'
+                    : 'e.g. Alex — used in cheer/comfort',
+                icon: Icons.badge_outlined,
+              ).copyWith(counterText: ''),
             ),
             const SizedBox(height: 14),
           ],

@@ -112,13 +112,15 @@ class _HaloProfileHoverCardState extends State<HaloProfileHoverCard> {
         final level = score != null && score > 0 ? getLevelForScore(score) : null;
         final borderColor = aura?.glowColor ??
             (level != null ? level.auraOuter : AppColors.lavender);
-        final achievements = EnergyAchievement.evaluate(
+        final allAchievements = EnergyAchievement.evaluate(
           totalCheckIns: widget.totalCheckIns,
           streak: widget.streak,
           bestScore: widget.scoreHidden
               ? 0
               : (widget.bestScore ?? score ?? 0),
-        ).where((a) => a.unlocked).toList();
+        );
+        final achievements =
+            allAchievements.where((a) => a.unlocked).toList();
 
         return Positioned(
           width: cardW,
@@ -296,7 +298,7 @@ class _HaloProfileHoverCardState extends State<HaloProfileHoverCard> {
                                 Expanded(
                                   child: _miniStat(
                                     vi ? 'Thành tựu' : 'Badges',
-                                    '${achievements.length}/6',
+                                    '${achievements.length}/${allAchievements.length}',
                                   ),
                                 ),
                               ],

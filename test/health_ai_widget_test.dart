@@ -1602,10 +1602,10 @@ void main() {
                 'name': 'An Nhien',
                 'avatar': '',
                 'friendCode': 'EU-600AAA',
-                'todayAverageScore': 600,
-                'latestScore': 600,
-                'bestScore': 620,
-                'latestEmotion': 'Peace',
+                'todayAverageScore': 700,
+                'latestScore': 700,
+                'bestScore': 720,
+                'latestEmotion': 'Enlightenment',
                 'totalCheckIns': 9,
                 'streak': 5,
                 'hasAuraFrame': true,
@@ -1716,7 +1716,10 @@ void main() {
     expect(AuraFrameSpec.forScore(200)?.minScore, 200);
     expect(AuraFrameSpec.forScore(350)?.minScore, 350);
     expect(AuraFrameSpec.forScore(540)?.minScore, 500);
-    expect(AuraFrameSpec.forScore(600)?.minScore, 600);
+    expect(AuraFrameSpec.forScore(600)?.minScore, 500);
+    expect(AuraFrameSpec.forScore(700)?.minScore, 700);
+    expect(AuraFrameSpec.forScore(1000)?.minScore, 1000);
+    expect(AuraFrameSpec.forScore(1000)?.isPinnacle, isTrue);
 
     tester.view.physicalSize = const Size(1280, 950);
     tester.view.devicePixelRatio = 1.0;
@@ -1735,13 +1738,13 @@ void main() {
     expect(find.text('An Nhien'), findsOneWidget);
     // Own share ID + high-score friend leaderboard + Aura label visible
     await tester.scrollUntilVisible(
-      find.text('600'),
+      find.text('700'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    expect(find.text('600'), findsOneWidget);
-    expect(find.text('Hào quang Mặt trời Tối cao (600+)'), findsOneWidget);
+    expect(find.text('700'), findsOneWidget);
+    expect(find.text('Hào quang Mặt trời Giác ngộ (700+)'), findsOneWidget);
 
     // Hovering over An Nhien card opens HaloProfileHoverCard popup with achievements & Halo stats
     final hoverGesture =
@@ -1750,8 +1753,8 @@ void main() {
     addTearDown(hoverGesture.removePointer);
     await hoverGesture.moveTo(tester.getCenter(find.text('An Nhien').last));
     await tester.pump(const Duration(milliseconds: 180));
-    expect(find.text('620'), findsOneWidget); // best score inside Halo hover card
-    expect(find.text('6/6'), findsOneWidget); // unlocked badges count
+    expect(find.text('720'), findsOneWidget); // best score inside Halo hover card
+    expect(find.text('6/7'), findsOneWidget); // unlocked badges count (all except 1000 pinnacle)
     await hoverGesture.moveTo(Offset.zero);
     await tester.pump(const Duration(milliseconds: 220));
 
@@ -2165,12 +2168,41 @@ void main() {
   });
 
   testWidgets(
-      'High-energy shows celebratory Messenger bubble, 600+ aura outshines 500+, and Group Pet supports 2-10 friends cleanly',
+      'High-energy shows celebratory Messenger bubble, 700+ & 1000 Pinnacle aura outshine 500+, full/firstName encouragement works, and Group Pet supports 2-10 friends cleanly',
       (tester) async {
-    expect(AuraFrameSpec.forScore(600)!.rayCount,
+    expect(AuraFrameSpec.forScore(600)!.minScore, 500);
+    expect(AuraFrameSpec.forScore(700)!.rayCount,
         greaterThan(AuraFrameSpec.forScore(500)!.rayCount));
-    expect(AuraFrameSpec.forScore(600)!.rayCount, 24);
+    expect(AuraFrameSpec.forScore(700)!.rayCount, 24);
     expect(AuraFrameSpec.forScore(500)!.rayCount, 14);
+    expect(AuraFrameSpec.forScore(1000)!.isPinnacle, isTrue);
+    expect(AuraFrameSpec.forScore(1000)!.rayCount, 32);
+    expect(AuraFrameSpec.forScore(1000)!.rayCount,
+        greaterThan(AuraFrameSpec.forScore(700)!.rayCount));
+
+    // Encouragement naming: full name when firstName is blank (never slicing to surname "Trần"),
+    // and declared firstName when provided.
+    final fullNameComfort = AppState.buildLifeLovingEncouragement(
+      friendName: 'Trần Quang Hưng',
+      friendFirstName: '',
+      kind: 'comfort',
+      vi: true,
+      score: 120,
+      variant: 0,
+    );
+    expect(fullNameComfort, contains('Trần Quang Hưng ơi'));
+    expect(fullNameComfort, isNot(startsWith('Trần ơi')));
+
+    final firstNameCheer = AppState.buildLifeLovingEncouragement(
+      friendName: 'Trần Quang Hưng',
+      friendFirstName: 'Hưng',
+      kind: 'cheer',
+      vi: true,
+      score: 540,
+      variant: 0,
+    );
+    expect(firstNameCheer, contains('Hưng ơi'));
+    expect(firstNameCheer, isNot(contains('Trần Quang Hưng')));
 
     final jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
     var createdGroupWith3 = false;

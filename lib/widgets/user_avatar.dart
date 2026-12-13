@@ -17,6 +17,7 @@ class AuraFrameSpec {
   final int minScore;
   final int rayCount;
   final bool hasSunbeams;
+  final bool isPinnacle;
 
   const AuraFrameSpec({
     required this.colors,
@@ -27,11 +28,34 @@ class AuraFrameSpec {
     required this.minScore,
     this.rayCount = 10,
     this.hasSunbeams = false,
+    this.isPinnacle = false,
   });
 
   static AuraFrameSpec? forScore(int? score) {
     if (score == null || score < 200) return null;
-    if (score >= 600) {
+    if (score >= 1000) {
+      return const AuraFrameSpec(
+        colors: [
+          Color(0xFFFFF8E1),
+          Color(0xFFFFD54F),
+          Color(0xFFFFFFFF),
+          Color(0xFF7CF7E8),
+          Color(0xFFC59BFF),
+          Color(0xFFFF9EBB),
+          Color(0xFFFFD54F),
+          Color(0xFFFFF8E1),
+        ],
+        glowColor: Color(0xFFD4941E),
+        labelVi: 'Hào quang Đỉnh cao Thuần thức (1000)',
+        labelEn: 'Supreme Enlightenment Pinnacle (1000)',
+        icon: Icons.workspace_premium_rounded,
+        minScore: 1000,
+        rayCount: 32,
+        hasSunbeams: true,
+        isPinnacle: true,
+      );
+    }
+    if (score >= 700) {
       return const AuraFrameSpec(
         colors: [
           Color(0xFFFFD86B),
@@ -42,10 +66,10 @@ class AuraFrameSpec {
           Color(0xFFFFD86B),
         ],
         glowColor: Color(0xFF9C78C4),
-        labelVi: 'Hào quang Mặt trời Tối cao (600+)',
-        labelEn: 'Celestial Solar Aura (600+)',
+        labelVi: 'Hào quang Mặt trời Giác ngộ (700+)',
+        labelEn: 'Enlightenment Solar Aura (700+)',
         icon: Icons.auto_awesome,
-        minScore: 600,
+        minScore: 700,
         rayCount: 24,
         hasSunbeams: true,
       );
@@ -246,7 +270,11 @@ class _UserAvatarState extends State<UserAvatar>
         ? AuraFrameSpec.forScore(widget.energyScore)
         : null;
     final size = widget.size;
-    final ringWidth = aura == null ? 0.0 : (size >= 60 ? 4.2 : 2.8);
+    final ringWidth = aura == null
+        ? 0.0
+        : (aura.isPinnacle
+            ? (size >= 60 ? 5.0 : 3.4)
+            : (size >= 60 ? 4.2 : 2.8));
     final innerSize = size - (ringWidth * 2);
 
     Widget photoContent;
@@ -343,12 +371,15 @@ class _UserAvatarState extends State<UserAvatar>
 
     Widget avatarCore = circle;
     if (aura != null) {
-      final isSupreme = aura.minScore >= 600;
-      final maxRayExt = isSupreme
-          ? math.max(18.0, size * 0.44)
-          : aura.hasSunbeams
-              ? math.max(12.5, size * 0.30)
-              : math.max(8.0, size * 0.20);
+      final isPinnacle = aura.isPinnacle;
+      final isSupreme = aura.minScore >= 700;
+      final maxRayExt = isPinnacle
+          ? math.max(24.0, size * 0.54)
+          : isSupreme
+              ? math.max(18.0, size * 0.44)
+              : aura.hasSunbeams
+                  ? math.max(12.5, size * 0.30)
+                  : math.max(8.0, size * 0.20);
       final totalBox = size + (maxRayExt * 2);
       Widget buildPainted(double phase) => SizedBox(
             width: totalBox,
@@ -393,21 +424,38 @@ class _UserAvatarState extends State<UserAvatar>
               width: badgeSize,
               height: badgeSize,
               decoration: BoxDecoration(
-                color: aura.hasSunbeams
-                    ? const Color(0xFFFFB300)
-                    : aura.glowColor,
+                color: aura.isPinnacle
+                    ? null
+                    : (aura.hasSunbeams
+                        ? const Color(0xFFFFB300)
+                        : aura.glowColor),
+                gradient: aura.isPinnacle
+                    ? const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color(0xFFFFF8E1),
+                          Color(0xFFFFC107),
+                          Color(0xFF9C78C4),
+                        ],
+                      )
+                    : null,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 1.5),
+                border: Border.all(
+                  color: Colors.white,
+                  width: aura.isPinnacle ? 1.8 : 1.5,
+                ),
                 boxShadow: [
                   BoxShadow(
-                    color: aura.glowColor.withOpacity(0.55),
-                    blurRadius: 6,
+                    color: aura.glowColor
+                        .withOpacity(aura.isPinnacle ? 0.80 : 0.55),
+                    blurRadius: aura.isPinnacle ? 10 : 6,
                   ),
                 ],
               ),
               child: Icon(
                 aura.icon,
-                size: badgeSize * 0.58,
+                size: badgeSize * 0.60,
                 color: Colors.white,
               ),
             ),
@@ -484,30 +532,81 @@ class _AuraRaysPainter extends CustomPainter {
     final count = aura.rayCount;
 
     if (!foregroundLayer) {
-      final isSupreme = aura.minScore >= 600;
-      // Soft wide aura halo behind the avatar (triple layered glow for 600+!)
+      final isPinnacle = aura.isPinnacle;
+      final isSupreme = aura.minScore >= 700;
+      // Soft wide aura halo behind the avatar (4-layer royal prism corona for 1000, triple for 700+)
       final coronaPaint = Paint()
         ..shader = RadialGradient(
-          colors: isSupreme
+          colors: isPinnacle
               ? [
-                  const Color(0xFFFFE082).withOpacity(0.68),
-                  const Color(0xFF9C78C4).withOpacity(0.45),
-                  const Color(0xFF4ECDC4).withOpacity(0.24),
+                  const Color(0xFFFFFFFF).withOpacity(0.90),
+                  const Color(0xFFFFD54F).withOpacity(0.72),
+                  const Color(0xFFB388FF).withOpacity(0.46),
+                  const Color(0xFF64FFDA).withOpacity(0.26),
                   Colors.transparent,
                 ]
-              : [
-                  aura.glowColor.withOpacity(aura.hasSunbeams ? 0.50 : 0.30),
-                  aura.colors.first.withOpacity(aura.hasSunbeams ? 0.26 : 0.14),
-                  Colors.transparent,
-                ],
-          stops: isSupreme ? const [0.34, 0.58, 0.80, 1.0] : const [0.42, 0.76, 1.0],
+              : isSupreme
+                  ? [
+                      const Color(0xFFFFE082).withOpacity(0.68),
+                      const Color(0xFF9C78C4).withOpacity(0.45),
+                      const Color(0xFF4ECDC4).withOpacity(0.24),
+                      Colors.transparent,
+                    ]
+                  : [
+                      aura.glowColor.withOpacity(aura.hasSunbeams ? 0.50 : 0.30),
+                      aura.colors.first.withOpacity(aura.hasSunbeams ? 0.26 : 0.14),
+                      Colors.transparent,
+                    ],
+          stops: isPinnacle
+              ? const [0.24, 0.48, 0.68, 0.86, 1.0]
+              : isSupreme
+                  ? const [0.34, 0.58, 0.80, 1.0]
+                  : const [0.42, 0.76, 1.0],
         ).createShader(
-          Rect.fromCircle(center: center, radius: rimR + maxRayExt * 1.2),
+          Rect.fromCircle(
+            center: center,
+            radius: rimR + maxRayExt * (isPinnacle ? 1.28 : 1.2),
+          ),
         );
-      canvas.drawCircle(center, rimR + maxRayExt * 1.15, coronaPaint);
+      canvas.drawCircle(
+        center,
+        rimR + maxRayExt * (isPinnacle ? 1.22 : 1.15),
+        coronaPaint,
+      );
 
-      if (isSupreme) {
-        // Extra outer celestial halo rings for 600+ so it visibly outshines 500+
+      if (isPinnacle) {
+        // Triple concentric divine rings exclusively for Pinnacle 1000
+        canvas.drawCircle(
+          center,
+          rimR + maxRayExt * 0.42,
+          Paint()
+            ..color = const Color(0xFFFFFFFF).withOpacity(0.82)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.2,
+        );
+        canvas.drawCircle(
+          center,
+          rimR + maxRayExt * 0.70,
+          Paint()
+            ..shader = SweepGradient(
+              colors: aura.colors,
+              transform: GradientRotation(-rot),
+            ).createShader(
+              Rect.fromCircle(center: center, radius: rimR + maxRayExt * 0.70),
+            )
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4,
+        );
+        canvas.drawCircle(
+          center,
+          rimR + maxRayExt * 0.94,
+          Paint()
+            ..color = const Color(0xFFFFD54F).withOpacity(0.48)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6,
+        );
+      } else if (isSupreme) {
+        // Extra outer celestial halo rings for 700+ so it visibly outshines 500+
         canvas.drawCircle(
           center,
           rimR + maxRayExt * 0.68,
@@ -528,20 +627,26 @@ class _AuraRaysPainter extends CustomPainter {
       return;
     }
 
-    // Crisp outward radiating light beams / 500+ sunbeams / 600+ supreme sunbeams
-    final isSupreme = aura.minScore >= 600;
+    // Crisp outward radiating light beams / 500+ sunbeams / 700+ celestial / 1000 supreme pinnacle
+    final isPinnacle = aura.isPinnacle;
+    final isSupreme = aura.minScore >= 700;
     for (var i = 0; i < count; i++) {
-      final isPrimary = i.isEven;
+      final isGrand = isPinnacle && i % 4 == 0;
+      final isPrimary = isPinnacle ? (i % 2 == 0) : i.isEven;
       final angle = rot + (i * 2 * math.pi / count);
-      final rayLen = isPrimary
-          ? maxRayExt
-          : maxRayExt * (isSupreme ? 0.68 : 0.56);
+      final rayLen = isPinnacle
+          ? (isGrand
+              ? maxRayExt
+              : (isPrimary ? maxRayExt * 0.78 : maxRayExt * 0.54))
+          : (isPrimary ? maxRayExt : maxRayExt * (isSupreme ? 0.68 : 0.56));
       final outerR = rimR + rayLen;
-      final halfSpanRad = isSupreme
-          ? (isPrimary ? 0.14 : 0.085)
-          : aura.hasSunbeams
-              ? (isPrimary ? 0.12 : 0.07)
-              : (isPrimary ? 0.095 : 0.055);
+      final halfSpanRad = isPinnacle
+          ? (isGrand ? 0.165 : (isPrimary ? 0.105 : 0.062))
+          : isSupreme
+              ? (isPrimary ? 0.14 : 0.085)
+              : aura.hasSunbeams
+                  ? (isPrimary ? 0.12 : 0.07)
+                  : (isPrimary ? 0.095 : 0.055);
 
       final tip = Offset(
         center.dx + math.cos(angle) * outerR,
@@ -562,13 +667,17 @@ class _AuraRaysPainter extends CustomPainter {
         ..lineTo(rightBase.dx, rightBase.dy)
         ..close();
 
-      final beamColor = aura.hasSunbeams
-          ? (isSupreme
-              ? aura.colors[i % aura.colors.length]
-              : (isPrimary
-                  ? const Color(0xFFE68A00)
-                  : const Color(0xFFFFB300)))
-          : aura.glowColor;
+      final beamColor = isPinnacle
+          ? (isGrand
+              ? const Color(0xFFFFD54F)
+              : aura.colors[i % aura.colors.length])
+          : aura.hasSunbeams
+              ? (isSupreme
+                  ? aura.colors[i % aura.colors.length]
+                  : (isPrimary
+                      ? const Color(0xFFE68A00)
+                      : const Color(0xFFFFB300)))
+              : aura.glowColor;
 
       final startPt = Offset(
         center.dx + math.cos(angle) * rimR,
@@ -579,8 +688,12 @@ class _AuraRaysPainter extends CustomPainter {
           begin: Alignment.center,
           end: Alignment(math.cos(angle), math.sin(angle)),
           colors: [
-            beamColor.withOpacity(isSupreme ? 0.96 : (aura.hasSunbeams ? 0.90 : 0.78)),
-            beamColor.withOpacity(isSupreme ? 0.42 : (aura.hasSunbeams ? 0.30 : 0.18)),
+            beamColor.withOpacity(isPinnacle
+                ? 0.98
+                : (isSupreme ? 0.96 : (aura.hasSunbeams ? 0.90 : 0.78))),
+            beamColor.withOpacity(isPinnacle
+                ? 0.50
+                : (isSupreme ? 0.42 : (aura.hasSunbeams ? 0.30 : 0.18))),
           ],
         ).createShader(Rect.fromPoints(startPt, tip));
 
@@ -588,23 +701,39 @@ class _AuraRaysPainter extends CustomPainter {
 
       // Sharp glowing core needle along each beam
       final needlePaint = Paint()
-        ..color = (aura.hasSunbeams
-                ? (isSupreme
-                    ? const Color(0xFFFFF59D)
-                    : const Color(0xFFFFC107))
-                : aura.glowColor)
-            .withOpacity(
-                isPrimary ? (aura.hasSunbeams ? 0.95 : 0.85) : 0.65)
-        ..strokeWidth = isPrimary ? (isSupreme ? 2.4 : (aura.hasSunbeams ? 1.9 : 1.5)) : 1.1
+        ..color = (isPinnacle
+                ? const Color(0xFFFFFFFF)
+                : aura.hasSunbeams
+                    ? (isSupreme
+                        ? const Color(0xFFFFF59D)
+                        : const Color(0xFFFFC107))
+                    : aura.glowColor)
+            .withOpacity(isGrand
+                ? 0.98
+                : (isPrimary ? (aura.hasSunbeams ? 0.95 : 0.85) : 0.65))
+        ..strokeWidth = isGrand
+            ? 2.8
+            : (isPrimary
+                ? (isSupreme ? 2.4 : (aura.hasSunbeams ? 1.9 : 1.5))
+                : 1.1)
         ..strokeCap = StrokeCap.round;
       final needleEnd = Offset(
-        center.dx + math.cos(angle) * (rimR + rayLen * 0.92),
-        center.dy + math.sin(angle) * (rimR + rayLen * 0.92),
+        center.dx + math.cos(angle) * (rimR + rayLen * 0.93),
+        center.dy + math.sin(angle) * (rimR + rayLen * 0.93),
       );
       canvas.drawLine(startPt, needleEnd, needlePaint);
 
-      // Luminous star glint at the tip of every primary 600+ ray
-      if (isSupreme && isPrimary && i % 4 == 0) {
+      if (isGrand) {
+        // 4-point diamond star flare at the tip of every grand 1000 pinnacle beam
+        _drawFourPointStar(
+          canvas,
+          tip,
+          math.max(3.6, avatarRadius * 0.15),
+          const Color(0xFFFFFFFF),
+          const Color(0xFFFFD54F),
+        );
+      } else if (isSupreme && !isPinnacle && isPrimary && i % 4 == 0) {
+        // Luminous star glint at the tip of primary 700+ rays
         canvas.drawCircle(
           tip,
           2.2,
@@ -612,6 +741,54 @@ class _AuraRaysPainter extends CustomPainter {
         );
       }
     }
+
+    if (isPinnacle) {
+      // Counter-rotating stardust orbital pearls exclusive to 1000 Pinnacle
+      const orbitCount = 8;
+      final orbitR = rimR + maxRayExt * 0.70;
+      for (var k = 0; k < orbitCount; k++) {
+        final a = -rot * 1.4 + (k * 2 * math.pi / orbitCount);
+        final pos = Offset(
+          center.dx + math.cos(a) * orbitR,
+          center.dy + math.sin(a) * orbitR,
+        );
+        canvas.drawCircle(
+          pos,
+          math.max(2.1, avatarRadius * 0.085),
+          Paint()
+            ..color = (k.isEven
+                    ? const Color(0xFFFFFFFF)
+                    : const Color(0xFF7CF7E8))
+                .withOpacity(0.95),
+        );
+      }
+    }
+  }
+
+  void _drawFourPointStar(
+    Canvas canvas,
+    Offset center,
+    double r,
+    Color core,
+    Color glow,
+  ) {
+    canvas.drawCircle(
+      center,
+      r * 0.95,
+      Paint()..color = glow.withOpacity(0.45),
+    );
+    final inner = r * 0.28;
+    final star = Path()
+      ..moveTo(center.dx, center.dy - r)
+      ..lineTo(center.dx + inner, center.dy - inner)
+      ..lineTo(center.dx + r, center.dy)
+      ..lineTo(center.dx + inner, center.dy + inner)
+      ..lineTo(center.dx, center.dy + r)
+      ..lineTo(center.dx - inner, center.dy + inner)
+      ..lineTo(center.dx - r, center.dy)
+      ..lineTo(center.dx - inner, center.dy - inner)
+      ..close();
+    canvas.drawPath(star, Paint()..color = core.withOpacity(0.98));
   }
 
   @override

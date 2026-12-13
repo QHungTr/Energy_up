@@ -135,6 +135,7 @@ class ApiService {
   /// Registers with email + password; backend sends a verification link to the email.
   Future<EmailRegisterResult> register({
     required String name,
+    String? firstName,
     required String email,
     required String password,
     required String lang,
@@ -145,6 +146,8 @@ class ApiService {
         headers: _headers(),
         body: jsonEncode({
           'name': name,
+          if (firstName != null && firstName.trim().isNotEmpty)
+            'firstName': firstName.trim(),
           'email': email,
           'password': password,
           'lang': lang,
@@ -291,6 +294,7 @@ class ApiService {
   Future<AuthUser> updateProfile(
     String token, {
     String? name,
+    String? firstName,
     String? lang,
     String? avatar,
     bool? shareScore,
@@ -301,6 +305,7 @@ class ApiService {
         headers: _headers(token),
         body: jsonEncode({
           if (name != null) 'name': name,
+          if (firstName != null) 'firstName': firstName,
           if (lang != null) 'lang': lang,
           if (avatar != null) 'avatar': avatar,
           if (shareScore != null) 'shareScore': shareScore,

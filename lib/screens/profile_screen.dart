@@ -187,7 +187,11 @@ class ProfileScreen extends StatelessWidget {
                         const SizedBox(width: 6),
                         GestureDetector(
                           onTap: () => editDisplayNameDialog(
-                              context, vi, app.user?.name ?? ''),
+                            context,
+                            vi,
+                            app.user?.name ?? '',
+                            currentFirstName: app.user?.firstName ?? '',
+                          ),
                           child: Container(
                             padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
@@ -201,6 +205,16 @@ class ProfileScreen extends StatelessWidget {
                       ],
                     ],
                   ),
+                  if (app.isAuthenticated &&
+                      (app.user?.firstName?.trim().isNotEmpty ?? false)) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      vi
+                          ? 'Tên gọi thân mật: ${app.user!.firstName!.trim()}'
+                          : 'First name: ${app.user!.firstName!.trim()}',
+                      style: AppText.sans(size: 11.8, color: AppColors.muted),
+                    ),
+                  ],
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,

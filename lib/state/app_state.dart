@@ -473,11 +473,15 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<bool> updateUserName(String newName) async {
+  Future<bool> updateUserName(String newName, {String? firstName}) async {
     final trimmed = newName.trim();
     if (trimmed.length < 2) return false;
     if (isAuthenticated && _token != null) {
-      final updated = await _api.updateProfile(_token!, name: trimmed);
+      final updated = await _api.updateProfile(
+        _token!,
+        name: trimmed,
+        firstName: firstName?.trim(),
+      );
       _user = updated;
       await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
       notifyListeners();
@@ -516,11 +520,13 @@ class AppState extends ChangeNotifier {
 
   Future<EmailRegisterResult> register({
     required String name,
+    String? firstName,
     required String email,
     required String password,
   }) async {
     final result = await _api.register(
       name: name.trim(),
+      firstName: firstName?.trim(),
       email: email.trim(),
       password: password,
       lang: _lang == Lang.vi ? 'vi' : 'en',
@@ -1186,6 +1192,7 @@ class AppState extends ChangeNotifier {
       try {
         final msg = buildLifeLovingEncouragement(
           friendName: friend.name,
+          friendFirstName: friend.firstName,
           kind: 'comfort',
           vi: _lang == Lang.vi,
           score: friend.displayScore,
@@ -1214,40 +1221,44 @@ class AppState extends ChangeNotifier {
 
   static String buildLifeLovingEncouragement({
     required String friendName,
+    String? friendFirstName,
     required String kind,
     required bool vi,
     int? score,
     int variant = 0,
   }) {
-    final firstName =
-        friendName.trim().isEmpty ? (vi ? 'bạn' : 'friend') : friendName.trim().split(RegExp(r'\s+')).first;
+    final cleanFirst = (friendFirstName ?? '').trim();
+    final cleanFull = friendName.trim();
+    final callName = cleanFirst.isNotEmpty
+        ? cleanFirst
+        : (cleanFull.isNotEmpty ? cleanFull : (vi ? 'bạn' : 'friend'));
     final low = score != null && score > 0 && score < 200;
 
     if (!vi) {
       if (kind == 'comfort' || low) {
         final pool = [
-          'Hey $firstName, cloudy moments pass—take a deep calming breath and be gentle with yourself today. Every step forward shows how bright and resilient your spirit truly is!',
-          'Sending you a warm hug, $firstName! Life always holds quiet joys waiting around the corner, and I am right here cheering for your smile to return.',
+          'Hey $callName, cloudy moments pass—take a deep calming breath and be gentle with yourself today. Every step forward shows how bright and resilient your spirit truly is!',
+          'Sending you a warm hug, $callName! Life always holds quiet joys waiting around the corner, and I am right here cheering for your smile to return.',
         ];
         return pool[variant % pool.length];
       }
       final pool = [
-        'Keep shining bright today, $firstName! Your positive energy makes every day feel lighter and full of life!',
-        'So proud of your energy today, $firstName! Let’s keep enjoying the good moments and lifting each other up!',
+        'Keep shining bright today, $callName! Your positive energy makes every day feel lighter and full of life!',
+        'So proud of your energy today, $callName! Let’s keep enjoying the good moments and lifting each other up!',
       ];
       return pool[variant % pool.length];
     }
 
     if (kind == 'comfort' || low) {
       final pool = [
-        '$firstName ơi, hôm nay năng lượng hơi chùng xuống một chút cũng không sao đâu, hãy hít thở thật sâu và yêu thương bản thân nhẹ nhàng nhé. Mọi cơn mưa rồi sẽ tạnh và nắng ấm yêu đời luôn chờ bạn phía trước!',
-        'Gửi $firstName một cái ôm thật ấm áp! Dù hôm nay hơi mệt, cuộc sống vẫn còn rất nhiều điều dễ thương đang đợi bạn mỉm cười trở lại đấy!',
+        '$callName ơi, hôm nay năng lượng hơi chùng xuống một chút cũng không sao đâu, hãy hít thở thật sâu và yêu thương bản thân nhẹ nhàng nhé. Mọi cơn mưa rồi sẽ tạnh và nắng ấm yêu đời luôn chờ bạn phía trước!',
+        'Gửi $callName một cái ôm thật ấm áp! Dù hôm nay hơi mệt, cuộc sống vẫn còn rất nhiều điều dễ thương đang đợi bạn mỉm cười trở lại đấy!',
       ];
       return pool[variant % pool.length];
     }
     final pool = [
-      'Tuyệt vời lắm $firstName ơi, năng lượng tích cực hôm nay của bạn thật rạng rỡ! Cứ giữ nụ cười yêu đời và lan tỏa nguồn sáng ấm áp này nhé!',
-      'Thật vui khi thấy $firstName tràn đầy sức sống! Chúc bạn cả ngày thật nhiều niềm vui nhỏ xinh và bình an!',
+      'Tuyệt vời lắm $callName ơi, năng lượng tích cực hôm nay của bạn thật rạng rỡ! Cứ giữ nụ cười yêu đời và lan tỏa nguồn sáng ấm áp này nhé!',
+      'Thật vui khi thấy $callName tràn đầy sức sống! Chúc bạn cả ngày thật nhiều niềm vui nhỏ xinh và bình an!',
     ];
     return pool[variant % pool.length];
   }
@@ -1262,6 +1273,7 @@ class AppState extends ChangeNotifier {
         ? message.trim()
         : buildLifeLovingEncouragement(
             friendName: friend.name,
+            friendFirstName: friend.firstName,
             kind: kind,
             vi: _lang == Lang.vi,
             score: friend.displayScore,

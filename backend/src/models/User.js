@@ -8,6 +8,12 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: 80,
     },
+    firstName: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 40,
+    },
     email: {
       type: String,
       unique: true,
@@ -69,6 +75,7 @@ userSchema.methods.toSafeJSON = function toSafeJSON() {
   return {
     id: this._id.toString(),
     name: this.name,
+    firstName: this.firstName || '',
     email: this.email || null,
     phone: this.phone || null,
     emailVerified: Boolean(this.emailVerified),

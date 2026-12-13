@@ -275,21 +275,29 @@ async function getAcceptedFriendIdSet(userId) {
   return set;
 }
 
-function buildLifeLovingMessage({ kind, recipientName, score, lang = 'vi' }) {
-  const firstName = String(recipientName || 'bạn').trim().split(/\s+/)[0] || 'bạn';
+function buildLifeLovingMessage({
+  kind,
+  recipientName,
+  recipientFirstName,
+  score,
+  lang = 'vi',
+}) {
+  const cleanFirst = String(recipientFirstName || '').trim();
+  const cleanFull = String(recipientName || '').trim();
+  const callName = cleanFirst || cleanFull || (lang === 'en' ? 'friend' : 'bạn');
   const low = typeof score === 'number' && score > 0 && score < 200;
 
   if (lang === 'en') {
     if (kind === 'comfort' || low) {
-      return `Hey ${firstName}, even cloudy days pass—be gentle with yourself today and take one calm breath. Every small step forward proves how resilient and lovable your life truly is!`;
+      return `Hey ${callName}, even cloudy days pass—be gentle with yourself today and take one calm breath. Every small step forward proves how resilient and lovable your life truly is!`;
     }
-    return `Way to shine today, ${firstName}! Keep carrying this warm, joyful spark into every moment—you make life brighter for both of us!`;
+    return `Way to shine today, ${callName}! Keep carrying this warm, joyful spark into every moment—you make life brighter for both of us!`;
   }
 
   if (kind === 'comfort' || low) {
-    return `${firstName} ơi, hôm nay năng lượng hơi xuống chút cũng không sao đâu, hãy cho bản thân được nghỉ ngơi thật dịu dàng nhé. Mọi cơn mưa rồi sẽ tạnh và bạn xứng đáng đón nhận thật nhiều niềm vui, bình an và yêu đời trở lại!`;
+    return `${callName} ơi, hôm nay năng lượng hơi xuống chút cũng không sao đâu, hãy cho bản thân được nghỉ ngơi thật dịu dàng nhé. Mọi cơn mưa rồi sẽ tạnh và bạn xứng đáng đón nhận thật nhiều niềm vui, bình an và yêu đời trở lại!`;
   }
-  return `Tuyệt vời lắm ${firstName} ơi, năng lượng tích cực hôm nay của bạn thật rạng rỡ! Hãy giữ nụ cười ấm áp và tinh thần yêu đời này để hai đứa cùng lan tỏa ánh sáng nhé!`;
+  return `Tuyệt vời lắm ${callName} ơi, năng lượng tích cực hôm nay của bạn thật rạng rỡ! Hãy giữ nụ cười ấm áp và tinh thần yêu đời này để hai đứa cùng lan tỏa ánh sáng nhé!`;
 }
 
 function toPublicFriendJson(
@@ -311,6 +319,7 @@ function toPublicFriendJson(
     id: userDoc._id.toString(),
     friendshipId,
     name: userDoc.name,
+    firstName: userDoc.firstName || '',
     avatar: userDoc.avatar || '',
     friendCode: getFriendCode(userDoc),
     latestScore: hideScore ? null : s.latestScore,
@@ -322,6 +331,7 @@ function toPublicFriendJson(
     scoreHidden: hideScore,
     hasAuraFrame: effectiveScore >= 200,
     hasSunbeams: effectiveScore >= 500,
+    hasPinnacleAura: effectiveScore >= 1000,
     relationship,
     ...(pet ? { pet } : {}),
   };
@@ -360,7 +370,7 @@ router.get('/', requireAuth, async (req, res, next) => {
 
     const otherUsers = otherIds.length
       ? await User.find({ _id: { $in: otherIds } })
-          .select('name avatar friendCode shareScore lang')
+          .select('name firstName avatar friendCode shareScore lang')
           .lean()
       : [];
     const userMap = new Map(otherUsers.map((u) => [String(u._id), u]));
@@ -490,7 +500,7 @@ router.get('/', requireAuth, async (req, res, next) => {
     if (extraGroupUserIds.length > 0) {
       const [extraUsers, extraStats] = await Promise.all([
         User.find({ _id: { $in: extraGroupUserIds } })
-          .select('name avatar friendCode shareScore lang')
+          .select('name firstName avatar friendCode shareScore lang')
           .lean(),
         buildStatsMap(extraGroupUserIds, todayStr),
       ]);
@@ -940,8 +950,8 @@ router.post('/encourage', requireAuth, async (req, res, next) => {
     }
 
     const [sender, recipient, statsMap] = await Promise.all([
-      User.findById(req.userId).select('name avatar lang').lean(),
-      User.findById(String(friendUserId)).select('name avatar friendCode lang').lean(),
+      User.findById(req.userId).select('name firstName avatar lang').lean(),
+      User.findById(String(friendUserId)).select('name firstName avatar friendCode lang').lean(),
       buildStatsMap([friendUserId], todayStr),
     ]);
     if (!recipient) return res.status(404).json({ error: 'Friend not found' });
@@ -955,6 +965,7 @@ router.post('/encourage', requireAuth, async (req, res, next) => {
       buildLifeLovingMessage({
         kind: cleanKind,
         recipientName: recipient.name,
+        recipientFirstName: recipient.firstName,
         score: rScore,
         lang: sender?.lang === 'en' ? 'en' : 'vi',
       });
@@ -1051,13 +1062,13 @@ router.get('/search', requireAuth, async (req, res, next) => {
       ],
     })
       .limit(20)
-      .select('name avatar friendCode shareScore')
+      .select('name firstName avatar friendCode shareScore')
       .lean();
 
     if (candidates.length < 10 && /^[0-9A-F]{4,6}$/.test(codeQuery)) {
       const allUsers = await User.find({ _id: { $ne: myObjId } })
         .limit(150)
-        .select('name avatar friendCode shareScore')
+        .select('name firstName avatar friendCode shareScore')
         .lean();
       const existingSet = new Set(candidates.map((c) => String(c._id)));
       for (const u of allUsers) {

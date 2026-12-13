@@ -2,6 +2,7 @@
 class AuthUser {
   final String id;
   final String name;
+  final String? firstName;
   final String? email;
   final String? phone;
   final bool emailVerified;
@@ -15,6 +16,7 @@ class AuthUser {
   const AuthUser({
     required this.id,
     required this.name,
+    this.firstName,
     this.email,
     this.phone,
     this.emailVerified = false,
@@ -39,6 +41,14 @@ class AuthUser {
     return 'EU-${suffix.toUpperCase()}';
   }
 
+  /// Preferred name used when friends cheer or comfort this user:
+  /// uses declared [firstName] when present, otherwise the full [name].
+  String get preferredCallName {
+    final f = (firstName ?? '').trim();
+    if (f.isNotEmpty) return f;
+    return name.trim();
+  }
+
   /// Primary contact label displayed in Profile (email if set, otherwise phone).
   String get contactLabel {
     if (email != null && email!.isNotEmpty) return email!;
@@ -48,6 +58,7 @@ class AuthUser {
 
   AuthUser copyWith({
     String? name,
+    String? firstName,
     String? email,
     String? phone,
     bool? emailVerified,
@@ -60,6 +71,7 @@ class AuthUser {
       AuthUser(
         id: id,
         name: name ?? this.name,
+        firstName: firstName ?? this.firstName,
         email: email ?? this.email,
         phone: phone ?? this.phone,
         emailVerified: emailVerified ?? this.emailVerified,
@@ -74,6 +86,8 @@ class AuthUser {
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
+        if (firstName != null && firstName!.trim().isNotEmpty)
+          'firstName': firstName!.trim(),
         'email': email,
         'phone': phone,
         'emailVerified': emailVerified,
@@ -89,6 +103,7 @@ class AuthUser {
   factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
         id: json['id'] as String,
         name: json['name'] as String,
+        firstName: (json['firstName'] as String?)?.trim(),
         email: json['email'] as String?,
         phone: json['phone'] as String?,
         emailVerified: (json['emailVerified'] as bool?) ?? false,

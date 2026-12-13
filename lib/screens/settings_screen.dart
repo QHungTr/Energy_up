@@ -155,13 +155,16 @@ class SettingsScreen extends StatelessWidget {
                 _section(vi ? 'Tài khoản & Đám mây' : 'Account & Cloud', [
                   _SettingsRow(
                     Icons.badge_outlined,
-                    vi ? 'Đổi tên hiển thị' : 'Display name',
-                    app.user?.name ?? '',
+                    vi ? 'Tên hiển thị & tên gọi riêng' : 'Display name & first name',
+                    (app.user?.firstName?.trim().isNotEmpty ?? false)
+                        ? '${app.user?.name ?? ''} (${app.user!.firstName!.trim()})'
+                        : (app.user?.name ?? ''),
                     AppColors.lavender,
                     onTap: () => editDisplayNameDialog(
                       context,
                       vi,
                       app.user?.name ?? '',
+                      currentFirstName: app.user?.firstName ?? '',
                     ),
                   ),
                   _SettingsRow(
@@ -1425,10 +1428,12 @@ Future<void> _editServerUrlDialog(
 Future<void> editDisplayNameDialog(
   BuildContext context,
   bool vi,
-  String currentName,
-) async {
+  String currentName, {
+  String currentFirstName = '',
+}) async {
   final ctrl = TextEditingController(text: currentName);
-  final result = await showDialog<String?>(
+  final firstNameCtrl = TextEditingController(text: currentFirstName);
+  final result = await showDialog<Map<String, String>?>(
     context: context,
     builder: (ctx) => AlertDialog(
       backgroundColor: AppColors.paper,
@@ -1437,19 +1442,66 @@ Future<void> editDisplayNameDialog(
         vi ? 'Đổi tên hiển thị' : 'Edit display name',
         style: AppText.serif(size: 18, color: AppColors.text),
       ),
-      content: TextField(
-        controller: ctrl,
-        autofocus: true,
-        maxLength: 80,
-        textCapitalization: TextCapitalization.words,
-        style: AppText.sans(size: 14, color: AppColors.text),
-        decoration: InputDecoration(
-          hintText: vi ? 'Nhập tên của bạn...' : 'Enter your name...',
-          filled: true,
-          fillColor: AppColors.canvas,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              vi ? 'Họ và tên / Tên hiển thị' : 'Full / Display name',
+              style: AppText.sans(
+                  size: 12, weight: FontWeight.w600, color: AppColors.textSoft),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: ctrl,
+              autofocus: true,
+              maxLength: 80,
+              textCapitalization: TextCapitalization.words,
+              style: AppText.sans(size: 14, color: AppColors.text),
+              decoration: InputDecoration(
+                hintText: vi ? 'VD: Trần Quang Hưng' : 'e.g. Alex Rivera',
+                filled: true,
+                fillColor: AppColors.canvas,
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              textInputAction: TextInputAction.next,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              vi
+                  ? 'Tên gọi riêng / First name (tùy chọn)'
+                  : 'First name / Nickname (optional)',
+              style: AppText.sans(
+                  size: 12, weight: FontWeight.w600, color: AppColors.textSoft),
+            ),
+            const SizedBox(height: 6),
+            TextField(
+              controller: firstNameCtrl,
+              maxLength: 40,
+              textCapitalization: TextCapitalization.words,
+              style: AppText.sans(size: 14, color: AppColors.text),
+              decoration: InputDecoration(
+                hintText: vi
+                    ? 'VD: Hưng (để trống sẽ dùng nguyên tên ở trên)'
+                    : 'e.g. Alex (blank uses full name above)',
+                helperText: vi
+                    ? 'Dùng khi bạn bè gửi lời cổ vũ, an ủi cho bạn.'
+                    : 'Used when friends send cheer or comfort messages.',
+                helperMaxLines: 2,
+                filled: true,
+                fillColor: AppColors.canvas,
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              onSubmitted: (_) => Navigator.of(ctx).pop({
+                'name': ctrl.text,
+                'firstName': firstNameCtrl.text,
+              }),
+            ),
+          ],
         ),
-        onSubmitted: (v) => Navigator.of(ctx).pop(v),
       ),
       actions: [
         TextButton(
@@ -1459,7 +1511,10 @@ Future<void> editDisplayNameDialog(
         ),
         FilledButton(
           style: FilledButton.styleFrom(backgroundColor: AppColors.lavender),
-          onPressed: () => Navigator.of(ctx).pop(ctrl.text),
+          onPressed: () => Navigator.of(ctx).pop({
+            'name': ctrl.text,
+            'firstName': firstNameCtrl.text,
+          }),
           child: Text(vi ? 'Lưu' : 'Save',
               style: AppText.sans(
                   size: 13, weight: FontWeight.w600, color: Colors.white)),
@@ -1468,9 +1523,11 @@ Future<void> editDisplayNameDialog(
     ),
   );
   ctrl.dispose();
+  firstNameCtrl.dispose();
 
   if (result == null || !context.mounted) return;
-  final trimmed = result.trim();
+  final trimmed = (result['name'] ?? '').trim();
+  final trimmedFirst = (result['firstName'] ?? '').trim();
   if (trimmed.length < 2) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1484,7 +1541,9 @@ Future<void> editDisplayNameDialog(
     return;
   }
   try {
-    await context.read<AppState>().updateUserName(trimmed);
+    await context
+        .read<AppState>()
+        .updateUserName(trimmed, firstName: trimmedFirst);
   } catch (_) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

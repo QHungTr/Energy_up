@@ -91,6 +91,7 @@ function renderVerifyHtml({ ok, title, message }) {
 router.post('/register', async (req, res, next) => {
   try {
     const name = String(req.body.name || '').trim();
+    const firstName = String(req.body.firstName || '').trim().slice(0, 40);
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
     const lang = req.body.lang === 'en' ? 'en' : 'vi';
@@ -125,6 +126,7 @@ router.post('/register', async (req, res, next) => {
     const passwordHash = await bcrypt.hash(password, 10);
     const user = await User.create({
       name,
+      firstName,
       email,
       passwordHash,
       emailVerified: false,
@@ -430,6 +432,9 @@ router.patch('/me', requireAuth, async (req, res, next) => {
     const updates = {};
     if (typeof req.body.name === 'string' && req.body.name.trim().length >= 2) {
       updates.name = req.body.name.trim();
+    }
+    if (typeof req.body.firstName === 'string') {
+      updates.firstName = req.body.firstName.trim().slice(0, 40);
     }
     if (req.body.lang === 'en' || req.body.lang === 'vi') {
       updates.lang = req.body.lang;

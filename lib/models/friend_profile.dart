@@ -271,6 +271,7 @@ class FriendProfile {
   final String id;
   final String? friendshipId;
   final String name;
+  final String firstName;
   final String avatar;
   final String friendCode;
   final int? latestScore;
@@ -282,6 +283,7 @@ class FriendProfile {
   final bool scoreHidden;
   final bool hasAuraFrame;
   final bool hasSunbeams;
+  final bool hasPinnacleAura;
   final String relationship; // 'accepted' | 'pending_sent' | 'pending_received' | 'none' | 'self'
   final SharedEnergyPet? pet;
 
@@ -289,6 +291,7 @@ class FriendProfile {
     required this.id,
     this.friendshipId,
     required this.name,
+    this.firstName = '',
     this.avatar = '',
     this.friendCode = '',
     this.latestScore,
@@ -300,9 +303,18 @@ class FriendProfile {
     this.scoreHidden = false,
     this.hasAuraFrame = false,
     this.hasSunbeams = false,
+    this.hasPinnacleAura = false,
     this.relationship = 'none',
     this.pet,
   });
+
+  /// Name used in cheer & comfort messages: declared [firstName] if present,
+  /// otherwise the user's full [name] (never slicing off a random word).
+  String get callName {
+    final cleanFirst = firstName.trim();
+    if (cleanFirst.isNotEmpty) return cleanFirst;
+    return name.trim();
+  }
 
   /// Effective score displayed on leaderboards and used to unlock Aura Frames.
   int? get displayScore => scoreHidden ? null : (todayAverageScore ?? latestScore);
@@ -314,6 +326,7 @@ class FriendProfile {
         id: (json['id'] as String?) ?? '',
         friendshipId: json['friendshipId'] as String?,
         name: (json['name'] as String?) ?? '',
+        firstName: (json['firstName'] as String?)?.trim() ?? '',
         avatar: (json['avatar'] as String?) ?? '',
         friendCode: (json['friendCode'] as String?) ?? '',
         latestScore: (json['latestScore'] as num?)?.toInt(),
@@ -330,6 +343,12 @@ class FriendProfile {
                     ?.toInt() ??
                 0) >=
                 500),
+        hasPinnacleAura: (json['hasPinnacleAura'] as bool?) ??
+            ((((json['todayAverageScore'] as num?) ??
+                        (json['latestScore'] as num?))
+                    ?.toInt() ??
+                0) >=
+                1000),
         relationship: (json['relationship'] as String?) ?? 'none',
         pet: json['pet'] is Map<String, dynamic>
             ? SharedEnergyPet.fromJson(json['pet'] as Map<String, dynamic>)
