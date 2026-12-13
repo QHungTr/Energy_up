@@ -51,10 +51,13 @@ class _FriendsScreenState extends State<FriendsScreen> {
   void didUpdateWidget(covariant FriendsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive && !oldWidget.isActive) {
-      final app = context.read<AppState>();
-      if (app.isAuthenticated) {
-        unawaited(app.loadFriends());
-      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final app = context.read<AppState>();
+        if (app.isAuthenticated) {
+          unawaited(app.loadFriends());
+        }
+      });
     }
   }
 
@@ -314,6 +317,252 @@ class _FriendsScreenState extends State<FriendsScreen> {
             petName: nextName,
             renameOnly: true,
           );
+    } finally {
+      if (mounted) setState(() => _petBusy = false);
+    }
+  }
+
+  Future<void> _nurturePetGroup(GroupEnergyPet group) async {
+    final app = context.read<AppState>();
+    final vi = app.lang == Lang.vi;
+    setState(() => _petBusy = true);
+    try {
+      final res = await app.nurturePetGroup(groupId: group.id);
+      if (!mounted || res == null) return;
+      final msg = vi ? res.messageVi : res.messageEn;
+      if (msg.isNotEmpty) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(msg)));
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _petBusy = false);
+    }
+  }
+
+  Future<void> _renamePetGroupDialog(GroupEnergyPet group, bool vi) async {
+    final ctrl = TextEditingController(text: group.name);
+    final nextName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.paper,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: Text(
+          vi ? 'Đổi tên Pet nhóm' : 'Rename Group Pet',
+          style: AppText.serif(size: 19, color: AppColors.text),
+        ),
+        content: TextField(
+          controller: ctrl,
+          maxLength: 32,
+          decoration: InputDecoration(
+            hintText: vi ? 'VD: Mầm Nắng, Lumi...' : 'e.g. Lumi, Sunny...',
+            filled: true,
+            fillColor: AppColors.canvas,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(vi ? 'Hủy' : 'Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.teal),
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+            child: Text(vi ? 'Lưu tên' : 'Save'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (nextName == null || nextName.length < 2 || !mounted) return;
+    setState(() => _petBusy = true);
+    try {
+      await context.read<AppState>().nurturePetGroup(
+            groupId: group.id,
+            petName: nextName,
+            renameOnly: true,
+          );
+    } finally {
+      if (mounted) setState(() => _petBusy = false);
+    }
+  }
+
+  Future<void> _showInvitePetMembersModal({
+    required FriendProfile? seedFriend,
+    required GroupEnergyPet? existingGroup,
+    required bool vi,
+  }) async {
+    final app = context.read<AppState>();
+    final alreadyIds = existingGroup != null
+        ? existingGroup.members.map((m) => m.id).toSet()
+        : {
+            if (app.user != null) app.user!.id,
+            if (seedFriend != null) seedFriend.id,
+          };
+    final currentCount = existingGroup != null
+        ? existingGroup.members.length
+        : (seedFriend != null ? 2 : 1);
+    final maxCanSelect = (10 - currentCount).clamp(0, 9);
+
+    final eligible = app.friends
+        .where((f) => !alreadyIds.contains(f.id))
+        .toList();
+
+    if (eligible.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            vi
+                ? 'Hãy kết bạn thêm người mới để mời vào cùng nuôi Pet (tối thiểu 2, tối đa 10 người)!'
+                : 'Add more friends first to invite them into this Pet (2–10 members)!',
+          ),
+        ),
+      );
+      return;
+    }
+
+    final selected = <String>{};
+    final picked = await showDialog<List<String>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) {
+          final totalAfter = currentCount + selected.length;
+          final validCount = totalAfter >= 2 && totalAfter <= 10 && selected.isNotEmpty;
+          return AlertDialog(
+            backgroundColor: AppColors.paper,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+            title: Text(
+              vi
+                  ? 'Mời bạn cùng nuôi Pet ($currentCount/10)'
+                  : 'Invite Friends to Co-Pet ($currentCount/10)',
+              style: AppText.serif(size: 18.5, color: AppColors.text),
+            ),
+            content: SizedBox(
+              width: 340,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    vi
+                        ? 'Chọn thêm tối đa $maxCanSelect bạn bè (tổng cộng tối thiểu 2, tối đa 10 người cùng chăm Pet chuẩn 220+).'
+                        : 'Select up to $maxCanSelect friend(s) (minimum 2, maximum 10 total members).',
+                    style: AppText.sans(size: 12, color: AppColors.muted),
+                  ),
+                  const SizedBox(height: 10),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 260),
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      itemCount: eligible.length,
+                      itemBuilder: (_, idx) {
+                        final f = eligible[idx];
+                        final checked = selected.contains(f.id);
+                        return CheckboxListTile(
+                          value: checked,
+                          activeColor: AppColors.teal,
+                          contentPadding: EdgeInsets.zero,
+                          secondary: UserAvatar(
+                            avatarDataUrl: f.avatar,
+                            fallbackName: f.name,
+                            size: 36,
+                            energyScore: f.displayScore,
+                            showAuraFrame: false,
+                          ),
+                          title: Text(
+                            f.name,
+                            style: AppText.sans(
+                                size: 13,
+                                weight: FontWeight.w600,
+                                color: AppColors.text),
+                          ),
+                          subtitle: Text(
+                            f.displayScore != null
+                                ? '${f.friendCode} · ${f.displayScore}'
+                                : f.friendCode,
+                            style: AppText.sans(
+                                size: 11, color: AppColors.muted),
+                          ),
+                          onChanged: (val) {
+                            setModalState(() {
+                              if (val == true) {
+                                if (selected.length < maxCanSelect) {
+                                  selected.add(f.id);
+                                }
+                              } else {
+                                selected.remove(f.id);
+                              }
+                            });
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(vi ? 'Hủy' : 'Cancel'),
+              ),
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: AppColors.teal),
+                onPressed: validCount
+                    ? () => Navigator.of(ctx).pop(selected.toList())
+                    : null,
+                child: Text(
+                  vi
+                      ? 'Thêm (${selected.length})'
+                      : 'Add (${selected.length})',
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+
+    if (picked == null || picked.isEmpty || !mounted) return;
+    setState(() => _petBusy = true);
+    try {
+      if (existingGroup != null) {
+        await app.addMembersToPetGroup(
+          groupId: existingGroup.id,
+          memberUserIds: picked,
+        );
+      } else {
+        final memberIds = [
+          if (seedFriend != null) seedFriend.id,
+          ...picked,
+        ];
+        await app.createPetGroup(
+          memberUserIds: memberIds,
+          name: seedFriend?.pet?.name,
+          seedFriendUserId: seedFriend?.id,
+        );
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            vi
+                ? 'Đã thêm ${picked.length} bạn vào cùng nuôi Pet!'
+                : 'Added ${picked.length} friend(s) to your Pet!',
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _petBusy = false);
     }
@@ -1407,8 +1656,45 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     onRename: () => _renamePetDialog(petFriend, vi),
                     onComfortFriend: () =>
                         _sendEncouragement(petFriend, 'comfort'),
+                    onAddMembers: () => _showInvitePetMembersModal(
+                      seedFriend: petFriend,
+                      existingGroup: null,
+                      vi: vi,
+                    ),
                   );
                 }),
+                if (app.petGroups.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  ...app.petGroups.map(
+                    (g) => GroupEnergyPetCard(
+                      group: g,
+                      vi: vi,
+                      busy: _petBusy,
+                      onNurture: () => _nurturePetGroup(g),
+                      onRename: () => _renamePetGroupDialog(g, vi),
+                      onAddMembers: () => _showInvitePetMembersModal(
+                        seedFriend: null,
+                        existingGroup: g,
+                        vi: vi,
+                      ),
+                      onRemoveMember: (uid) async {
+                        setState(() => _petBusy = true);
+                        try {
+                          await context.read<AppState>().removeMemberFromPetGroup(
+                                groupId: g.id,
+                                memberId: uid,
+                              );
+                        } on ApiException catch (e) {
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context)
+                              .showSnackBar(SnackBar(content: Text(e.message)));
+                        } finally {
+                          if (mounted) setState(() => _petBusy = false);
+                        }
+                      },
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
               ],
 
@@ -1811,10 +2097,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 child: Column(
                   children: [
                     Padding(
-                      padding: const EdgeInsets.all(6),
+                      padding: const EdgeInsets.all(10),
                       child: UserAvatar(
                         avatarDataUrl: avatarUrl,
-                        size: 42,
+                        size: 40,
                         energyScore: score,
                       ),
                     ),

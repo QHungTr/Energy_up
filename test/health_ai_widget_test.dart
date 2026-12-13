@@ -2163,6 +2163,265 @@ void main() {
     expect(find.byType(ChibiMessengerBubble), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'High-energy shows celebratory Messenger bubble, 600+ aura outshines 500+, and Group Pet supports 2-10 friends cleanly',
+      (tester) async {
+    expect(AuraFrameSpec.forScore(600)!.rayCount,
+        greaterThan(AuraFrameSpec.forScore(500)!.rayCount));
+    expect(AuraFrameSpec.forScore(600)!.rayCount, 24);
+    expect(AuraFrameSpec.forScore(500)!.rayCount, 14);
+
+    final jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
+    var createdGroupWith3 = false;
+    var nurturedGroup = false;
+
+    final mockClient = MockClient((req) async {
+      if (req.url.path == '/api/auth/me') {
+        return http.Response(
+          jsonEncode({
+            'user': {
+              'id': 'u-me',
+              'name': 'Hung',
+              'email': 'hung@example.com',
+              'emailVerified': true,
+              'lang': 'vi',
+              'avatar': '',
+              'friendCode': 'EU-123C56',
+            },
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/friends/pet-groups' && req.method == 'POST') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        final members = (body['memberUserIds'] as List?) ?? const [];
+        if (members.length >= 2) createdGroupWith3 = true;
+        return http.Response(
+          jsonEncode({
+            'ok': true,
+            'petGroup': {
+              'id': 'pg-1',
+              'name': 'Biệt đội Ánh Sáng',
+              'xp': 120,
+              'level': 2,
+              'stage': 'sprout',
+              'stageVi': 'Bé Mầm Năng Lượng',
+              'stageEn': 'Energy Sprout',
+              'nextLevelXp': 250,
+              'progress': 0.25,
+              'dualFedDays': 2,
+              'minRequiredScore': 220,
+              'minMembers': 2,
+              'maxMembers': 10,
+              'allQualified220': true,
+              'dailyPotentialXp': 40,
+              'members': [
+                {'id': 'u-me', 'name': 'Hung', 'score': 540, 'qualified220': true, 'isSelf': true},
+                {'id': 'u-a', 'name': 'Lan Chi', 'score': 350, 'qualified220': true},
+                {'id': 'u-b', 'name': 'Bao Tram', 'score': 500, 'qualified220': true},
+              ],
+            },
+          }),
+          201,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/friends/pet-groups/pg-1/nurture' &&
+          req.method == 'POST') {
+        nurturedGroup = true;
+        return http.Response(
+          jsonEncode({
+            'ok': true,
+            'fed': true,
+            'reason': 'FED',
+            'xpGained': 40,
+            'messageVi': 'Cả nhóm 3 bạn đều đạt 220+! Pet nhận +40 XP.',
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/friends' && req.method == 'GET') {
+        return http.Response(
+          jsonEncode({
+            'myProfile': {
+              'id': 'u-me',
+              'name': 'Hung',
+              'friendCode': 'EU-123C56',
+              'todayAverageScore': 540,
+              'hasAuraFrame': true,
+              'hasSunbeams': true,
+              'relationship': 'self',
+            },
+            'friends': [
+              {
+                'id': 'u-a',
+                'friendshipId': 'f-a',
+                'name': 'Lan Chi',
+                'friendCode': 'EU-AAA111',
+                'todayAverageScore': 350,
+                'hasAuraFrame': true,
+                'relationship': 'accepted',
+                'pet': {
+                  'name': 'Mầm Nắng',
+                  'xp': 120,
+                  'level': 2,
+                  'stage': 'sprout',
+                  'stageVi': 'Bé Mầm Năng Lượng',
+                  'nextLevelXp': 250,
+                  'progress': 0.25,
+                  'myScore': 540,
+                  'friendScore': 350,
+                  'myQualified220': true,
+                  'friendQualified220': true,
+                  'bothQualified220': true,
+                },
+              },
+              {
+                'id': 'u-b',
+                'friendshipId': 'f-b',
+                'name': 'Bao Tram',
+                'friendCode': 'EU-BBB222',
+                'todayAverageScore': 500,
+                'hasAuraFrame': true,
+                'relationship': 'accepted',
+              },
+            ],
+            'incomingRequests': [],
+            'outgoingRequests': [],
+            'encouragements': [],
+            'petGroups': createdGroupWith3
+                ? [
+                    {
+                      'id': 'pg-1',
+                      'name': 'Biệt đội Ánh Sáng',
+                      'xp': nurturedGroup ? 160 : 120,
+                      'level': 2,
+                      'stage': 'sprout',
+                      'stageVi': 'Bé Mầm Năng Lượng',
+                      'nextLevelXp': 250,
+                      'progress': 0.4,
+                      'dualFedDays': 3,
+                      'fedToday': nurturedGroup,
+                      'minRequiredScore': 220,
+                      'minMembers': 2,
+                      'maxMembers': 10,
+                      'allQualified220': true,
+                      'dailyPotentialXp': 40,
+                      'members': [
+                        {'id': 'u-me', 'name': 'Hung', 'score': 540, 'qualified220': true, 'isSelf': true},
+                        {'id': 'u-a', 'name': 'Lan Chi', 'score': 350, 'qualified220': true},
+                        {'id': 'u-b', 'name': 'Bao Tram', 'score': 500, 'qualified220': true},
+                      ],
+                    }
+                  ]
+                : [],
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/sync') {
+        return http.Response(
+          jsonEncode({'checkIns': [], 'dailyReflections': {}}),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      return http.Response('{}', 200, headers: jsonHeaders);
+    });
+
+    final now = DateTime.now();
+    final todayStr =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+    SharedPreferences.setMockInitialValues({
+      'angel-onboarded-v1': true,
+      'angel.authToken': 'jwt-group-pet',
+      'angel.authUser': jsonEncode({
+        'id': 'u-me',
+        'name': 'Hung',
+        'email': 'hung@example.com',
+        'emailVerified': true,
+        'lang': 'vi',
+        'friendCode': 'EU-123C56',
+      }),
+    });
+    final state = AppState(
+      apiService: ApiService(
+        baseUrl: 'https://energyup-api.vercel.app',
+        client: mockClient,
+      ),
+    );
+    await state.load();
+    await state.loadFriends();
+    await tester.pump(const Duration(milliseconds: 50));
+    await state.addCheckIn(
+      CheckIn(
+        id: 'high-joy-1',
+        date: todayStr,
+        time: '15:00',
+        timeOfDay: 'Afternoon',
+        emotion: 'Niềm vui',
+        emotionEmoji: '😄',
+        score: 540,
+        triggers: const ['Gia đình'],
+        reflection: 'Rất yêu đời!',
+      ),
+    );
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: HomeShell()),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 140));
+
+    // High energy celebration Messenger bubble appears!
+    expect(find.byType(ChibiMessengerBubble), findsOneWidget);
+    expect(find.text('Chia vui cùng mình'), findsOneWidget);
+
+    // Switch to Bạn bè tab (index 6) and invite extra friend to Co-Pet (2-10 members)
+    await tester.tap(find.text(viStrings.navFriends));
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pump(const Duration(milliseconds: 260));
+
+    await tester.scrollUntilVisible(
+      find.text('Thêm bạn cùng nuôi Pet (2–10 người)'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Thêm bạn cùng nuôi Pet (2–10 người)'));
+    await tester.pump(const Duration(milliseconds: 260));
+
+    expect(find.text('Mời bạn cùng nuôi Pet (2/10)'), findsOneWidget);
+    await tester.tap(find.text('Bao Tram').last);
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.tap(find.text('Thêm (1)'));
+    await tester.pump(const Duration(milliseconds: 260));
+
+    expect(createdGroupWith3, isTrue);
+    expect(find.text('NHÓM PET (3/10 · Tối thiểu 2)'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Nuôi Pet nhóm (220+)'),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.tap(find.text('Nuôi Pet nhóm (220+)'));
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(nurturedGroup, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _FakeHandsFreeVoiceService extends VoiceService {

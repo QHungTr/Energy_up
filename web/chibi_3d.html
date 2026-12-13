@@ -160,12 +160,15 @@
       camera.aspect = aspect;
       // Pull camera back proportionally on narrow portrait viewports so pedestal & floating charm never crop
       const widthScale = aspect < 1.0 ? 1.0 / Math.max(aspect, 0.56) : 1.0;
-      const dist = 5.15 * widthScale + (aspect < 0.85 ? 0.35 : 0);
-      camera.position.set(0, 1.56, dist);
+      baseCameraDist = 5.15 * widthScale + (aspect < 0.85 ? 0.35 : 0);
+      camera.position.set(0, 1.56, baseCameraDist / currentZoom);
       camera.lookAt(0, h < 240 ? 1.24 : 1.18, 0);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     }
+    let baseCameraDist = 5.15;
+    let targetZoom = 1.0;
+    let currentZoom = 1.0;
     updateCameraFraming(stage.clientWidth, stage.clientHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1048,6 +1051,7 @@
         checkTimer = 2.2;
       } else if (name === 'reset') {
         autoSpin = !autoSpin;
+        targetZoom = 1.0;
         if (!autoSpin) { targetRotY = 0; targetPitch = 0; }
         return;
       }
@@ -1099,6 +1103,11 @@
     }
     stage.addEventListener('pointerup', endDrag);
     stage.addEventListener('pointercancel', endDrag);
+    stage.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const factor = e.deltaY > 0 ? 0.90 : 1.11;
+      targetZoom = Math.max(0.55, Math.min(2.15, targetZoom * factor));
+    }, { passive: false });
 
     function updateStatusUI() {
       const visualState = (emotion && emotion !== 'neutral' && (mood === 'idle' || mood === 'speaking' || mood === 'listening'))
@@ -1260,6 +1269,8 @@
       if (surpriseTimer > 0) surpriseTimer = Math.max(0, surpriseTimer - dt);
 
       currentRotY += (targetRotY - currentRotY) * Math.min(1, dt * 10);
+      currentZoom += (targetZoom - currentZoom) * Math.min(1, dt * 10);
+      camera.position.z = baseCameraDist / currentZoom;
       root.rotation.y = currentRotY + danceSpinOffset;
 
       let hopY = 0;

@@ -40,7 +40,7 @@ function createApp() {
       ok: true,
       dbState:
         mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-      features: ['friends', 'avatar', 'shareScore', 'pet', 'encouragements'],
+      features: ['friends', 'avatar', 'shareScore', 'pet', 'petGroups', 'encouragements'],
     });
   };
 

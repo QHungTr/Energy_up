@@ -105,6 +105,113 @@ class PetNurtureResult {
       );
 }
 
+class PetGroupMember {
+  final String id;
+  final String name;
+  final String avatar;
+  final String friendCode;
+  final int? score;
+  final bool qualified220;
+  final bool scoreHidden;
+  final bool isSelf;
+
+  const PetGroupMember({
+    required this.id,
+    required this.name,
+    this.avatar = '',
+    this.friendCode = '',
+    this.score,
+    this.qualified220 = false,
+    this.scoreHidden = false,
+    this.isSelf = false,
+  });
+
+  factory PetGroupMember.fromJson(Map<String, dynamic> json) => PetGroupMember(
+        id: (json['id'] as String?) ?? '',
+        name: (json['name'] as String?) ?? '',
+        avatar: (json['avatar'] as String?) ?? '',
+        friendCode: (json['friendCode'] as String?) ?? '',
+        score: (json['score'] as num?)?.toInt(),
+        qualified220: (json['qualified220'] as bool?) ?? false,
+        scoreHidden: (json['scoreHidden'] as bool?) ?? false,
+        isSelf: (json['isSelf'] as bool?) ?? false,
+      );
+}
+
+class GroupEnergyPet {
+  final String id;
+  final String name;
+  final String creatorId;
+  final int xp;
+  final int level;
+  final String stage;
+  final String stageVi;
+  final String stageEn;
+  final int nextLevelXp;
+  final double progress;
+  final int dualFedDays;
+  final int totalFeedCount;
+  final String lastDualFedDate;
+  final bool fedToday;
+  final int minRequiredScore;
+  final int minMembers;
+  final int maxMembers;
+  final bool allQualified220;
+  final int dailyPotentialXp;
+  final List<PetGroupMember> members;
+
+  const GroupEnergyPet({
+    required this.id,
+    this.name = 'Mầm Nắng',
+    this.creatorId = '',
+    this.xp = 0,
+    this.level = 1,
+    this.stage = 'egg',
+    this.stageVi = 'Trứng Ánh Sáng',
+    this.stageEn = 'Luminous Egg',
+    this.nextLevelXp = 100,
+    this.progress = 0.0,
+    this.dualFedDays = 0,
+    this.totalFeedCount = 0,
+    this.lastDualFedDate = '',
+    this.fedToday = false,
+    this.minRequiredScore = 220,
+    this.minMembers = 2,
+    this.maxMembers = 10,
+    this.allQualified220 = false,
+    this.dailyPotentialXp = 0,
+    this.members = const [],
+  });
+
+  factory GroupEnergyPet.fromJson(Map<String, dynamic> json) => GroupEnergyPet(
+        id: (json['id'] as String?) ?? '',
+        name: (json['name'] as String?)?.trim().isNotEmpty == true
+            ? (json['name'] as String).trim()
+            : 'Mầm Nắng',
+        creatorId: (json['creatorId'] as String?) ?? '',
+        xp: (json['xp'] as num?)?.toInt() ?? 0,
+        level: (json['level'] as num?)?.toInt() ?? 1,
+        stage: (json['stage'] as String?) ?? 'egg',
+        stageVi: (json['stageVi'] as String?) ?? 'Trứng Ánh Sáng',
+        stageEn: (json['stageEn'] as String?) ?? 'Luminous Egg',
+        nextLevelXp: (json['nextLevelXp'] as num?)?.toInt() ?? 100,
+        progress: (json['progress'] as num?)?.toDouble() ?? 0.0,
+        dualFedDays: (json['dualFedDays'] as num?)?.toInt() ?? 0,
+        totalFeedCount: (json['totalFeedCount'] as num?)?.toInt() ?? 0,
+        lastDualFedDate: (json['lastDualFedDate'] as String?) ?? '',
+        fedToday: (json['fedToday'] as bool?) ?? false,
+        minRequiredScore: (json['minRequiredScore'] as num?)?.toInt() ?? 220,
+        minMembers: (json['minMembers'] as num?)?.toInt() ?? 2,
+        maxMembers: (json['maxMembers'] as num?)?.toInt() ?? 10,
+        allQualified220: (json['allQualified220'] as bool?) ?? false,
+        dailyPotentialXp: (json['dailyPotentialXp'] as num?)?.toInt() ?? 0,
+        members: ((json['members'] as List?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(PetGroupMember.fromJson)
+            .toList(),
+      );
+}
+
 /// Cheer or comfort encouragement message sent between friends.
 class FriendEncouragement {
   final String id;
@@ -236,6 +343,7 @@ class FriendsOverview {
   final List<FriendProfile> incomingRequests;
   final List<FriendProfile> outgoingRequests;
   final List<FriendEncouragement> encouragements;
+  final List<GroupEnergyPet> petGroups;
 
   const FriendsOverview({
     this.myProfile,
@@ -243,6 +351,7 @@ class FriendsOverview {
     this.incomingRequests = const [],
     this.outgoingRequests = const [],
     this.encouragements = const [],
+    this.petGroups = const [],
   });
 
   factory FriendsOverview.fromJson(Map<String, dynamic> json) =>
@@ -265,6 +374,10 @@ class FriendsOverview {
         encouragements: ((json['encouragements'] as List?) ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(FriendEncouragement.fromJson)
+            .toList(),
+        petGroups: ((json['petGroups'] as List?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(GroupEnergyPet.fromJson)
             .toList(),
       );
 }

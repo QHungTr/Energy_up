@@ -81,6 +81,7 @@ class AppState extends ChangeNotifier {
   final List<FriendProfile> _incomingFriendRequests = [];
   final List<FriendProfile> _outgoingFriendRequests = [];
   final List<FriendEncouragement> _friendEncouragements = [];
+  final List<GroupEnergyPet> _petGroups = [];
   final Set<String> _autoEncouragedTodayKeys = {};
   final List<String> _lastAutoEncouragedNames = [];
   bool _friendsLoading = false;
@@ -172,6 +173,7 @@ class AppState extends ChangeNotifier {
       List.unmodifiable(_friendEncouragements);
   List<FriendEncouragement> get incomingEncouragements =>
       List.unmodifiable(_friendEncouragements.where((e) => !e.isMine));
+  List<GroupEnergyPet> get petGroups => List.unmodifiable(_petGroups);
   bool get autoEncourageLowFriends => _autoEncourageLowFriends;
   List<String> get lastAutoEncouragedNames =>
       List.unmodifiable(_lastAutoEncouragedNames);
@@ -696,6 +698,7 @@ class AppState extends ChangeNotifier {
     _incomingFriendRequests.clear();
     _outgoingFriendRequests.clear();
     _friendEncouragements.clear();
+    _petGroups.clear();
     _autoEncouragedTodayKeys.clear();
     _lastAutoEncouragedNames.clear();
     _friendsLoading = false;
@@ -1142,6 +1145,9 @@ class AppState extends ChangeNotifier {
       _friendEncouragements
         ..clear()
         ..addAll(overview.encouragements);
+      _petGroups
+        ..clear()
+        ..addAll(overview.petGroups);
       _friendsLoading = false;
       notifyListeners();
 
@@ -1285,6 +1291,69 @@ class AppState extends ChangeNotifier {
     final res = await _api.nurtureSharedPet(
       _token!,
       friendUserId: friendUserId,
+      petName: petName,
+      today: _today,
+      renameOnly: renameOnly,
+    );
+    await loadFriends();
+    return res;
+  }
+
+  Future<GroupEnergyPet?> createPetGroup({
+    required List<String> memberUserIds,
+    String? name,
+    String? seedFriendUserId,
+  }) async {
+    if (!isAuthenticated || _token == null) return null;
+    final created = await _api.createPetGroup(
+      _token!,
+      memberUserIds: memberUserIds,
+      name: name,
+      seedFriendUserId: seedFriendUserId,
+      today: _today,
+    );
+    await loadFriends();
+    return created;
+  }
+
+  Future<GroupEnergyPet?> addMembersToPetGroup({
+    required String groupId,
+    required List<String> memberUserIds,
+  }) async {
+    if (!isAuthenticated || _token == null) return null;
+    final updated = await _api.addMembersToPetGroup(
+      _token!,
+      groupId: groupId,
+      memberUserIds: memberUserIds,
+      today: _today,
+    );
+    await loadFriends();
+    return updated;
+  }
+
+  Future<GroupEnergyPet?> removeMemberFromPetGroup({
+    required String groupId,
+    required String memberId,
+  }) async {
+    if (!isAuthenticated || _token == null) return null;
+    final updated = await _api.removeMemberFromPetGroup(
+      _token!,
+      groupId: groupId,
+      memberId: memberId,
+    );
+    await loadFriends();
+    return updated;
+  }
+
+  Future<PetNurtureResult?> nurturePetGroup({
+    required String groupId,
+    String? petName,
+    bool renameOnly = false,
+  }) async {
+    if (!isAuthenticated || _token == null) return null;
+    final res = await _api.nurturePetGroup(
+      _token!,
+      groupId: groupId,
       petName: petName,
       today: _today,
       renameOnly: renameOnly,

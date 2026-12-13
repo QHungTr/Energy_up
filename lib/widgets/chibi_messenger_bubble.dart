@@ -6,11 +6,11 @@ import '../models/check_in.dart';
 import '../models/hawkins.dart';
 import '../theme/app_theme.dart';
 
-/// Miniature custom-drawn 3D Chibi Companion avatar icon matching the pastel
-/// sky-blue TFT chibi character in `web/chibi_3d.html`.
+/// Miniature custom-drawn 3D Chibi Companion avatar icon matching the TFT
+/// chibi character in `web/chibi_3d.html`.
 class MiniChibi3DIcon extends StatelessWidget {
   final double size;
-  final String expression; // 'worried' | 'frustrated' | 'care'
+  final String expression; // 'worried' | 'frustrated' | 'joy' | 'care'
   final bool showAlertBadge;
 
   const MiniChibi3DIcon({
@@ -22,9 +22,12 @@ class MiniChibi3DIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badgeColor = expression == 'frustrated'
-        ? const Color(0xFFE0533C)
-        : const Color(0xFFE58C2D);
+    final isJoy = expression == 'joy';
+    final badgeColor = isJoy
+        ? AppColors.teal
+        : expression == 'frustrated'
+            ? const Color(0xFFE0533C)
+            : const Color(0xFFE58C2D);
     return SizedBox(
       width: size,
       height: size,
@@ -36,20 +39,22 @@ class MiniChibi3DIcon extends StatelessWidget {
             height: size,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFFEBF7FC), Color(0xFFFFFBF4)],
+                colors: isJoy
+                    ? const [Color(0xFFFFF8DC), Color(0xFFEAF7EE)]
+                    : const [Color(0xFFEBF7FC), Color(0xFFFFFBF4)],
               ),
               border: Border.all(
-                color: badgeColor.withOpacity(0.85),
+                color: badgeColor.withOpacity(0.9),
                 width: 2.4,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: badgeColor.withOpacity(0.32),
-                  blurRadius: 14,
-                  spreadRadius: 1,
+                  color: badgeColor.withOpacity(isJoy ? 0.42 : 0.32),
+                  blurRadius: 15,
+                  spreadRadius: 1.5,
                   offset: const Offset(0, 4),
                 ),
                 BoxShadow(
@@ -74,20 +79,23 @@ class MiniChibi3DIcon extends StatelessWidget {
                 width: 20,
                 height: 20,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE53935),
+                  color: isJoy ? const Color(0xFFE59A1A) : const Color(0xFFE53935),
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.white, width: 1.8),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color(0xFFE53935).withOpacity(0.42),
+                      color: (isJoy
+                              ? const Color(0xFFE59A1A)
+                              : const Color(0xFFE53935))
+                          .withOpacity(0.42),
                       blurRadius: 6,
                     ),
                   ],
                 ),
-                child: const Center(
+                child: Center(
                   child: Text(
-                    '1',
-                    style: TextStyle(
+                    isJoy ? '★' : '1',
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 10.5,
                       fontWeight: FontWeight.w800,
@@ -132,7 +140,7 @@ class _MiniChibi3DPainter extends CustomPainter {
       Paint()..color = AppColors.teal,
     );
 
-    // Chibi pastel sky-blue back hair silhouette
+    // Chibi dark-indigo hair silhouette matching chibi_3d.html
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(cx, h * 0.49),
@@ -143,7 +151,7 @@ class _MiniChibi3DPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF8BD6F6), Color(0xFF59AED9)],
+          colors: [Color(0xFF283452), Color(0xFF171E33)],
         ).createShader(Rect.fromLTWH(0, 0, w, h)),
     );
 
@@ -153,7 +161,7 @@ class _MiniChibi3DPainter extends CustomPainter {
       ..quadraticBezierTo(cx + w * 0.10, h * 0.02, cx + w * 0.16, h * 0.14)
       ..quadraticBezierTo(cx + w * 0.05, h * 0.12, cx - w * 0.02, h * 0.15)
       ..close();
-    canvas.drawPath(ahoge, Paint()..color = const Color(0xFF69BEE8));
+    canvas.drawPath(ahoge, Paint()..color = const Color(0xFF232D48));
 
     // Chibi warm porcelain face circle
     canvas.drawOval(
@@ -165,7 +173,7 @@ class _MiniChibi3DPainter extends CustomPainter {
       Paint()..color = const Color(0xFFFFEFE4),
     );
 
-    // Front sky-blue bangs
+    // Front dark-indigo bangs
     final bangs = Path()
       ..moveTo(cx - w * 0.30, h * 0.44)
       ..quadraticBezierTo(cx - w * 0.16, h * 0.25, cx, h * 0.36)
@@ -173,10 +181,14 @@ class _MiniChibi3DPainter extends CustomPainter {
       ..quadraticBezierTo(cx + w * 0.16, h * 0.36, cx, h * 0.42)
       ..quadraticBezierTo(cx - w * 0.16, h * 0.36, cx - w * 0.30, h * 0.44)
       ..close();
-    canvas.drawPath(bangs, Paint()..color = const Color(0xFF72C5ED));
+    canvas.drawPath(bangs, Paint()..color = const Color(0xFF1D263E));
 
     // Rosy cheeks
-    final cheekPaint = Paint()..color = const Color(0xFFF6999E).withOpacity(0.55);
+    final cheekPaint = Paint()
+      ..color = (expression == 'joy'
+              ? const Color(0xFFF77E92)
+              : const Color(0xFFF6999E))
+          .withOpacity(expression == 'joy' ? 0.68 : 0.55);
     canvas.drawOval(
       Rect.fromCenter(
         center: Offset(cx - w * 0.16, h * 0.63),
@@ -194,8 +206,40 @@ class _MiniChibi3DPainter extends CustomPainter {
       cheekPaint,
     );
 
-    // Big glossy anime eyes
     final eyeY = h * 0.56;
+    if (expression == 'joy') {
+      // Joyful ^ ^ curved smiling eyes
+      final happyEye = Paint()
+        ..color = const Color(0xFF242938)
+        ..strokeWidth = 2.2
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke;
+      for (final side in [-1, 1]) {
+        final ex = cx + side * w * 0.125;
+        final arc = Path()
+          ..moveTo(ex - w * 0.06, eyeY + h * 0.02)
+          ..quadraticBezierTo(ex, eyeY - h * 0.06, ex + w * 0.06, eyeY + h * 0.02);
+        canvas.drawPath(arc, happyEye);
+      }
+      // Golden celebration star sparkle at top left
+      canvas.drawCircle(
+        Offset(cx + w * 0.21, h * 0.42),
+        w * 0.032,
+        Paint()..color = const Color(0xFFFFC107),
+      );
+      // Cheerful open happy mouth
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(cx, h * 0.675),
+          width: w * 0.11,
+          height: h * 0.075,
+        ),
+        Paint()..color = const Color(0xFFE06B74),
+      );
+      return;
+    }
+
+    // Big glossy anime eyes for worried / frustrated
     for (final side in [-1, 1]) {
       final ex = cx + side * w * 0.125;
       canvas.drawOval(
@@ -221,7 +265,6 @@ class _MiniChibi3DPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
 
     if (expression == 'frustrated') {
-      // Furrowed V-brows
       canvas.drawLine(
         Offset(cx - w * 0.18, h * 0.46),
         Offset(cx - w * 0.06, h * 0.49),
@@ -232,7 +275,6 @@ class _MiniChibi3DPainter extends CustomPainter {
         Offset(cx + w * 0.06, h * 0.49),
         browPaint,
       );
-      // Red cross anger vein at top right temple
       final vein = Paint()
         ..color = const Color(0xFFE04D4D)
         ..strokeWidth = 1.6
@@ -243,7 +285,6 @@ class _MiniChibi3DPainter extends CustomPainter {
       canvas.drawLine(Offset(vx + 3, vy - 1), Offset(vx + 1, vy - 3), vein);
       canvas.drawLine(Offset(vx - 3, vy + 1), Offset(vx - 1, vy + 3), vein);
       canvas.drawLine(Offset(vx + 3, vy + 1), Offset(vx + 1, vy + 3), vein);
-      // Tense frown
       final frown = Path()
         ..moveTo(cx - w * 0.07, h * 0.69)
         ..lineTo(cx - w * 0.025, h * 0.665)
@@ -258,7 +299,6 @@ class _MiniChibi3DPainter extends CustomPainter {
           ..style = PaintingStyle.stroke,
       );
     } else {
-      // Worried inner-upturned brows + nervous sweat bead + wavy ~ mouth
       canvas.drawLine(
         Offset(cx - w * 0.18, h * 0.49),
         Offset(cx - w * 0.07, h * 0.455),
@@ -269,7 +309,6 @@ class _MiniChibi3DPainter extends CustomPainter {
         Offset(cx + w * 0.07, h * 0.455),
         browPaint,
       );
-      // Blue sweat bead
       canvas.drawOval(
         Rect.fromCenter(
           center: Offset(cx + w * 0.22, h * 0.46),
@@ -278,7 +317,6 @@ class _MiniChibi3DPainter extends CustomPainter {
         ),
         Paint()..color = const Color(0xFF7EC8FF),
       );
-      // Wavy worried mouth
       final mouth = Path()
         ..moveTo(cx - w * 0.065, h * 0.68)
         ..quadraticBezierTo(cx - w * 0.02, h * 0.655, cx, h * 0.68)
@@ -299,10 +337,10 @@ class _MiniChibi3DPainter extends CustomPainter {
       oldDelegate.expression != expression;
 }
 
-/// Messenger-style floating mini 3D Chibi reminder bubble that appears when
-/// today's energy score drops below 200 (< Courage threshold).
+/// Messenger-style floating mini 3D Chibi bubble that celebrates high daily
+/// energy (>= 350) OR reminds & comforts the user when energy is low (< 200).
 class ChibiMessengerBubble extends StatefulWidget {
-  final int lowScore;
+  final int energyScore;
   final CheckIn? latestCheckIn;
   final String doctorName;
   final bool vi;
@@ -311,7 +349,7 @@ class ChibiMessengerBubble extends StatefulWidget {
 
   const ChibiMessengerBubble({
     super.key,
-    required this.lowScore,
+    required this.energyScore,
     this.latestCheckIn,
     required this.doctorName,
     required this.vi,
@@ -328,33 +366,44 @@ class _ChibiMessengerBubbleState extends State<ChibiMessengerBubble> {
   double _dx = 0;
   double _dy = 0;
 
+  bool get _isHighCelebration => widget.energyScore >= 350;
+
   String get _expression {
+    if (_isHighCelebration) return 'joy';
     final emo = (widget.latestCheckIn?.emotion ?? '').toLowerCase();
-    if (emo.contains('anger') || emo.contains('tức') || emo.contains('frustrat')) {
+    if (emo.contains('anger') ||
+        emo.contains('tức') ||
+        emo.contains('frustrat')) {
       return 'frustrated';
     }
     return 'worried';
   }
 
-  String _reminderText(String? emotionName) {
-    final lvl = getLevelForScore(widget.lowScore);
+  String _bubbleText() {
+    final lvl = getLevelForScore(widget.energyScore);
+    if (_isHighCelebration) {
+      if (!widget.vi) {
+        return 'Woohoo!! Amazing energy today (${widget.energyScore} · ${lvl.name})! Keep shining bright and celebrate this wonderful vibe with your friends & Pet!';
+      }
+      return 'Chúc mừng năng lượng tuyệt vời hôm nay (${widget.energyScore} · ${lvl.name})! Bạn đang tỏa sáng rất tích cực — giữ nhịp yêu đời này và rủ bạn bè cùng nuôi Pet nhé!';
+    }
     if (!widget.vi) {
       if (_expression == 'frustrated') {
-        return 'Hey, your energy today is low (${widget.lowScore}). Taking on too much? Pause for a breath and talk with me!';
+        return 'Hey, your energy today is low (${widget.energyScore}). Taking on too much? Pause for a breath and talk with me!';
       }
-      return 'Your energy today is dipping (${widget.lowScore}${emotionName != null ? ' · $emotionName' : ''}). Remember you do not have to carry it alone—tap to chat with me!';
+      return 'Your energy today is dipping (${widget.energyScore}). Remember you do not have to carry it alone—tap to chat with me!';
     }
     if (_expression == 'frustrated') {
-      return 'Năng lượng hôm nay đang thấp (${widget.lowScore} · ${lvl.name}) do căng thẳng hay làm việc quá nhiều đúng không? Nghỉ tay chút rồi tâm sự với mình nhé!';
+      return 'Năng lượng hôm nay đang thấp (${widget.energyScore} · ${lvl.name}) do căng thẳng hay làm việc quá nhiều đúng không? Nghỉ tay chút rồi tâm sự với mình nhé!';
     }
-    return 'Hôm nay điểm năng lượng hơi thấp (${widget.lowScore}). Mình đang hơi lo cho bạn nè — bấm vào đây để tâm sự hoặc nghỉ ngơi nhẹ nhé!';
+    return 'Hôm nay điểm năng lượng hơi thấp (${widget.energyScore}). Mình đang hơi lo cho bạn nè — bấm vào đây để tâm sự hoặc nghỉ ngơi nhẹ nhé!';
   }
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final isMobile = size.width < 600;
-    final bubbleMaxW = math.min(268.0, size.width - 104);
+    final bubbleMaxW = math.min(272.0, size.width - 104);
     final baseRight = isMobile ? 12.0 : 22.0;
     final baseBottom = isMobile ? 84.0 : 24.0;
 
@@ -363,6 +412,8 @@ class _ChibiMessengerBubbleState extends State<ChibiMessengerBubble> {
     final clampedBottom = (baseBottom - _dy)
         .clamp(12.0, math.max(12.0, size.height - 180.0))
         .toDouble();
+
+    final accent = _isHighCelebration ? AppColors.teal : AppColors.pink;
 
     return Positioned(
       right: clampedRight,
@@ -385,7 +436,14 @@ class _ChibiMessengerBubbleState extends State<ChibiMessengerBubble> {
                   width: bubbleMaxW,
                   padding: const EdgeInsets.fromLTRB(13, 10, 12, 11),
                   decoration: BoxDecoration(
-                    color: AppColors.paper,
+                    gradient: _isHighCelebration
+                        ? const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFFFFFCF2), Color(0xFFEFF9F1)],
+                          )
+                        : null,
+                    color: _isHighCelebration ? null : AppColors.paper,
                     borderRadius: const BorderRadius.only(
                       topLeft: Radius.circular(20),
                       topRight: Radius.circular(20),
@@ -393,12 +451,15 @@ class _ChibiMessengerBubbleState extends State<ChibiMessengerBubble> {
                       bottomRight: Radius.circular(6),
                     ),
                     border: Border.all(
-                      color: AppColors.pink.withOpacity(0.38),
-                      width: 1.3,
+                      color: accent.withOpacity(0.45),
+                      width: 1.4,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF5D4B36).withOpacity(0.16),
+                        color: (_isHighCelebration
+                                ? AppColors.teal
+                                : const Color(0xFF5D4B36))
+                            .withOpacity(0.18),
                         blurRadius: 20,
                         offset: const Offset(0, 6),
                       ),
@@ -417,17 +478,19 @@ class _ChibiMessengerBubbleState extends State<ChibiMessengerBubble> {
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: AppColors.pink.withOpacity(0.14),
+                                  color: accent.withOpacity(0.14),
                                   borderRadius: BorderRadius.circular(999),
                                 ),
                                 child: Text(
-                                  '${widget.doctorName} · ${widget.lowScore}',
+                                  _isHighCelebration
+                                      ? '${widget.doctorName} · ${widget.energyScore} 🎉'
+                                      : '${widget.doctorName} · ${widget.energyScore}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: AppText.sans(
                                     size: 10.5,
                                     weight: FontWeight.w700,
-                                    color: AppColors.pink,
+                                    color: accent,
                                   ),
                                 ),
                               ),
@@ -463,7 +526,7 @@ class _ChibiMessengerBubbleState extends State<ChibiMessengerBubble> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        _reminderText(widget.latestCheckIn?.emotion),
+                        _bubbleText(),
                         style: AppText.sans(
                           size: 12,
                           color: AppColors.textSoft,
@@ -475,20 +538,30 @@ class _ChibiMessengerBubbleState extends State<ChibiMessengerBubble> {
                         width: double.infinity,
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
-                            backgroundColor: AppColors.teal,
+                            backgroundColor: _isHighCelebration
+                                ? const Color(0xFFE59A1A)
+                                : AppColors.teal,
                             padding: const EdgeInsets.symmetric(vertical: 8),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
                           ),
                           onPressed: widget.onOpenCompanion,
-                          icon: const Icon(
-                            Icons.chat_bubble_outline_rounded,
+                          icon: Icon(
+                            _isHighCelebration
+                                ? Icons.celebration_rounded
+                                : Icons.chat_bubble_outline_rounded,
                             size: 14,
                             color: Colors.white,
                           ),
                           label: Text(
-                            widget.vi ? 'Trò chuyện ngay' : 'Chat now',
+                            _isHighCelebration
+                                ? (widget.vi
+                                    ? 'Chia vui cùng mình'
+                                    : 'Celebrate with me')
+                                : (widget.vi
+                                    ? 'Trò chuyện ngay'
+                                    : 'Chat now'),
                             style: AppText.sans(
                               size: 11.8,
                               weight: FontWeight.w700,

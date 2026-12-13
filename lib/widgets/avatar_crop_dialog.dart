@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
@@ -282,7 +283,25 @@ class _AvatarCropDialogState extends State<AvatarCropDialog> {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(20),
-                    child: GestureDetector(
+                    child: Listener(
+                      onPointerSignal: (event) {
+                        if (event is PointerScrollEvent) {
+                          GestureBinding.instance.pointerSignalResolver
+                              .register(event, (PointerSignalEvent resolved) {
+                            final scroll = resolved as PointerScrollEvent;
+                            final factor = scroll.scrollDelta.dy > 0 ? 0.9 : 1.11;
+                            final nextZoom =
+                                (_zoom * factor).clamp(_minZoom, _maxZoom);
+                            if (nextZoom != _zoom && mounted) {
+                              setState(() {
+                                _zoom = nextZoom;
+                                _offset = _clampOffset(_offset, nextZoom);
+                              });
+                            }
+                          });
+                        }
+                      },
+                      child: GestureDetector(
                       onScaleStart: (details) {
                         _gestureStartZoom = _zoom;
                         _gestureStartOffset = _offset;
@@ -334,6 +353,7 @@ class _AvatarCropDialogState extends State<AvatarCropDialog> {
                           ),
                         ],
                       ),
+                    ),
                     ),
                   ),
                 ),

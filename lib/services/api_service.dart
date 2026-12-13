@@ -545,6 +545,89 @@ class ApiService {
     return null;
   }
 
+  Future<GroupEnergyPet?> createPetGroup(
+    String token, {
+    required List<String> memberUserIds,
+    String? name,
+    String? seedFriendUserId,
+    required String today,
+  }) async {
+    final data = await _request(
+      () => _client.post(
+        _uri('/api/friends/pet-groups'),
+        headers: _headers(token),
+        body: jsonEncode({
+          'memberUserIds': memberUserIds,
+          if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
+          if (seedFriendUserId != null && seedFriendUserId.isNotEmpty)
+            'seedFriendUserId': seedFriendUserId,
+          'today': today,
+        }),
+      ),
+    );
+    final raw = data['petGroup'];
+    return raw is Map<String, dynamic> ? GroupEnergyPet.fromJson(raw) : null;
+  }
+
+  Future<GroupEnergyPet?> addMembersToPetGroup(
+    String token, {
+    required String groupId,
+    required List<String> memberUserIds,
+    required String today,
+  }) async {
+    final data = await _request(
+      () => _client.post(
+        _uri('/api/friends/pet-groups/${Uri.encodeComponent(groupId)}/members'),
+        headers: _headers(token),
+        body: jsonEncode({
+          'memberUserIds': memberUserIds,
+          'today': today,
+        }),
+      ),
+    );
+    final raw = data['petGroup'];
+    return raw is Map<String, dynamic> ? GroupEnergyPet.fromJson(raw) : null;
+  }
+
+  Future<GroupEnergyPet?> removeMemberFromPetGroup(
+    String token, {
+    required String groupId,
+    required String memberId,
+  }) async {
+    final data = await _request(
+      () => _client.delete(
+        _uri(
+          '/api/friends/pet-groups/${Uri.encodeComponent(groupId)}/members/${Uri.encodeComponent(memberId)}',
+        ),
+        headers: _headers(token),
+      ),
+    );
+    final raw = data['petGroup'];
+    return raw is Map<String, dynamic> ? GroupEnergyPet.fromJson(raw) : null;
+  }
+
+  Future<PetNurtureResult> nurturePetGroup(
+    String token, {
+    required String groupId,
+    String? petName,
+    required String today,
+    bool renameOnly = false,
+  }) async {
+    final data = await _request(
+      () => _client.post(
+        _uri('/api/friends/pet-groups/${Uri.encodeComponent(groupId)}/nurture'),
+        headers: _headers(token),
+        body: jsonEncode({
+          if (petName != null && petName.trim().isNotEmpty)
+            'petName': petName.trim(),
+          'today': today,
+          if (renameOnly) 'renameOnly': true,
+        }),
+      ),
+    );
+    return PetNurtureResult.fromJson(data);
+  }
+
   CloudData _parseCloudData(Map<String, dynamic> data) {
     final rawCheckIns = (data['checkIns'] as List?) ?? const [];
     final checkIns = rawCheckIns

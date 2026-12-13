@@ -100,7 +100,7 @@ class _HomeShellState extends State<HomeShell>
     final bubbleKey = '${todayLogs.length}_$effectiveTodayScore';
     final showMessengerBubble = todayLogs.isNotEmpty &&
         effectiveTodayScore > 0 &&
-        effectiveTodayScore < 200 &&
+        (effectiveTodayScore < 200 || effectiveTodayScore >= 350) &&
         _index != 5 &&
         _dismissedBubbleKey != bubbleKey;
 
@@ -143,7 +143,7 @@ class _HomeShellState extends State<HomeShell>
         children: [
           shell,
           ChibiMessengerBubble(
-            lowScore: effectiveTodayScore,
+            energyScore: effectiveTodayScore,
             latestCheckIn: todayLogs.last,
             doctorName: app.doctorDisplayName(isVi: vi),
             vi: vi,

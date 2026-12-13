@@ -37,7 +37,8 @@ class AuraFrameSpec {
           Color(0xFFFFD86B),
           Color(0xFF9C78C4),
           Color(0xFF4ECDC4),
-          Color(0xFFFF9BD2),
+          Color(0xFFFF80AB),
+          Color(0xFFFFB74D),
           Color(0xFFFFD86B),
         ],
         glowColor: Color(0xFF9C78C4),
@@ -45,7 +46,7 @@ class AuraFrameSpec {
         labelEn: 'Celestial Solar Aura (600+)',
         icon: Icons.auto_awesome,
         minScore: 600,
-        rayCount: 18,
+        rayCount: 24,
         hasSunbeams: true,
       );
     }
@@ -63,7 +64,7 @@ class AuraFrameSpec {
         labelEn: 'Radiant Sunbeam Aura (500+)',
         icon: Icons.wb_sunny_rounded,
         minScore: 500,
-        rayCount: 16,
+        rayCount: 14,
         hasSunbeams: true,
       );
     }
@@ -159,9 +160,8 @@ class _UserAvatarState extends State<UserAvatar>
     with SingleTickerProviderStateMixin {
   AnimationController? _rayCtrl;
 
-  bool get _isWidgetTest => WidgetsBinding.instance.runtimeType
-      .toString()
-      .contains('TestWidgetsFlutterBinding');
+  bool get _isWidgetTest =>
+      WidgetsBinding.instance.runtimeType.toString().contains('Test');
 
   @override
   void initState() {
@@ -343,9 +343,12 @@ class _UserAvatarState extends State<UserAvatar>
 
     Widget avatarCore = circle;
     if (aura != null) {
-      final maxRayExt = aura.hasSunbeams
-          ? math.max(13.0, size * 0.34)
-          : math.max(8.5, size * 0.22);
+      final isSupreme = aura.minScore >= 600;
+      final maxRayExt = isSupreme
+          ? math.max(18.0, size * 0.44)
+          : aura.hasSunbeams
+              ? math.max(12.5, size * 0.30)
+              : math.max(8.0, size * 0.20);
       final totalBox = size + (maxRayExt * 2);
       Widget buildPainted(double phase) => SizedBox(
             width: totalBox,
@@ -481,32 +484,64 @@ class _AuraRaysPainter extends CustomPainter {
     final count = aura.rayCount;
 
     if (!foregroundLayer) {
-      // Soft wide aura halo behind the avatar
+      final isSupreme = aura.minScore >= 600;
+      // Soft wide aura halo behind the avatar (triple layered glow for 600+!)
       final coronaPaint = Paint()
         ..shader = RadialGradient(
-          colors: [
-            aura.glowColor.withOpacity(aura.hasSunbeams ? 0.50 : 0.30),
-            aura.colors.first.withOpacity(aura.hasSunbeams ? 0.26 : 0.14),
-            Colors.transparent,
-          ],
-          stops: const [0.42, 0.76, 1.0],
+          colors: isSupreme
+              ? [
+                  const Color(0xFFFFE082).withOpacity(0.68),
+                  const Color(0xFF9C78C4).withOpacity(0.45),
+                  const Color(0xFF4ECDC4).withOpacity(0.24),
+                  Colors.transparent,
+                ]
+              : [
+                  aura.glowColor.withOpacity(aura.hasSunbeams ? 0.50 : 0.30),
+                  aura.colors.first.withOpacity(aura.hasSunbeams ? 0.26 : 0.14),
+                  Colors.transparent,
+                ],
+          stops: isSupreme ? const [0.34, 0.58, 0.80, 1.0] : const [0.42, 0.76, 1.0],
         ).createShader(
-          Rect.fromCircle(center: center, radius: rimR + maxRayExt * 1.15),
+          Rect.fromCircle(center: center, radius: rimR + maxRayExt * 1.2),
         );
-      canvas.drawCircle(center, rimR + maxRayExt * 1.05, coronaPaint);
+      canvas.drawCircle(center, rimR + maxRayExt * 1.15, coronaPaint);
+
+      if (isSupreme) {
+        // Extra outer celestial halo rings for 600+ so it visibly outshines 500+
+        canvas.drawCircle(
+          center,
+          rimR + maxRayExt * 0.68,
+          Paint()
+            ..color = const Color(0xFF4ECDC4).withOpacity(0.32)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.0,
+        );
+        canvas.drawCircle(
+          center,
+          rimR + maxRayExt * 0.92,
+          Paint()
+            ..color = const Color(0xFFE9B44C).withOpacity(0.24)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4,
+        );
+      }
       return;
     }
 
-    // Crisp outward radiating light beams / 500+ sunbeams painted ABOVE boxShadow blur
-    // starting cleanly from the outer rim radius outward so they never cover the face.
+    // Crisp outward radiating light beams / 500+ sunbeams / 600+ supreme sunbeams
+    final isSupreme = aura.minScore >= 600;
     for (var i = 0; i < count; i++) {
       final isPrimary = i.isEven;
       final angle = rot + (i * 2 * math.pi / count);
-      final rayLen = isPrimary ? maxRayExt : maxRayExt * 0.56;
+      final rayLen = isPrimary
+          ? maxRayExt
+          : maxRayExt * (isSupreme ? 0.68 : 0.56);
       final outerR = rimR + rayLen;
-      final halfSpanRad = aura.hasSunbeams
-          ? (isPrimary ? 0.125 : 0.075)
-          : (isPrimary ? 0.095 : 0.055);
+      final halfSpanRad = isSupreme
+          ? (isPrimary ? 0.14 : 0.085)
+          : aura.hasSunbeams
+              ? (isPrimary ? 0.12 : 0.07)
+              : (isPrimary ? 0.095 : 0.055);
 
       final tip = Offset(
         center.dx + math.cos(angle) * outerR,
@@ -528,7 +563,7 @@ class _AuraRaysPainter extends CustomPainter {
         ..close();
 
       final beamColor = aura.hasSunbeams
-          ? (aura.minScore >= 600
+          ? (isSupreme
               ? aura.colors[i % aura.colors.length]
               : (isPrimary
                   ? const Color(0xFFE68A00)
@@ -544,8 +579,8 @@ class _AuraRaysPainter extends CustomPainter {
           begin: Alignment.center,
           end: Alignment(math.cos(angle), math.sin(angle)),
           colors: [
-            beamColor.withOpacity(aura.hasSunbeams ? 0.94 : 0.78),
-            beamColor.withOpacity(aura.hasSunbeams ? 0.35 : 0.18),
+            beamColor.withOpacity(isSupreme ? 0.96 : (aura.hasSunbeams ? 0.90 : 0.78)),
+            beamColor.withOpacity(isSupreme ? 0.42 : (aura.hasSunbeams ? 0.30 : 0.18)),
           ],
         ).createShader(Rect.fromPoints(startPt, tip));
 
@@ -554,19 +589,28 @@ class _AuraRaysPainter extends CustomPainter {
       // Sharp glowing core needle along each beam
       final needlePaint = Paint()
         ..color = (aura.hasSunbeams
-                ? (aura.minScore >= 600
-                    ? const Color(0xFFFFE57F)
+                ? (isSupreme
+                    ? const Color(0xFFFFF59D)
                     : const Color(0xFFFFC107))
                 : aura.glowColor)
             .withOpacity(
                 isPrimary ? (aura.hasSunbeams ? 0.95 : 0.85) : 0.65)
-        ..strokeWidth = isPrimary ? (aura.hasSunbeams ? 2.0 : 1.5) : 1.1
+        ..strokeWidth = isPrimary ? (isSupreme ? 2.4 : (aura.hasSunbeams ? 1.9 : 1.5)) : 1.1
         ..strokeCap = StrokeCap.round;
       final needleEnd = Offset(
         center.dx + math.cos(angle) * (rimR + rayLen * 0.92),
         center.dy + math.sin(angle) * (rimR + rayLen * 0.92),
       );
       canvas.drawLine(startPt, needleEnd, needlePaint);
+
+      // Luminous star glint at the tip of every primary 600+ ray
+      if (isSupreme && isPrimary && i % 4 == 0) {
+        canvas.drawCircle(
+          tip,
+          2.2,
+          Paint()..color = const Color(0xFFFFF9C4).withOpacity(0.95),
+        );
+      }
     }
   }
 

@@ -19,6 +19,7 @@ class SharedEnergyPetCard extends StatelessWidget {
   final VoidCallback onNurture;
   final VoidCallback onRename;
   final VoidCallback? onComfortFriend;
+  final VoidCallback? onAddMembers;
 
   const SharedEnergyPetCard({
     super.key,
@@ -31,6 +32,7 @@ class SharedEnergyPetCard extends StatelessWidget {
     required this.onNurture,
     required this.onRename,
     this.onComfortFriend,
+    this.onAddMembers,
   });
 
   @override
@@ -324,6 +326,35 @@ class SharedEnergyPetCard extends StatelessWidget {
               ],
             ],
           ),
+          if (onAddMembers != null) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.lavender,
+                  side: BorderSide(color: AppColors.lavender.withOpacity(0.42)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                ),
+                onPressed: busy ? null : onAddMembers,
+                icon: const Icon(Icons.group_add_rounded,
+                    size: 16, color: AppColors.lavender),
+                label: Text(
+                  vi
+                      ? 'Thêm bạn cùng nuôi Pet (2–10 người)'
+                      : 'Add friends to co-raise Pet (2–10)',
+                  style: AppText.sans(
+                    size: 12.2,
+                    weight: FontWeight.w700,
+                    color: AppColors.lavender,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -387,6 +418,275 @@ class SharedEnergyPetCard extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Multi-friend Group Energy Pet card supporting 2 to 10 members with
+/// honest >= 220 group verification.
+class GroupEnergyPetCard extends StatelessWidget {
+  final GroupEnergyPet group;
+  final bool vi;
+  final bool busy;
+  final VoidCallback onNurture;
+  final VoidCallback onRename;
+  final VoidCallback? onAddMembers;
+  final ValueChanged<String>? onRemoveMember;
+
+  const GroupEnergyPetCard({
+    super.key,
+    required this.group,
+    required this.vi,
+    this.busy = false,
+    required this.onNurture,
+    required this.onRename,
+    this.onAddMembers,
+    this.onRemoveMember,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final ok = group.allQualified220;
+    final accent = ok
+        ? (group.level >= 4 ? const Color(0xFFE59A1A) : AppColors.teal)
+        : AppColors.pink;
+    final petDrawSize = (66.0 + (group.level - 1) * 10.0) * (ok ? 1.08 : 0.96);
+    final canAddMore = group.members.length < group.maxMembers;
+    final canRemove = group.members.length > group.minMembers;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: ok
+              ? const [Color(0xFFFFFDF7), Color(0xFFF3FAF4)]
+              : [AppColors.paper.withOpacity(0.95), const Color(0xFFFDF5F2)],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: accent.withOpacity(ok ? 0.36 : 0.28),
+          width: 1.4,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: accent.withOpacity(0.13),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.groups_rounded, size: 14, color: accent),
+                    const SizedBox(width: 5),
+                    Text(
+                      vi
+                          ? 'NHÓM PET (${group.members.length}/${group.maxMembers} · Tối thiểu ${group.minMembers})'
+                          : 'GROUP PET (${group.members.length}/${group.maxMembers} · Min ${group.minMembers})',
+                      style: AppText.sans(
+                        size: 10.4,
+                        weight: FontWeight.w800,
+                        color: accent,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                tooltip: vi ? 'Đổi tên Pet' : 'Rename Pet',
+                visualDensity: VisualDensity.compact,
+                onPressed: busy ? null : onRename,
+                icon: const Icon(Icons.edit_outlined,
+                    size: 17, color: AppColors.muted),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Container(
+                width: 104,
+                height: 104,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      accent.withOpacity(ok ? 0.24 : 0.14),
+                      accent.withOpacity(0.03),
+                    ],
+                  ),
+                ),
+                child: Center(
+                  child: SizedBox(
+                    width: petDrawSize,
+                    height: petDrawSize,
+                    child: CustomPaint(
+                      painter: _EnergyPetPainter(
+                        stage: group.stage,
+                        thriving: ok,
+                        accent: accent,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      group.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppText.serif(
+                        size: 20,
+                        weight: FontWeight.w700,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    Text(
+                      vi ? group.stageVi : group.stageEn,
+                      style: AppText.sans(
+                        size: 12,
+                        weight: FontWeight.w700,
+                        color: accent,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: group.progress.clamp(0.05, 1.0),
+                        minHeight: 8,
+                        backgroundColor: AppColors.muted2.withOpacity(0.18),
+                        valueColor: AlwaysStoppedAnimation<Color>(accent),
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      'Lv.${group.level} · ${group.xp}/${group.nextLevelXp} XP · ${group.dualFedDays} ${vi ? 'ngày 220+' : '220+ days'}',
+                      style: AppText.sans(
+                        size: 11,
+                        weight: FontWeight.w600,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: group.members.map((m) {
+              final mc = m.qualified220 ? AppColors.teal : AppColors.pink;
+              return Container(
+                padding: const EdgeInsets.fromLTRB(6, 4, 8, 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.84),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: mc.withOpacity(0.32)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    UserAvatar(
+                      avatarDataUrl: m.avatar,
+                      fallbackName: m.name,
+                      size: 22,
+                      showAuraFrame: false,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      '${m.name} · ${m.scoreHidden ? (m.qualified220 ? '220+ ✓' : '<220') : (m.score != null && m.score! > 0 ? '${m.score}${m.qualified220 ? '✓' : ''}' : '—')}',
+                      style: AppText.sans(
+                        size: 11,
+                        weight: FontWeight.w700,
+                        color: mc,
+                      ),
+                    ),
+                    if (canRemove && !m.isSelf && onRemoveMember != null) ...[
+                      const SizedBox(width: 4),
+                      InkWell(
+                        onTap: busy ? null : () => onRemoveMember!(m.id),
+                        child: const Icon(Icons.close_rounded,
+                            size: 13, color: AppColors.muted),
+                      ),
+                    ],
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: ok ? AppColors.teal : AppColors.muted,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                  ),
+                  onPressed: busy ? null : onNurture,
+                  icon: const Icon(Icons.auto_awesome_rounded,
+                      size: 16, color: Colors.white),
+                  label: Text(
+                    group.fedToday
+                        ? (vi ? 'Nhóm đã nuôi hôm nay' : 'Fed today')
+                        : (vi ? 'Nuôi Pet nhóm (220+)' : 'Nurture group (220+)'),
+                    style: AppText.sans(
+                      size: 12.2,
+                      weight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+              if (canAddMore && onAddMembers != null) ...[
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.lavender,
+                    side: BorderSide(color: AppColors.lavender.withOpacity(0.42)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(13),
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 11, vertical: 10),
+                  ),
+                  onPressed: busy ? null : onAddMembers,
+                  icon: const Icon(Icons.person_add_alt_1_rounded,
+                      size: 15, color: AppColors.lavender),
+                  label: Text(
+                    vi ? '+ Thêm bạn' : '+ Add',
+                    style: AppText.sans(
+                      size: 12,
+                      weight: FontWeight.w700,
+                      color: AppColors.lavender,
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),

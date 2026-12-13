@@ -5,11 +5,14 @@ const User = require('../models/User');
 const CheckIn = require('../models/CheckIn');
 const Friendship = require('../models/Friendship');
 const FriendEncouragement = require('../models/FriendEncouragement');
+const PetGroup = require('../models/PetGroup');
 const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
 
 const HONEST_PET_MIN_SCORE = 220;
+const MIN_PET_MEMBERS = 2;
+const MAX_PET_MEMBERS = 10;
 
 function escapeRegex(raw) {
   return String(raw || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -185,6 +188,91 @@ function evaluateSharedPet(linkDoc, myStats, otherStats, otherUser, todayStr) {
     honestStatus,
     dailyPotentialXp: bothQualified220 ? computeDualXpGain(myScore, friendScore) : 0,
   };
+}
+
+function evaluateGroupPet(groupDoc, userMap, statsMap, todayStr, myUserId) {
+  const xp = Math.max(0, Number(groupDoc?.xp || 0));
+  const stageMeta = getPetStageMeta(xp);
+  const memberIds = Array.isArray(groupDoc?.memberIds)
+    ? groupDoc.memberIds.map((id) => String(id))
+    : [];
+
+  const members = memberIds.map((uid) => {
+    const u = userMap.get(uid);
+    const s = statsMap.get(uid);
+    const score = s?.todayAverageScore ?? s?.latestScore ?? null;
+    const isSelf = uid === String(myUserId);
+    const hideScore = !isSelf && u?.shareScore === false;
+    const qualified220 = typeof score === 'number' && score >= HONEST_PET_MIN_SCORE;
+    return {
+      id: uid,
+      name: u?.name || 'Thành viên',
+      avatar: u?.avatar || '',
+      friendCode: u ? getFriendCode(u) : '',
+      score: hideScore ? null : score,
+      qualified220,
+      scoreHidden: hideScore,
+      isSelf,
+    };
+  });
+
+  const qualifiedScores = members
+    .map((m) => statsMap.get(m.id)?.todayAverageScore ?? statsMap.get(m.id)?.latestScore ?? null)
+    .filter((v) => typeof v === 'number');
+  const allQualified220 =
+    members.length >= MIN_PET_MEMBERS &&
+    members.length <= MAX_PET_MEMBERS &&
+    members.every((m) => m.qualified220);
+
+  const avgScore = qualifiedScores.length
+    ? qualifiedScores.reduce((a, b) => a + b, 0) / qualifiedScores.length
+    : 0;
+  const dailyPotentialXp = allQualified220
+    ? Math.min(75, Math.max(25, 25 + Math.floor((avgScore - HONEST_PET_MIN_SCORE) / 15) + Math.max(0, members.length - 2) * 3))
+    : 0;
+
+  const span = Math.max(1, stageMeta.nextLevelXp - stageMeta.minXp);
+  const progress = xp >= 900 ? 1.0 : Math.min(1, Math.max(0, (xp - stageMeta.minXp) / span));
+
+  return {
+    id: groupDoc._id.toString(),
+    name: String(groupDoc.name || 'Mầm Nắng').trim() || 'Mầm Nắng',
+    creatorId: String(groupDoc.creatorId || ''),
+    xp,
+    level: stageMeta.level,
+    stage: stageMeta.stage,
+    stageVi: stageMeta.stageVi,
+    stageEn: stageMeta.stageEn,
+    nextLevelXp: stageMeta.nextLevelXp,
+    progress: Number(progress.toFixed(3)),
+    dualFedDays: Number(groupDoc.dualFedDays || 0),
+    totalFeedCount: Number(groupDoc.totalFeedCount || 0),
+    lastDualFedDate: groupDoc.lastDualFedDate || '',
+    fedToday: groupDoc.lastDualFedDate === todayStr,
+    minRequiredScore: HONEST_PET_MIN_SCORE,
+    minMembers: MIN_PET_MEMBERS,
+    maxMembers: MAX_PET_MEMBERS,
+    allQualified220,
+    dailyPotentialXp,
+    members,
+  };
+}
+
+async function getAcceptedFriendIdSet(userId) {
+  const myObjId = new mongoose.Types.ObjectId(userId);
+  const links = await Friendship.find({
+    status: 'accepted',
+    $or: [{ requesterId: myObjId }, { recipientId: myObjId }],
+  })
+    .select('requesterId recipientId')
+    .lean();
+  const set = new Set();
+  for (const l of links) {
+    const reqId = String(l.requesterId);
+    const recId = String(l.recipientId);
+    set.add(reqId === String(userId) ? recId : reqId);
+  }
+  return set;
 }
 
 function buildLifeLovingMessage({ kind, recipientName, score, lang = 'vi' }) {
@@ -388,6 +476,61 @@ router.get('/', requireAuth, async (req, res, next) => {
       };
     });
 
+    // Fetch group co-pets (2 to 10 members) that include req.userId
+    const rawPetGroups = await PetGroup.find({ memberIds: myObjId })
+      .sort({ updatedAt: -1 })
+      .lean();
+    const extraGroupUserIds = Array.from(
+      new Set(
+        rawPetGroups
+          .flatMap((g) => (g.memberIds || []).map(String))
+          .filter((id) => id !== String(req.userId) && !userMap.has(id))
+      )
+    );
+    if (extraGroupUserIds.length > 0) {
+      const [extraUsers, extraStats] = await Promise.all([
+        User.find({ _id: { $in: extraGroupUserIds } })
+          .select('name avatar friendCode shareScore lang')
+          .lean(),
+        buildStatsMap(extraGroupUserIds, todayStr),
+      ]);
+      for (const u of extraUsers) userMap.set(String(u._id), u);
+      for (const [k, v] of extraStats.entries()) statsMap.set(k, v);
+    }
+    userMap.set(String(me._id), me);
+
+    const petGroups = [];
+    for (const g of rawPetGroups) {
+      let workingGroup = g;
+      const gMembers = (g.memberIds || []).map(String);
+      const allToday220 =
+        gMembers.length >= MIN_PET_MEMBERS &&
+        gMembers.length <= MAX_PET_MEMBERS &&
+        gMembers.every((uid) => {
+          const st = statsMap.get(uid);
+          return st?.todayAverageScore != null && st.todayAverageScore >= HONEST_PET_MIN_SCORE;
+        });
+
+      if (allToday220 && g.lastDualFedDate !== todayStr) {
+        const scores = gMembers.map((uid) => statsMap.get(uid).todayAverageScore);
+        const avg = scores.reduce((a, b) => a + b, 0) / scores.length;
+        const xpGain = Math.min(
+          75,
+          Math.max(25, 25 + Math.floor((avg - HONEST_PET_MIN_SCORE) / 15) + Math.max(0, gMembers.length - 2) * 3)
+        );
+        const updatedGroup = await PetGroup.findByIdAndUpdate(
+          g._id,
+          {
+            $inc: { xp: xpGain, dualFedDays: 1, totalFeedCount: 1 },
+            $set: { lastDualFedDate: todayStr },
+          },
+          { new: true }
+        ).lean();
+        if (updatedGroup) workingGroup = updatedGroup;
+      }
+      petGroups.push(evaluateGroupPet(workingGroup, userMap, statsMap, todayStr, req.userId));
+    }
+
     res.json({
       myProfile: toPublicFriendJson(me, myStats, {
         relationship: 'self',
@@ -396,6 +539,276 @@ router.get('/', requireAuth, async (req, res, next) => {
       incomingRequests,
       outgoingRequests,
       encouragements,
+      petGroups,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/friends/pet-groups (Create co-pet group with 2 to 10 members, optionally seeded from a 2-friend pet)
+router.post('/pet-groups', requireAuth, async (req, res, next) => {
+  try {
+    const { name, memberUserIds, seedFriendUserId, today } = req.body || {};
+    const todayStr = String(today || '').match(/^\d{4}-\d{2}-\d{2}$/)
+      ? String(today)
+      : new Date().toISOString().slice(0, 10);
+
+    const acceptedSet = await getAcceptedFriendIdSet(req.userId);
+    const uniqueIds = [String(req.userId)];
+    const rawMembers = Array.isArray(memberUserIds) ? memberUserIds : [];
+    for (const rawId of rawMembers) {
+      const id = String(rawId || '').trim();
+      if (id && id !== String(req.userId) && acceptedSet.has(id) && !uniqueIds.includes(id)) {
+        uniqueIds.push(id);
+      }
+    }
+
+    if (uniqueIds.length < MIN_PET_MEMBERS) {
+      return res.status(400).json({
+        error: `Cần ít nhất ${MIN_PET_MEMBERS} thành viên (bạn và ít nhất 1 bạn bè) để nuôi Pet.`,
+      });
+    }
+    if (uniqueIds.length > MAX_PET_MEMBERS) {
+      return res.status(400).json({
+        error: `Nhóm nuôi Pet tối đa ${MAX_PET_MEMBERS} người.`,
+      });
+    }
+
+    let seedXp = 0;
+    let seedDays = 0;
+    let seedCount = 0;
+    let seedDate = '';
+    let seedName = typeof name === 'string' && name.trim().length >= 2 ? name.trim().slice(0, 36) : '';
+
+    if (seedFriendUserId && mongoose.Types.ObjectId.isValid(String(seedFriendUserId))) {
+      const pairKey = Friendship.makePairKey(req.userId, seedFriendUserId);
+      const link = await Friendship.findOne({ pairKey, status: 'accepted' }).lean();
+      if (link?.pet) {
+        seedXp = Number(link.pet.xp || 0);
+        seedDays = Number(link.pet.dualFedDays || 0);
+        seedCount = Number(link.pet.totalFeedCount || 0);
+        seedDate = link.pet.lastDualFedDate || '';
+        if (!seedName && link.pet.name) seedName = String(link.pet.name).slice(0, 36);
+      }
+    }
+
+    const created = await PetGroup.create({
+      name: seedName || 'Mầm Nắng',
+      creatorId: req.userId,
+      memberIds: uniqueIds.map((id) => new mongoose.Types.ObjectId(id)),
+      xp: seedXp,
+      dualFedDays: seedDays,
+      totalFeedCount: seedCount,
+      lastDualFedDate: seedDate,
+    });
+
+    const [users, statsMap] = await Promise.all([
+      User.find({ _id: { $in: uniqueIds } })
+        .select('name avatar friendCode shareScore')
+        .lean(),
+      buildStatsMap(uniqueIds, todayStr),
+    ]);
+    const userMap = new Map(users.map((u) => [String(u._id), u]));
+
+    res.status(201).json({
+      ok: true,
+      petGroup: evaluateGroupPet(created.toObject(), userMap, statsMap, todayStr, req.userId),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/friends/pet-groups/:groupId/members (Add friend(s) into Pet group, max 10)
+router.post('/pet-groups/:groupId/members', requireAuth, async (req, res, next) => {
+  try {
+    const groupId = String(req.params.groupId || '');
+    if (!mongoose.Types.ObjectId.isValid(groupId)) {
+      return res.status(400).json({ error: 'Invalid groupId' });
+    }
+    const group = await PetGroup.findById(groupId);
+    if (!group) return res.status(404).json({ error: 'Pet group not found' });
+
+    const existingIds = group.memberIds.map((id) => String(id));
+    if (!existingIds.includes(String(req.userId))) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const acceptedSet = await getAcceptedFriendIdSet(req.userId);
+    const incoming = [];
+    if (req.body?.friendUserId) incoming.push(String(req.body.friendUserId));
+    if (Array.isArray(req.body?.memberUserIds)) {
+      incoming.push(...req.body.memberUserIds.map(String));
+    }
+
+    for (const uid of incoming) {
+      const clean = uid.trim();
+      if (clean && acceptedSet.has(clean) && !existingIds.includes(clean)) {
+        existingIds.push(clean);
+      }
+    }
+
+    if (existingIds.length > MAX_PET_MEMBERS) {
+      return res.status(400).json({
+        error: `Nhóm nuôi Pet tối đa ${MAX_PET_MEMBERS} người.`,
+      });
+    }
+
+    group.memberIds = existingIds.map((id) => new mongoose.Types.ObjectId(id));
+    await group.save();
+
+    const todayStr = String(req.body?.today || '').match(/^\d{4}-\d{2}-\d{2}$/)
+      ? String(req.body.today)
+      : new Date().toISOString().slice(0, 10);
+    const [users, statsMap] = await Promise.all([
+      User.find({ _id: { $in: existingIds } })
+        .select('name avatar friendCode shareScore')
+        .lean(),
+      buildStatsMap(existingIds, todayStr),
+    ]);
+    const userMap = new Map(users.map((u) => [String(u._id), u]));
+
+    res.json({
+      ok: true,
+      petGroup: evaluateGroupPet(group.toObject(), userMap, statsMap, todayStr, req.userId),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/friends/pet-groups/:groupId/members/:memberId (Min 2 members enforced)
+router.delete('/pet-groups/:groupId/members/:memberId', requireAuth, async (req, res, next) => {
+  try {
+    const groupId = String(req.params.groupId || '');
+    const targetId = String(req.params.memberId || '');
+    if (!mongoose.Types.ObjectId.isValid(groupId) || !mongoose.Types.ObjectId.isValid(targetId)) {
+      return res.status(400).json({ error: 'Invalid id' });
+    }
+    const group = await PetGroup.findById(groupId);
+    if (!group) return res.status(404).json({ error: 'Pet group not found' });
+
+    const existingIds = group.memberIds.map((id) => String(id));
+    if (!existingIds.includes(String(req.userId))) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    const nextIds = existingIds.filter((id) => id !== targetId);
+    if (nextIds.length < MIN_PET_MEMBERS) {
+      return res.status(400).json({
+        error: `Nhóm nuôi Pet cần tối thiểu ${MIN_PET_MEMBERS} người.`,
+      });
+    }
+
+    group.memberIds = nextIds.map((id) => new mongoose.Types.ObjectId(id));
+    await group.save();
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const [users, statsMap] = await Promise.all([
+      User.find({ _id: { $in: nextIds } })
+        .select('name avatar friendCode shareScore')
+        .lean(),
+      buildStatsMap(nextIds, todayStr),
+    ]);
+    const userMap = new Map(users.map((u) => [String(u._id), u]));
+
+    res.json({
+      ok: true,
+      petGroup: evaluateGroupPet(group.toObject(), userMap, statsMap, todayStr, req.userId),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/friends/pet-groups/:groupId/nurture
+router.post('/pet-groups/:groupId/nurture', requireAuth, async (req, res, next) => {
+  try {
+    const groupId = String(req.params.groupId || '');
+    const { petName, today, renameOnly } = req.body || {};
+    const todayStr = String(today || '').match(/^\d{4}-\d{2}-\d{2}$/)
+      ? String(today)
+      : new Date().toISOString().slice(0, 10);
+
+    if (!mongoose.Types.ObjectId.isValid(groupId)) {
+      return res.status(400).json({ error: 'Valid groupId is required' });
+    }
+    const group = await PetGroup.findById(groupId);
+    if (!group) return res.status(404).json({ error: 'Pet group not found' });
+
+    const memberIds = group.memberIds.map((id) => String(id));
+    if (!memberIds.includes(String(req.userId))) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
+    if (typeof petName === 'string' && petName.trim().length >= 2) {
+      group.name = petName.trim().slice(0, 36);
+      await group.save();
+    }
+
+    const [users, statsMap] = await Promise.all([
+      User.find({ _id: { $in: memberIds } })
+        .select('name avatar friendCode shareScore')
+        .lean(),
+      buildStatsMap(memberIds, todayStr),
+    ]);
+    const userMap = new Map(users.map((u) => [String(u._id), u]));
+    let petEval = evaluateGroupPet(group.toObject(), userMap, statsMap, todayStr, req.userId);
+
+    if (renameOnly === true) {
+      return res.json({
+        ok: true,
+        fed: false,
+        reason: 'RENAMED',
+        xpGained: 0,
+        petGroup: petEval,
+      });
+    }
+
+    if (!petEval.allQualified220) {
+      return res.json({
+        ok: true,
+        fed: false,
+        reason: 'NEEDS_220',
+        xpGained: 0,
+        petGroup: petEval,
+        messageVi: `Đánh giá chân thật (${memberIds.length} thành viên): Tất cả thành viên cần đạt từ 220 trở lên thì Pet mới lớn!`,
+        messageEn: `Honest check (${memberIds.length} members): All members need 220+ for your group Pet to grow!`,
+      });
+    }
+
+    if (petEval.fedToday) {
+      return res.json({
+        ok: true,
+        fed: false,
+        reason: 'ALREADY_FED_TODAY',
+        xpGained: 0,
+        petGroup: petEval,
+        messageVi: 'Hôm nay Pet nhóm đã nhận đủ năng lượng 220+ từ cả nhóm rồi!',
+        messageEn: 'Your group Pet already received today’s 220+ boost!',
+      });
+    }
+
+    const xpGained = petEval.dailyPotentialXp;
+    const updated = await PetGroup.findByIdAndUpdate(
+      group._id,
+      {
+        $inc: { xp: xpGained, dualFedDays: 1, totalFeedCount: 1 },
+        $set: { lastDualFedDate: todayStr },
+      },
+      { new: true }
+    ).lean();
+
+    petEval = evaluateGroupPet(updated, userMap, statsMap, todayStr, req.userId);
+    return res.json({
+      ok: true,
+      fed: true,
+      reason: 'FED',
+      xpGained,
+      petGroup: petEval,
+      messageVi: `Cả nhóm ${memberIds.length} bạn đều đạt 220+! Pet ${petEval.name} nhận +${xpGained} XP chân thật.`,
+      messageEn: `All ${memberIds.length} members reached 220+! ${petEval.name} gained +${xpGained} XP.`,
     });
   } catch (err) {
     next(err);
