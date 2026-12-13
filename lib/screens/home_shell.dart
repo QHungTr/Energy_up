@@ -26,6 +26,7 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell>
     with SingleTickerProviderStateMixin {
   int _index = 0;
+  int _energyVisitSeq = 0;
   late final AnimationController _transitionController;
   late final Animation<double> _fade;
   late final Animation<Offset> _slide;
@@ -51,8 +52,16 @@ class _HomeShellState extends State<HomeShell>
   }
 
   void _goToTab(int i) {
-    if (i == _index) return;
-    setState(() => _index = i);
+    if (i == _index) {
+      if (i == 2) {
+        setState(() => _energyVisitSeq++);
+      }
+      return;
+    }
+    setState(() {
+      _index = i;
+      if (i == 2) _energyVisitSeq++;
+    });
     _transitionController.forward(from: 0);
   }
 
@@ -91,7 +100,10 @@ class _HomeShellState extends State<HomeShell>
         onStartCheckIn: () => _startCheckIn(),
         onEditCheckIn: (c) => _startCheckIn(edit: c),
       ),
-      const EnergyScreen(),
+      EnergyScreen(
+        isActive: _index == 2,
+        visitSeq: _energyVisitSeq,
+      ),
       const InsightsScreen(),
       const JourneyScreen(),
       const HealthAiScreen(),

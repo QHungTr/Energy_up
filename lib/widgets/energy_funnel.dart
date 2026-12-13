@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../i18n/strings.dart';
@@ -6,40 +8,64 @@ import '../models/suggestions.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 
-/// The full "Map of Consciousness" energy funnel — a vertical tube running
-/// from Alpha (suffering, red) at the bottom to Omega (supreme wisdom, violet)
-/// at the top, with all 18 Hawkins levels labelled down the left side.
+/// Glass "Map of Consciousness" Test Tube (`Ống nghiệm năng lượng`).
+///
+/// Displays colored liquid rising to the exact Hawkins level of [animatedScore]
+/// (or empty glass when null/0), with pouring-in / draining-out liquid
+/// animations and interactive level labels down the left side.
 class EnergyFunnel extends StatelessWidget {
   final Strings s;
 
-  /// The user's most recent check-in score today. Bolds the matching level on
-  /// the left and draws a dashed marker line across the cone. Optional.
+  /// Current target score (used to highlight the matching level label).
   final int? currentScore;
 
-  /// The user's average score for today. Draws a second, solid marker line
-  /// across the cone so it reads distinctly from [currentScore]. Optional.
+  /// Today's blended daily energy score.
   final int? avgScore;
 
-  const EnergyFunnel({super.key, required this.s, this.currentScore, this.avgScore});
+  /// Animated liquid level score (`0..1000`). If omitted, falls back to [currentScore].
+  final double? animatedScore;
+
+  /// `+1` when pouring water in to raise the level, `-1` when draining water
+  /// out to lower the level, `0` when settled.
+  final int pourDirection;
+
+  /// Normalized progress `0..1` during an active animation (drives wave & bubbles).
+  final double wavePhase;
+
+  /// Controls whether marker lines & chips are revealed (shown after liquid settles).
+  final bool showMarkers;
+
+  const EnergyFunnel({
+    super.key,
+    required this.s,
+    this.currentScore,
+    this.avgScore,
+    this.animatedScore,
+    this.pourDirection = 0,
+    this.wavePhase = 0,
+    this.showMarkers = true,
+  });
 
   bool get _vi => s.lang == Lang.vi;
 
-  // Zone labels painted inside the tube, top -> bottom, with their vertical
-  // placement as a fraction of the tube height.
   List<_Zone> get _zones => [
-        _Zone(_vi ? 'Trí tuệ tối cao' : 'Supreme Wisdom', 0.06),
-        _Zone(_vi ? 'Thanh khiết' : 'Purity', 0.21),
-        _Zone(_vi ? 'Sảng khoái' : 'Bliss', 0.37),
-        _Zone(_vi ? 'Tạm ổn' : 'Neutral', 0.60),
+        _Zone(_vi ? 'Trí tuệ tối cao' : 'Supreme Wisdom', 0.09),
+        _Zone(_vi ? 'Thanh khiết' : 'Purity', 0.24),
+        _Zone(_vi ? 'Sảng khoái' : 'Bliss', 0.40),
+        _Zone(_vi ? 'Tạm ổn' : 'Neutral', 0.61),
         _Zone(_vi ? 'Đau khổ' : 'Suffering', 0.80),
       ];
 
   @override
   Widget build(BuildContext context) {
-    // Highest level first so the top of the column matches the top of the tube.
     final levels = hawkinsLevels.reversed.toList();
+    final effectiveLiquidScore =
+        animatedScore ?? (currentScore?.toDouble() ?? 0.0);
+    final highlightScore = effectiveLiquidScore > 1
+        ? effectiveLiquidScore.round()
+        : currentScore;
     final highlightLevel =
-        currentScore == null ? null : getLevelForScore(currentScore!);
+        highlightScore == null ? null : getLevelForScore(highlightScore);
 
     const tubeHeight = 560.0;
 
@@ -49,21 +75,22 @@ class EnergyFunnel extends StatelessWidget {
           : MediaQuery.sizeOf(context).width - 68;
       final compact = availW < 330;
       final leftColW = compact ? 98.0 : (availW < 380 ? 112.0 : 124.0);
-      final rightColW = compact ? 36.0 : 46.0;
+      final rightColW = compact ? 38.0 : 48.0;
       final gap = compact ? 4.0 : 6.0;
       final labelFontSize = compact ? 11.5 : 13.0;
-      final zoneFontLarge = compact ? 13.5 : (availW < 380 ? 15.5 : 18.0);
-      final zoneFontSmall = compact ? 12.5 : (availW < 380 ? 14.0 : 16.0);
+      final zoneFontLarge = compact ? 13.0 : (availW < 380 ? 15.0 : 17.0);
+      final zoneFontSmall = compact ? 12.0 : (availW < 380 ? 13.5 : 15.5);
 
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Omega cap
           Center(
             child: Text(
               'Omega',
               style: AppText.serif(
-                  size: 17, weight: FontWeight.w700, color: const Color(0xFF7A3FA0)),
+                  size: 17,
+                  weight: FontWeight.w700,
+                  color: const Color(0xFF7A3FA0)),
             ),
           ),
           const SizedBox(height: 6),
@@ -72,112 +99,129 @@ class EnergyFunnel extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Left: level labels
+                // Left: 18 Hawkins level labels aligned with graduation ticks
                 SizedBox(
                   width: leftColW,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: levels.map((l) {
-                      final on = highlightLevel?.score == l.score;
-                      return GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _showSuggestion(context, l),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                s.levelName(l.name),
-                                textAlign: TextAlign.right,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppText.sans(
-                                  size: labelFontSize,
-                                  height: 1.1,
-                                  weight: on ? FontWeight.w800 : FontWeight.w600,
-                                  color: on ? AppColors.text : AppColors.textSoft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 16, bottom: 26),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: levels.map((l) {
+                        final on = highlightLevel?.score == l.score;
+                        return GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _showSuggestion(context, l),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  s.levelName(l.name),
+                                  textAlign: TextAlign.right,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: AppText.sans(
+                                    size: labelFontSize,
+                                    height: 1.1,
+                                    weight:
+                                        on ? FontWeight.w800 : FontWeight.w600,
+                                    color:
+                                        on ? AppColors.text : AppColors.textSoft,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 4),
-                            Container(
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: compact ? 4.5 : 6, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: l.auraInner.withOpacity(on ? 0.95 : 0.2),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '${l.score}',
-                                style: AppText.sans(
-                                  size: compact ? 10.5 : 11.5,
-                                  weight: FontWeight.w700,
-                                  color: on ? Colors.white : l.auraInner,
+                              const SizedBox(width: 4),
+                              Container(
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: compact ? 4.5 : 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: l.auraInner.withOpacity(on ? 0.95 : 0.2),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '${l.score}',
+                                  style: AppText.sans(
+                                    size: compact ? 10.5 : 11.5,
+                                    weight: FontWeight.w700,
+                                    color: on ? Colors.white : l.auraInner,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    ),
                   ),
                 ),
                 SizedBox(width: gap),
-                // Center: the tube + zone labels
+
+                // Center: glass test tube + animated color-matched liquid
                 Expanded(
                   child: Stack(
+                    clipBehavior: Clip.none,
                     children: [
                       Positioned.fill(
-                        child: CustomPaint(painter: _TubePainter()),
+                        child: CustomPaint(
+                          painter: _TestTubePainter(
+                            liquidScore: effectiveLiquidScore,
+                            pourDirection: pourDirection,
+                            wavePhase: wavePhase,
+                          ),
+                        ),
                       ),
                       for (final z in _zones)
                         Align(
-                          alignment: Alignment(-0.22, z.frac * 2 - 1),
+                          alignment: Alignment(-0.18, z.frac * 2 - 1),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 6),
                             child: Stack(
                               alignment: Alignment.center,
                               children: [
-                                // White outline so the label stays legible against every
-                                // hue in the tube, regardless of how light the gradient is.
                                 Text(
                                   z.label,
                                   textAlign: TextAlign.center,
                                   style: AppText.serif(
-                                    size: z.frac < 0.5 ? zoneFontLarge : zoneFontSmall,
+                                    size: z.frac < 0.5
+                                        ? zoneFontLarge
+                                        : zoneFontSmall,
                                     weight: FontWeight.w700,
                                   ).copyWith(
                                     foreground: Paint()
                                       ..style = PaintingStyle.stroke
                                       ..strokeWidth = 3.2
-                                      ..color = Colors.white,
+                                      ..color = Colors.white.withOpacity(0.88),
                                   ),
                                 ),
                                 Text(
                                   z.label,
                                   textAlign: TextAlign.center,
                                   style: AppText.serif(
-                                    size: z.frac < 0.5 ? zoneFontLarge : zoneFontSmall,
+                                    size: z.frac < 0.5
+                                        ? zoneFontLarge
+                                        : zoneFontSmall,
                                     weight: FontWeight.w700,
-                                    color: AppColors.text,
+                                    color: AppColors.text.withOpacity(0.82),
                                   ),
                                 ),
                               ],
                             ),
                           ),
                         ),
-                      if (avgScore != null)
+                      if (showMarkers && avgScore != null)
                         ..._markerWidgets(
-                          top: _fracForScore(avgScore!) * tubeHeight,
+                          top: _fracForExactScore(avgScore!.toDouble()) *
+                              tubeHeight,
                           color: AppColors.text,
                           label: _vi ? 'TB cả ngày' : 'Day avg',
                           dashed: false,
                           chipAbove: false,
                         ),
-                      if (currentScore != null)
+                      if (showMarkers && currentScore != null)
                         ..._markerWidgets(
-                          top: _fracForScore(currentScore!) * tubeHeight,
+                          top: _fracForExactScore(currentScore!.toDouble()) *
+                              tubeHeight,
                           color: AppColors.pink,
                           label: _vi ? 'Hiện tại' : 'Current',
                           dashed: true,
@@ -187,7 +231,8 @@ class EnergyFunnel extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: gap),
-                // Right: rising / declining
+
+                // Right: rising / declining indicators
                 SizedBox(
                   width: rightColW,
                   child: Column(
@@ -195,12 +240,12 @@ class EnergyFunnel extends StatelessWidget {
                     children: [
                       _Direction(
                         icon: Icons.arrow_upward_rounded,
-                        label: _vi ? 'Tăng' : 'Up',
+                        label: _vi ? 'Rót lên' : 'Fill up',
                         color: AppColors.teal,
                       ),
                       _Direction(
                         icon: Icons.arrow_downward_rounded,
-                        label: _vi ? 'Giảm' : 'Down',
+                        label: _vi ? 'Đổ bớt' : 'Drain',
                         color: AppColors.pink,
                       ),
                     ],
@@ -210,17 +255,17 @@ class EnergyFunnel extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          // Alpha cap
           Center(
             child: Text(
               'Alpha',
               style: AppText.serif(
-                  size: 17, weight: FontWeight.w700, color: const Color(0xFFC23B2C)),
+                  size: 17,
+                  weight: FontWeight.w700,
+                  color: const Color(0xFFC23B2C)),
             ),
           ),
           const SizedBox(height: 12),
-          // Marker legend
-          if (currentScore != null || avgScore != null)
+          if (showMarkers && (currentScore != null || avgScore != null))
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Row(
@@ -231,7 +276,8 @@ class EnergyFunnel extends StatelessWidget {
                         dashed: true,
                         color: AppColors.pink,
                         label: _vi ? 'Hiện tại' : 'Current'),
-                  if (currentScore != null && avgScore != null) const SizedBox(width: 16),
+                  if (currentScore != null && avgScore != null)
+                    const SizedBox(width: 16),
                   if (avgScore != null)
                     _LegendSwatch(
                         dashed: false,
@@ -240,7 +286,6 @@ class EnergyFunnel extends StatelessWidget {
                 ],
               ),
             ),
-          // Tap hint
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -248,7 +293,9 @@ class EnergyFunnel extends StatelessWidget {
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                  _vi ? 'Chạm vào một mức để xem gợi ý' : 'Tap a level for a suggestion',
+                  _vi
+                      ? 'Chạm vào một mức để xem gợi ý'
+                      : 'Tap a level for a suggestion',
                   textAlign: TextAlign.center,
                   style: AppText.sans(
                       size: 13, weight: FontWeight.w500, color: AppColors.muted),
@@ -308,7 +355,8 @@ class EnergyFunnel extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: accent.withOpacity(0.16),
                     shape: BoxShape.circle,
-                    border: Border.all(color: accent.withOpacity(0.4), width: 1.4),
+                    border:
+                        Border.all(color: accent.withOpacity(0.4), width: 1.4),
                   ),
                   child: Icon(AppIcons.level(l.name), color: accent, size: 24),
                 ),
@@ -331,7 +379,10 @@ class EnergyFunnel extends StatelessWidget {
             const SizedBox(height: 14),
             Text(s.levelDescription(l.name),
                 style: AppText.sans(
-                    size: 14, color: AppColors.textSoft, height: 1.6, style: FontStyle.italic)),
+                    size: 14,
+                    color: AppColors.textSoft,
+                    height: 1.6,
+                    style: FontStyle.italic)),
             const SizedBox(height: 18),
             Row(
               children: [
@@ -348,7 +399,8 @@ class EnergyFunnel extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(suggestionFor(l.name, s.lang),
-                style: AppText.sans(size: 15, color: AppColors.text, height: 1.7)),
+                style:
+                    AppText.sans(size: 15, color: AppColors.text, height: 1.7)),
           ],
         ),
       ),
@@ -356,24 +408,43 @@ class EnergyFunnel extends StatelessWidget {
   }
 }
 
-/// Maps an arbitrary score to a vertical fraction (0 = top/Omega, 1 =
-/// bottom/Alpha) consistent with how the level labels are evenly spaced down
-/// the left column, interpolating between the two nearest defined levels.
-double _fracForScore(int score) {
-  final levels = hawkinsLevels; // ascending by score
+/// Maps an exact floating-point score (0..1000) to vertical fraction inside
+/// the test tube (`0.04` = top near Omega, `0.94` = Shame 20 pool, `1.0` = empty).
+double _fracForExactScore(double score) {
+  if (score <= 0) return 1.0;
+  final levels = hawkinsLevels;
   final n = levels.length;
-  if (score <= levels.first.score) return 1.0;
-  if (score >= levels.last.score) return 0.0;
+  if (score <= levels.first.score) {
+    final t = (score / levels.first.score).clamp(0.0, 1.0);
+    return 1.0 - 0.06 * t;
+  }
+  if (score >= levels.last.score) return 0.04;
   for (var i = 0; i < n - 1; i++) {
     final lo = levels[i];
     final hi = levels[i + 1];
     if (score >= lo.score && score <= hi.score) {
       final t = (score - lo.score) / (hi.score - lo.score);
       final idx = i + t;
-      return 1 - idx / (n - 1);
+      return 0.94 - (idx / (n - 1)) * 0.90;
     }
   }
   return 0.5;
+}
+
+Color _liquidColorForScore(double score) {
+  if (score <= 0) return AppColors.tealSoft;
+  final levels = hawkinsLevels;
+  if (score <= levels.first.score) return levels.first.auraInner;
+  if (score >= levels.last.score) return levels.last.auraInner;
+  for (var i = 0; i < levels.length - 1; i++) {
+    final lo = levels[i];
+    final hi = levels[i + 1];
+    if (score >= lo.score && score <= hi.score) {
+      final t = (score - lo.score) / (hi.score - lo.score);
+      return Color.lerp(lo.auraInner, hi.auraInner, t) ?? lo.auraInner;
+    }
+  }
+  return AppColors.teal;
 }
 
 class _Zone {
@@ -382,10 +453,6 @@ class _Zone {
   const _Zone(this.label, this.frac);
 }
 
-/// Builds the two pieces of a marker — a full-width line with a white halo
-/// (so it stays visible against every color in the tube's rainbow gradient)
-/// and a dark, always-readable label chip offset above or below the line so
-/// two markers at the same score don't collide.
 List<Widget> _markerWidgets({
   required double top,
   required Color color,
@@ -425,7 +492,9 @@ List<Widget> _markerWidgets({
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
             const SizedBox(width: 5),
-            Text(label, style: AppText.sans(size: 10, weight: FontWeight.w700, color: Colors.white)),
+            Text(label,
+                style: AppText.sans(
+                    size: 10, weight: FontWeight.w700, color: Colors.white)),
           ],
         ),
       ),
@@ -433,8 +502,6 @@ List<Widget> _markerWidgets({
   ];
 }
 
-/// Draws a marker line with a white halo behind the colored stroke so it
-/// reads clearly against every hue in the tube's rainbow gradient.
 class _MarkerLinePainter extends CustomPainter {
   final Color color;
   final bool dashed;
@@ -461,7 +528,8 @@ class _MarkerLinePainter extends CustomPainter {
     for (final paint in [halo, core]) {
       var x = 0.0;
       while (x < size.width) {
-        canvas.drawLine(Offset(x, y), Offset((x + dash).clamp(0, size.width), y), paint);
+        canvas.drawLine(
+            Offset(x, y), Offset((x + dash).clamp(0, size.width), y), paint);
         x += dash + gap;
       }
     }
@@ -472,13 +540,12 @@ class _MarkerLinePainter extends CustomPainter {
       oldDelegate.color != color || oldDelegate.dashed != dashed;
 }
 
-/// Small legend swatch shown beneath the cone explaining a marker line —
-/// drawn as plain colored shapes (no halo) so it reads correctly at tiny size.
 class _LegendSwatch extends StatelessWidget {
   final bool dashed;
   final Color color;
   final String label;
-  const _LegendSwatch({required this.dashed, required this.color, required this.label});
+  const _LegendSwatch(
+      {required this.dashed, required this.color, required this.label});
 
   @override
   Widget build(BuildContext context) {
@@ -498,7 +565,9 @@ class _LegendSwatch extends StatelessWidget {
         else
           Container(width: 18, height: 2, color: color),
         const SizedBox(width: 6),
-        Text(label, style: AppText.sans(size: 11.5, weight: FontWeight.w500, color: AppColors.muted)),
+        Text(label,
+            style: AppText.sans(
+                size: 11.5, weight: FontWeight.w500, color: AppColors.muted)),
       ],
     );
   }
@@ -508,7 +577,8 @@ class _Direction extends StatelessWidget {
   final IconData icon;
   final String label;
   final Color color;
-  const _Direction({required this.icon, required this.label, required this.color});
+  const _Direction(
+      {required this.icon, required this.label, required this.color});
 
   @override
   Widget build(BuildContext context) {
@@ -520,77 +590,245 @@ class _Direction extends StatelessWidget {
         Text(
           label,
           textAlign: TextAlign.center,
-          style: AppText.sans(size: 11, weight: FontWeight.w700, color: color),
+          style: AppText.sans(size: 10.5, weight: FontWeight.w700, color: color),
         ),
       ],
     );
   }
 }
 
-/// Paints a vertical, rainbow-gradient tube — constant width with rounded
-/// caps top (Omega) and bottom (Alpha), like a thermometer for energy.
-class _TubePainter extends CustomPainter {
-  // Top (Omega) -> bottom (Alpha).
-  static const _stops = [0.0, 0.14, 0.28, 0.42, 0.56, 0.68, 0.80, 0.90, 1.0];
-  static const _colors = [
-    Color(0xFF5E2A84), // violet
-    Color(0xFF3B3F9E), // indigo
-    Color(0xFF2E6FC9), // blue
-    Color(0xFF2BA7B5), // teal
-    Color(0xFF5FBE52), // green
-    Color(0xFFAEC83C), // yellow-green
-    Color(0xFFF2D43B), // yellow
-    Color(0xFFEE8B33), // orange
-    Color(0xFFE23B2C), // red
-  ];
+/// Paints a laboratory glass test tube with flared rim, etched level ticks,
+/// colored liquid filled strictly up to [liquidScore], wave meniscus, and
+/// pour-in (`pourDirection > 0`) or drain-out (`pourDirection < 0`) animation.
+class _TestTubePainter extends CustomPainter {
+  final double liquidScore;
+  final int pourDirection;
+  final double wavePhase;
+
+  const _TestTubePainter({
+    required this.liquidScore,
+    required this.pourDirection,
+    required this.wavePhase,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-    final inset = w * 0.08;
-    final tubeWidth = w - inset * 2;
+    final inset = (w * 0.14).clamp(10.0, 26.0);
+    final tubeWidth = math.max(36.0, w - inset * 2);
+    final tubeLeft = (w - tubeWidth) / 2;
+    final tubeRight = tubeLeft + tubeWidth;
     final capRadius = tubeWidth / 2;
+    const lipTop = 4.0;
+    const lipHeight = 11.0;
 
-    final path = Path()
-      ..addRRect(RRect.fromRectAndRadius(
-        Rect.fromLTWH(inset, 0, tubeWidth, h),
-        Radius.circular(capRadius),
-      ));
+    // Main U-bottomed glass tube cylinder path (flat open mouth at lipTop + 6)
+    final bodyTop = lipTop + 6;
+    final tubeRect = RRect.fromLTRBAndCorners(
+      tubeLeft,
+      bodyTop,
+      tubeRight,
+      h,
+      topLeft: const Radius.circular(6),
+      topRight: const Radius.circular(6),
+      bottomLeft: Radius.circular(capRadius),
+      bottomRight: Radius.circular(capRadius),
+    );
+    final tubePath = Path()..addRRect(tubeRect);
 
-    final fill = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: _colors,
-        stops: _stops,
-      ).createShader(Rect.fromLTWH(0, 0, w, h));
-
-    canvas.save();
-    canvas.clipPath(path);
-    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), fill);
-
-    // Soft inner shading on the right edge for a 3-D tube feel.
-    final shade = Paint()
+    // 1. Translucent clear-glass backdrop
+    final glassBg = Paint()
       ..shader = LinearGradient(
         begin: Alignment.centerLeft,
         end: Alignment.centerRight,
-        colors: [Colors.white.withOpacity(0.12), Colors.black.withOpacity(0.14)],
-      ).createShader(Rect.fromLTWH(0, 0, w, h));
-    canvas.drawRect(Rect.fromLTWH(0, 0, w, h), shade);
+        colors: [
+          Colors.white.withOpacity(0.68),
+          const Color(0xFFF6EFE4).withOpacity(0.45),
+          const Color(0xFFE7DDD0).withOpacity(0.55),
+        ],
+      ).createShader(Rect.fromLTWH(tubeLeft, bodyTop, tubeWidth, h - bodyTop));
+    canvas.drawPath(tubePath, glassBg);
+
+    // 2. Clipped interior: liquid level + wave meniscus + bubbles + pour stream
+    canvas.save();
+    canvas.clipPath(tubePath);
+
+    final surfaceFrac = _fracForExactScore(liquidScore);
+    final surfaceY = (surfaceFrac * h).clamp(bodyTop + 6, h);
+    final baseColor = _liquidColorForScore(liquidScore);
+    final darkerColor = Color.lerp(baseColor, const Color(0xFF2B221D), 0.18) ?? baseColor;
+    final brighterColor = Color.lerp(baseColor, Colors.white, 0.25) ?? baseColor;
+
+    // Pouring IN stream from mouth down to current meniscus
+    if (pourDirection > 0 && liquidScore > 0) {
+      final streamX = tubeLeft + tubeWidth * 0.5;
+      final streamW = 4.5 + math.sin(wavePhase * math.pi * 6) * 0.9;
+      final streamPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            brighterColor.withOpacity(0.85),
+            baseColor.withOpacity(0.92),
+          ],
+        ).createShader(Rect.fromLTWH(streamX - 4, 0, 8, surfaceY));
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(streamX - streamW / 2, lipTop, streamW, math.max(0, surfaceY - lipTop + 4)),
+          const Radius.circular(4),
+        ),
+        streamPaint,
+      );
+    }
+
+    // Draining / Pouring OUT stream below surface when score decreases
+    if (pourDirection < 0 && liquidScore >= 0) {
+      final drainX = tubeRight - tubeWidth * 0.24;
+      final drainTop = math.min(surfaceY + 4, h - 24);
+      final dropletY = drainTop + ((wavePhase * 120) % math.max(12, h - drainTop));
+      final drainPaint = Paint()
+        ..color = brighterColor.withOpacity(0.65)
+        ..strokeWidth = 3.2
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(drainX, surfaceY),
+        Offset(drainX + 4, math.min(h - 4, surfaceY + 34)),
+        drainPaint,
+      );
+      canvas.drawCircle(
+        Offset(drainX + 4, math.min(h - 6, dropletY)),
+        3.2,
+        Paint()..color = brighterColor.withOpacity(0.75),
+      );
+    }
+
+    // Main colored water body up to sinuous wave surfaceY
+    if (liquidScore > 0.5 && surfaceY < h - 1) {
+      final activeMotion = pourDirection != 0;
+      final waveAmp = activeMotion ? 5.2 : 1.8;
+      final freq = activeMotion ? 2.4 : 1.5;
+
+      final liquidPath = Path()..moveTo(tubeLeft - 2, h + 2);
+      liquidPath.lineTo(tubeLeft - 2, surfaceY);
+
+      const steps = 28;
+      for (var i = 0; i <= steps; i++) {
+        final t = i / steps;
+        final x = tubeLeft - 2 + t * (tubeWidth + 4);
+        final phase = wavePhase * math.pi * 6 + t * math.pi * freq;
+        final dy = math.sin(phase) * waveAmp;
+        liquidPath.lineTo(x, (surfaceY + dy).clamp(bodyTop + 2, h - 1));
+      }
+      liquidPath.lineTo(tubeRight + 2, h + 2);
+      liquidPath.close();
+
+      // Vertical gradient matching Hawkins spectrum beneath current score
+      final liquidPaint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            brighterColor.withOpacity(0.92),
+            baseColor.withOpacity(0.96),
+            darkerColor.withOpacity(0.98),
+          ],
+          stops: const [0.0, 0.35, 1.0],
+        ).createShader(Rect.fromLTWH(tubeLeft, surfaceY, tubeWidth, math.max(10, h - surfaceY)));
+      canvas.drawPath(liquidPath, liquidPaint);
+
+      // Meniscus bright highlight line
+      final meniscusPath = Path();
+      for (var i = 0; i <= steps; i++) {
+        final t = i / steps;
+        final x = tubeLeft + t * tubeWidth;
+        final phase = wavePhase * math.pi * 6 + t * math.pi * freq;
+        final dy = math.sin(phase) * waveAmp;
+        final y = (surfaceY + dy).clamp(bodyTop + 2, h - 1);
+        if (i == 0) {
+          meniscusPath.moveTo(x, y);
+        } else {
+          meniscusPath.lineTo(x, y);
+        }
+      }
+      canvas.drawPath(
+        meniscusPath,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.4
+          ..color = Colors.white.withOpacity(0.7),
+      );
+
+      // Subtle rising bubbles inside colored liquid while animating
+      if (activeMotion) {
+        final bubblePaint = Paint()..color = Colors.white.withOpacity(0.42);
+        for (var b = 0; b < 6; b++) {
+          final bx = tubeLeft + tubeWidth * (0.2 + ((b * 0.17) % 0.65));
+          final span = math.max(18.0, h - surfaceY - 12);
+          final by = h - 10 - (((wavePhase * 1.4 + b * 0.21) % 1.0) * span);
+          if (by > surfaceY + 6) {
+            canvas.drawCircle(Offset(bx, by), 2.0 + (b % 3), bubblePaint);
+          }
+        }
+      }
+    }
+
+    // 3. Glass volumetric tick marks along left inside wall (18 Hawkins steps)
+    final tickPaint = Paint()
+      ..color = AppColors.text.withOpacity(0.24)
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < hawkinsLevels.length; i++) {
+      final y = _fracForExactScore(hawkinsLevels[i].score.toDouble()) * h;
+      final isMajor = hawkinsLevels[i].score == 200 ||
+          hawkinsLevels[i].score == 500 ||
+          hawkinsLevels[i].score == 1000;
+      canvas.drawLine(
+        Offset(tubeLeft + 2, y),
+        Offset(tubeLeft + (isMajor ? 14 : 8), y),
+        tickPaint,
+      );
+    }
+
+    // 4. Glass specular highlight along left side + soft right inner refraction
+    final highlightPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.centerLeft,
+        end: Alignment.centerRight,
+        colors: [
+          Colors.white.withOpacity(0.45),
+          Colors.white.withOpacity(0.05),
+          Colors.black.withOpacity(0.06),
+        ],
+        stops: const [0.0, 0.28, 1.0],
+      ).createShader(Rect.fromLTWH(tubeLeft, bodyTop, tubeWidth, h - bodyTop));
+    canvas.drawRect(
+      Rect.fromLTWH(tubeLeft, bodyTop, tubeWidth, h - bodyTop),
+      highlightPaint,
+    );
     canvas.restore();
 
-    // Glass-tube rim outline.
-    final rim = Paint()
+    // 5. Outer glass rim & flared test tube mouth lip
+    final glassStroke = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.6
-      ..color = Colors.white.withOpacity(0.35);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(inset, 0, tubeWidth, h), Radius.circular(capRadius)),
-      rim,
+      ..strokeWidth = 2.0
+      ..color = const Color(0xFFBBA893).withOpacity(0.75);
+    canvas.drawPath(tubePath, glassStroke);
+
+    final lipRect = RRect.fromRectAndRadius(
+      Rect.fromLTWH(tubeLeft - 6, lipTop, tubeWidth + 12, lipHeight),
+      const Radius.circular(6),
     );
+    canvas.drawRRect(
+      lipRect,
+      Paint()..color = Colors.white.withOpacity(0.72),
+    );
+    canvas.drawRRect(lipRect, glassStroke);
   }
 
   @override
-  bool shouldRepaint(covariant _TubePainter oldDelegate) => false;
+  bool shouldRepaint(covariant _TestTubePainter oldDelegate) =>
+      oldDelegate.liquidScore != liquidScore ||
+      oldDelegate.pourDirection != pourDirection ||
+      oldDelegate.wavePhase != wavePhase;
 }

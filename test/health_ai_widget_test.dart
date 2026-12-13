@@ -14,6 +14,7 @@ import 'package:angel/models/check_in.dart';
 import 'package:angel/models/hawkins.dart';
 import 'package:angel/screens/auth_screen.dart';
 import 'package:angel/screens/check_in_flow.dart';
+import 'package:angel/screens/energy_screen.dart';
 import 'package:angel/screens/health_ai_screen.dart';
 import 'package:angel/screens/home_shell.dart';
 import 'package:angel/screens/journal_screen.dart';
@@ -753,6 +754,80 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(state.todayCheckIns.any((c) => c.timeOfDay == 'Night'), isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'EnergyScreen animates Test Tube pour-up and drain-down FIRST before revealing daily analysis',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    final today = dateKey(DateTime.now());
+    await state.addCheckIn(CheckIn(
+      id: 'e1',
+      date: today,
+      time: '09:00',
+      timeOfDay: 'Morning',
+      emotion: 'Neutral',
+      emotionEmoji: '',
+      score: 350,
+      triggers: const ['Work'],
+      reflection: '',
+    ));
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(
+          home: Scaffold(
+            body: EnergyScreen(isActive: true, visitSeq: 1),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+
+    // Phase 1: Test Tube is pouring first -> analysis is hidden behind measuring card
+    expect(find.text('Ống nghiệm Ý thức'), findsOneWidget);
+    expect(find.text('Đang đo mực nước năng lượng...'), findsOneWidget);
+    expect(find.textContaining('Đang rót năng lượng lên mức'), findsOneWidget);
+    expect(find.text(viStrings.energyWeeklyInsights), findsNothing);
+
+    // Finish intro animation -> daily analysis reveals cleanly
+    await tester.pump(const Duration(milliseconds: 1400));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('Mực năng lượng hiện tại: 350'), findsOneWidget);
+    expect(find.text(viStrings.energyWeeklyInsights), findsOneWidget);
+
+    // Drop score 350 -> 150 triggers draining animation first before revealing
+    await state.addCheckIn(CheckIn(
+      id: 'e2',
+      date: today,
+      time: '14:00',
+      timeOfDay: 'Afternoon',
+      emotion: 'Anger',
+      emotionEmoji: '',
+      score: 150,
+      triggers: const [],
+      reflection: '',
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('Đang đổ bớt nước xuống mức'), findsOneWidget);
+    expect(find.text('Đang đo mực nước năng lượng...'), findsOneWidget);
+    expect(find.text(viStrings.energyWeeklyInsights), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 1300));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.textContaining('Mực năng lượng hiện tại: 150'), findsOneWidget);
+    expect(find.text(viStrings.energyWeeklyInsights), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
