@@ -46,7 +46,8 @@ class _EnergyScreenState extends State<EnergyScreen>
     super.initState();
     _tubeCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1350),
+      duration: const Duration(milliseconds: 1450),
+      animationBehavior: AnimationBehavior.preserve,
     )..addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted && !_revealAnalysis) {
           setState(() => _revealAnalysis = true);
@@ -108,13 +109,8 @@ class _EnergyScreenState extends State<EnergyScreen>
       _lastVisitSeq = widget.visitSeq;
       final todayCheckIns = context.read<AppState>().todayCheckIns;
       _lastScore = todayCheckIns.isNotEmpty ? todayCheckIns.last.score : null;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        setState(() {
-          _prepareSequence(todayCheckIns, fromZero: true);
-        });
-        _tubeCtrl.forward(from: 0);
-      });
+      _prepareSequence(todayCheckIns, fromZero: true);
+      _tubeCtrl.forward(from: 0);
     }
   }
 
@@ -134,18 +130,18 @@ class _EnergyScreenState extends State<EnergyScreen>
         _fromScore = 0;
         _midScore = prev.toDouble();
         _toScore = curr.toDouble();
-        _tubeCtrl.duration = const Duration(milliseconds: 1750);
+        _tubeCtrl.duration = const Duration(milliseconds: 1950);
       } else {
         _fromScore = 0;
         _midScore = null;
         _toScore = curr.toDouble();
-        _tubeCtrl.duration = Duration(milliseconds: curr > 0 ? 1250 : 650);
+        _tubeCtrl.duration = Duration(milliseconds: curr > 0 ? 1450 : 800);
       }
     } else {
       _fromScore = (explicitFrom ?? 0).toDouble();
       _midScore = null;
       _toScore = curr.toDouble();
-      _tubeCtrl.duration = const Duration(milliseconds: 1200);
+      _tubeCtrl.duration = const Duration(milliseconds: 1350);
     }
   }
 
