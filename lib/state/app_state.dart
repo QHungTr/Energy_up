@@ -27,6 +27,13 @@ class AppState extends ChangeNotifier {
   static const _kDoctorName = 'angel.doctorName';
   static const _kGuestMode = 'angel.guestMode';
   static const _kCompanionPersona = 'angel.companionPersona';
+  static const _kDailyReminderEnabled = 'angel.dailyReminderEnabled';
+  static const _kDailyReminderHour = 'angel.dailyReminderHour';
+  static const _kDailyReminderMinute = 'angel.dailyReminderMinute';
+  static const _kEveningReflectionEnabled = 'angel.eveningReflectionEnabled';
+  static const _kEveningReflectionHour = 'angel.eveningReflectionHour';
+  static const _kEveningReflectionMinute = 'angel.eveningReflectionMinute';
+  static const _kJournalPromptsEnabled = 'angel.journalPromptsEnabled';
 
   SharedPreferences? _prefs;
   late final ApiService _api;
@@ -36,6 +43,15 @@ class AppState extends ChangeNotifier {
   bool _guestMode = false;
   String _doctorName = '';
   CompanionPersona _companionPersona = const CompanionPersona();
+  bool _dailyReminderEnabled = true;
+  int _dailyReminderHour = 8;
+  int _dailyReminderMinute = 0;
+  bool _eveningReflectionEnabled = false;
+  int _eveningReflectionHour = 21;
+  int _eveningReflectionMinute = 0;
+  bool _journalPromptsEnabled = true;
+  String _dismissedDailyReminderDate = '';
+  String _dismissedEveningReminderDate = '';
   final List<CheckIn> _checkIns = [];
   // date (YYYY-MM-DD) -> end-of-day reflection text
   final Map<String, String> _dailyReflections = {};
@@ -58,6 +74,46 @@ class AppState extends ChangeNotifier {
   bool get onboarded => _onboarded;
   String get customDoctorName => _doctorName;
   CompanionPersona get companionPersona => _companionPersona;
+  bool get dailyReminderEnabled => _dailyReminderEnabled;
+  int get dailyReminderHour => _dailyReminderHour;
+  int get dailyReminderMinute => _dailyReminderMinute;
+  bool get eveningReflectionEnabled => _eveningReflectionEnabled;
+  int get eveningReflectionHour => _eveningReflectionHour;
+  int get eveningReflectionMinute => _eveningReflectionMinute;
+  bool get journalPromptsEnabled => _journalPromptsEnabled;
+
+  String formatClock12h(int hour, int minute) {
+    final suffix = hour >= 12 ? 'PM' : 'AM';
+    final h12 = hour % 12 == 0 ? 12 : hour % 12;
+    final mm = minute.toString().padLeft(2, '0');
+    return '$h12:$mm $suffix';
+  }
+
+  String get formattedDailyReminderTime =>
+      formatClock12h(_dailyReminderHour, _dailyReminderMinute);
+
+  String get formattedEveningReflectionTime =>
+      formatClock12h(_eveningReflectionHour, _eveningReflectionMinute);
+
+  bool get isDailyReminderDue {
+    if (!_dailyReminderEnabled || todayCheckIns.isNotEmpty) return false;
+    final now = DateTime.now();
+    if (_dismissedDailyReminderDate == _today) return false;
+    final nowMins = now.hour * 60 + now.minute;
+    final targetMins = _dailyReminderHour * 60 + _dailyReminderMinute;
+    return nowMins >= targetMins;
+  }
+
+  bool get isEveningReflectionDue {
+    if (!_eveningReflectionEnabled || _dailyReflections.containsKey(_today)) {
+      return false;
+    }
+    final now = DateTime.now();
+    if (_dismissedEveningReminderDate == _today) return false;
+    final nowMins = now.hour * 60 + now.minute;
+    final targetMins = _eveningReflectionHour * 60 + _eveningReflectionMinute;
+    return nowMins >= targetMins;
+  }
 
   String doctorDisplayName({bool? isVi}) {
     final trimmed = _doctorName.trim();
@@ -176,6 +232,14 @@ class AppState extends ChangeNotifier {
     // Default to Vietnamese; only switch to English if the user explicitly chose it.
     _lang = (prefs.getString(_kLang) == 'en') ? Lang.en : Lang.vi;
     _doctorName = (prefs.getString(_kDoctorName) ?? '').trim();
+    _dailyReminderEnabled = prefs.getBool(_kDailyReminderEnabled) ?? true;
+    _dailyReminderHour = prefs.getInt(_kDailyReminderHour) ?? 8;
+    _dailyReminderMinute = prefs.getInt(_kDailyReminderMinute) ?? 0;
+    _eveningReflectionEnabled =
+        prefs.getBool(_kEveningReflectionEnabled) ?? false;
+    _eveningReflectionHour = prefs.getInt(_kEveningReflectionHour) ?? 21;
+    _eveningReflectionMinute = prefs.getInt(_kEveningReflectionMinute) ?? 0;
+    _journalPromptsEnabled = prefs.getBool(_kJournalPromptsEnabled) ?? true;
 
     _token = prefs.getString(_kAuthToken);
     final rawUser = prefs.getString(_kAuthUser);
@@ -705,6 +769,95 @@ class AppState extends ChangeNotifier {
       unawaited(_pushChatConversationToCloud(updated));
     }
     return updated;
+  }
+
+  Future<void> setDailyReminder({
+    bool? enabled,
+    int? hour,
+    int? minute,
+  }) async {
+    if (enabled != null) {
+      _dailyReminderEnabled = enabled;
+      await _prefs?.setBool(_kDailyReminderEnabled, enabled);
+    }
+    if (hour != null) {
+      _dailyReminderHour = hour.clamp(0, 23);
+      await _prefs?.setInt(_kDailyReminderHour, _dailyReminderHour);
+    }
+    if (minute != null) {
+      _dailyReminderMinute = minute.clamp(0, 59);
+      await _prefs?.setInt(_kDailyReminderMinute, _dailyReminderMinute);
+    }
+    _dismissedDailyReminderDate = '';
+    notifyListeners();
+  }
+
+  Future<void> setEveningReflection({
+    bool? enabled,
+    int? hour,
+    int? minute,
+  }) async {
+    if (enabled != null) {
+      _eveningReflectionEnabled = enabled;
+      await _prefs?.setBool(_kEveningReflectionEnabled, enabled);
+    }
+    if (hour != null) {
+      _eveningReflectionHour = hour.clamp(0, 23);
+      await _prefs?.setInt(_kEveningReflectionHour, _eveningReflectionHour);
+    }
+    if (minute != null) {
+      _eveningReflectionMinute = minute.clamp(0, 59);
+      await _prefs?.setInt(_kEveningReflectionMinute, _eveningReflectionMinute);
+    }
+    _dismissedEveningReminderDate = '';
+    notifyListeners();
+  }
+
+  Future<void> setJournalPromptsEnabled(bool enabled) async {
+    _journalPromptsEnabled = enabled;
+    await _prefs?.setBool(_kJournalPromptsEnabled, enabled);
+    notifyListeners();
+  }
+
+  void dismissDailyReminderBanner() {
+    _dismissedDailyReminderDate = _today;
+    notifyListeners();
+  }
+
+  void dismissEveningReminderBanner() {
+    _dismissedEveningReminderDate = _today;
+    notifyListeners();
+  }
+
+  String exportLocalDataJson() {
+    return const JsonEncoder.withIndent('  ').convert({
+      'exportedAt': DateTime.now().toIso8601String(),
+      'lang': _lang.name,
+      'practiceSettings': {
+        'dailyReminderEnabled': _dailyReminderEnabled,
+        'dailyReminderTime': formattedDailyReminderTime,
+        'eveningReflectionEnabled': _eveningReflectionEnabled,
+        'eveningReflectionTime': formattedEveningReflectionTime,
+        'journalPromptsEnabled': _journalPromptsEnabled,
+      },
+      'checkIns': _checkIns.map((c) => c.toJson()).toList(),
+      'dailyReflections': _dailyReflections,
+      'chatConversations':
+          _chatConversations.map((c) => c.toJson()).toList(),
+      'companionPersona': _companionPersona.toJson(),
+    });
+  }
+
+  Future<void> clearLocalPracticeData() async {
+    _checkIns.clear();
+    _dailyReflections.clear();
+    _chatConversations.clear();
+    _companionPersona = const CompanionPersona();
+    await _prefs?.remove(_checkInsStorageKey);
+    await _prefs?.remove(_reflectionsStorageKey);
+    await _prefs?.remove(_chatsStorageKey);
+    await _prefs?.remove(_personaStorageKey);
+    notifyListeners();
   }
 
   Future<void> learnFromCompanionTurn({

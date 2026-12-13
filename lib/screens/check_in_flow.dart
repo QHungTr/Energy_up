@@ -843,6 +843,54 @@ class _JournalStepState extends State<_JournalStep> {
                     const SizedBox(height: 16),
                     Text(s.journalReflection,
                         style: AppText.sans(size: 13, color: AppColors.muted)),
+                    if (context.watch<AppState>().journalPromptsEnabled) ...[
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 7,
+                        runSpacing: 7,
+                        children: (s.lang == Lang.vi
+                                ? const [
+                                    'Điều gì vừa làm mình dao động?',
+                                    'Cơ thể mình đang muốn nhắn gì?',
+                                    'Điều nhỏ mình biết ơn lúc này...',
+                                  ]
+                                : const [
+                                    'What shifted my energy just now?',
+                                    'What is my body asking for?',
+                                    'One small thing I feel grateful for...',
+                                  ])
+                            .map((prompt) => InkWell(
+                                  onTap: () {
+                                    final cur = _controller.text.trim();
+                                    _controller.text =
+                                        cur.isEmpty ? '$prompt ' : '$cur\n$prompt ';
+                                    _controller.selection =
+                                        TextSelection.fromPosition(
+                                      TextPosition(
+                                          offset: _controller.text.length),
+                                    );
+                                  },
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.teal.withOpacity(0.09),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                          color:
+                                              AppColors.teal.withOpacity(0.25)),
+                                    ),
+                                    child: Text(
+                                      prompt,
+                                      style: AppText.sans(
+                                          size: 11.5, color: AppColors.teal),
+                                    ),
+                                  ),
+                                ))
+                            .toList(),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     TextField(
                       controller: _controller,

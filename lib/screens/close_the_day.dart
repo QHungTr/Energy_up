@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../i18n/strings.dart';
 import '../models/check_in.dart';
 import '../models/hawkins.dart';
 import '../state/app_state.dart';
@@ -199,6 +200,57 @@ class _CloseTheDayScreenState extends State<CloseTheDayScreen> {
                       // Reflection
                       Text(s.closeReflectionLabel,
                           style: AppText.sans(size: 13, color: AppColors.muted)),
+                      if (app.journalPromptsEnabled) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 7,
+                          runSpacing: 7,
+                          children: (s.lang == Lang.vi
+                                  ? const [
+                                      'Khoảnh khắc nhẹ lòng nhất hôm nay...',
+                                      'Điều mình biết ơn trước khi đi ngủ...',
+                                      'Mình muốn buông nhẹ điều gì tối nay?',
+                                    ]
+                                  : const [
+                                      'My calmest moment today was...',
+                                      'One thing I am grateful for tonight...',
+                                      'What can I gently let go of before sleep?',
+                                    ])
+                              .map((prompt) => InkWell(
+                                    onTap: () {
+                                      final cur = _controller.text.trim();
+                                      _controller.text = cur.isEmpty
+                                          ? '$prompt '
+                                          : '$cur\n$prompt ';
+                                      _controller.selection =
+                                          TextSelection.fromPosition(
+                                        TextPosition(
+                                            offset: _controller.text.length),
+                                      );
+                                    },
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.lavender
+                                            .withOpacity(0.11),
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                            color: AppColors.lavender
+                                                .withOpacity(0.28)),
+                                      ),
+                                      child: Text(
+                                        prompt,
+                                        style: AppText.sans(
+                                            size: 11.5,
+                                            color: AppColors.lavender),
+                                      ),
+                                    ),
+                                  ))
+                              .toList(),
+                        ),
+                      ],
                       const SizedBox(height: 8),
                       TextField(
                         controller: _controller,

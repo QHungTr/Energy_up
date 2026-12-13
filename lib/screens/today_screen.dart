@@ -235,6 +235,34 @@ class TodayScreen extends StatelessWidget {
                 ],
               ),
             ),
+            if (app.isDailyReminderDue)
+              _reminderBanner(
+                icon: Icons.notifications_active_outlined,
+                color: AppColors.lavender,
+                title: isVi
+                    ? 'Lời nhắc ${app.formattedDailyReminderTime}'
+                    : '${app.formattedDailyReminderTime} Reminder',
+                body: isVi
+                    ? 'Hôm nay năng lượng bên trong bạn thế nào? Dành 30 giây ghi nhận nhé.'
+                    : 'How is your inner energy today? Take 30 seconds to check in.',
+                actionLabel: isVi ? 'Ghi nhận' : 'Check in',
+                onAction: onStartCheckIn,
+                onDismiss: app.dismissDailyReminderBanner,
+              )
+            else if (app.isEveningReflectionDue && canSummarizeDay)
+              _reminderBanner(
+                icon: Icons.nightlight_round,
+                color: AppColors.lavender2,
+                title: isVi
+                    ? 'Chiêm nghiệm ${app.formattedEveningReflectionTime}'
+                    : '${app.formattedEveningReflectionTime} Reflection',
+                body: isVi
+                    ? 'Đến giờ khép lại ngày với vài dòng chiêm nghiệm nhẹ nhàng.'
+                    : 'Time to close your day with a gentle reflection.',
+                actionLabel: isVi ? 'Kết thúc ngày' : 'Close day',
+                onAction: onCloseTheDay,
+                onDismiss: app.dismissEveningReminderBanner,
+              ),
             if (!hasCheckIns)
               _emptyState(context, s)
             else
@@ -983,6 +1011,70 @@ class TodayScreen extends StatelessWidget {
                 ),
               );
             }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _reminderBanner({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required String body,
+    required String actionLabel,
+    required VoidCallback onAction,
+    required VoidCallback onDismiss,
+  }) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+      decoration: BoxDecoration(
+        color: AppColors.paper.withOpacity(0.92),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withOpacity(0.32)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.14),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(icon, size: 18, color: color),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: AppText.sans(
+                        size: 12.5, weight: FontWeight.w700, color: AppColors.text)),
+                const SizedBox(height: 2),
+                Text(body,
+                    style: AppText.sans(
+                        size: 11.5, color: AppColors.textSoft, height: 1.4)),
+              ],
+            ),
+          ),
+          TextButton(
+            onPressed: onAction,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              minimumSize: Size.zero,
+            ),
+            child: Text(actionLabel,
+                style: AppText.sans(
+                    size: 12, weight: FontWeight.w700, color: color)),
+          ),
+          IconButton(
+            onPressed: onDismiss,
+            icon: const Icon(Icons.close_rounded, size: 16, color: AppColors.muted),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
           ),
         ],
       ),

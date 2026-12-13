@@ -20,6 +20,7 @@ import 'package:angel/screens/home_shell.dart';
 import 'package:angel/screens/journal_screen.dart';
 import 'package:angel/screens/journey_screen.dart';
 import 'package:angel/screens/onboarding_screen.dart';
+import 'package:angel/screens/profile_screen.dart';
 import 'package:angel/screens/today_screen.dart';
 import 'package:angel/services/api_service.dart';
 import 'package:angel/services/emotion_analyzer.dart';
@@ -1078,6 +1079,96 @@ void main() {
     expect(find.byIcon(Icons.mic_rounded), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 8));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'ProfileScreen Practice toggles, Evening Reflection, Journal Prompts, About Map, and Privacy Data actions all work',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState();
+    await state.load();
+    await state.continueAsGuest();
+
+    await state.addCheckIn(CheckIn(
+      id: 'p1',
+      date: dateKey(DateTime.now()),
+      time: '08:30',
+      timeOfDay: 'Morning',
+      emotion: 'Joy',
+      emotionEmoji: '',
+      score: 540,
+      triggers: const [],
+      reflection: 'Great morning',
+    ));
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(
+          home: Scaffold(body: ProfileScreen()),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    // 1. Daily reminder: change preset to 9:00 AM
+    expect(find.text('8:00 AM'), findsOneWidget);
+    await tester.tap(find.text(viStrings.profileDailyReminder));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('9:00 AM'));
+    await tester.pumpAndSettle();
+    expect(state.formattedDailyReminderTime, '9:00 AM');
+    Navigator.of(tester.element(find.byType(Switch))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('9:00 AM'), findsOneWidget);
+
+    // 2. Evening reflection: turn ON -> shows 9:00 PM
+    await tester.tap(find.text(viStrings.profileEveningReflection));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(state.eveningReflectionEnabled, isTrue);
+    Navigator.of(tester.element(find.byType(Switch))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('9:00 PM'), findsOneWidget);
+
+    // 3. Journal prompts: toggle OFF -> persists false & updates row subtitle to Tắt
+    await tester.tap(find.text(viStrings.profileJournalPrompts));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(state.journalPromptsEnabled, isFalse);
+    Navigator.of(tester.element(find.byType(Switch))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text(viStrings.profileOff), findsOneWidget);
+
+    // 4. About Map of Consciousness opens Hawkins spectrum list
+    await tester.ensureVisible(find.text(viStrings.profileAboutMap));
+    await tester.tap(find.text(viStrings.profileAboutMap));
+    await tester.pumpAndSettle();
+    expect(find.text('1000'), findsOneWidget);
+    expect(find.text('600'), findsOneWidget);
+    Navigator.of(tester.element(find.text('1000'))).pop();
+    await tester.pumpAndSettle();
+
+    // 5. Privacy & Data opens stats + backup/clear buttons & clears local data when confirmed
+    await tester.ensureVisible(find.text(viStrings.profilePrivacy));
+    await tester.tap(find.text(viStrings.profilePrivacy));
+    await tester.pumpAndSettle();
+    expect(find.text('Sao chép bản sao lưu (JSON)'), findsOneWidget);
+    expect(find.text('Xóa dữ liệu trên thiết bị'), findsOneWidget);
+    expect(state.exportLocalDataJson(), contains('540'));
+    await tester.tap(find.text('Xóa dữ liệu trên thiết bị'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xóa dữ liệu'));
+    await tester.pumpAndSettle();
+    expect(state.checkIns, isEmpty);
+    expect(find.text('0 mục'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
