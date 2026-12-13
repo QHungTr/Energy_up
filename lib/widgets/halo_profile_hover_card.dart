@@ -27,6 +27,8 @@ class HaloProfileHoverCard extends StatefulWidget {
   final bool showAuraFrame;
   final Alignment targetAnchor;
   final Alignment followerAnchor;
+  final VoidCallback? onCheer;
+  final VoidCallback? onComfort;
 
   const HaloProfileHoverCard({
     super.key,
@@ -42,6 +44,8 @@ class HaloProfileHoverCard extends StatefulWidget {
     this.showAuraFrame = true,
     this.targetAnchor = Alignment.bottomLeft,
     this.followerAnchor = Alignment.topLeft,
+    this.onCheer,
+    this.onComfort,
   });
 
   @override
@@ -147,11 +151,24 @@ class _HaloProfileHoverCardState extends State<HaloProfileHoverCard> {
                       boxShadow: [
                         BoxShadow(
                           color: borderColor.withOpacity(
-                              aura != null ? 0.36 : 0.14),
-                          blurRadius: aura != null ? 24 : 16,
-                          spreadRadius: aura != null ? 2 : 0,
+                            aura != null
+                                ? (aura.hasSunbeams ? 0.56 : 0.42)
+                                : 0.14,
+                          ),
+                          blurRadius: aura != null
+                              ? (aura.hasSunbeams ? 30 : 22)
+                              : 16,
+                          spreadRadius: aura != null
+                              ? (aura.hasSunbeams ? 4 : 2)
+                              : 0,
                           offset: const Offset(0, 6),
                         ),
+                        if (aura != null && aura.hasSunbeams)
+                          BoxShadow(
+                            color: const Color(0xFFFFD54F).withOpacity(0.42),
+                            blurRadius: 18,
+                            spreadRadius: 2,
+                          ),
                       ],
                     ),
                     child: Container(
@@ -168,6 +185,7 @@ class _HaloProfileHoverCardState extends State<HaloProfileHoverCard> {
                             children: [
                               UserAvatar(
                                 avatarDataUrl: widget.avatarDataUrl,
+                                fallbackName: widget.name,
                                 size: 48,
                                 energyScore: score,
                                 showAuraFrame: widget.showAuraFrame,
@@ -316,6 +334,82 @@ class _HaloProfileHoverCardState extends State<HaloProfileHoverCard> {
                                 }).toList(),
                               ),
                             ],
+                          ],
+                          if (widget.onCheer != null ||
+                              widget.onComfort != null) ...[
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                if (widget.onCheer != null)
+                                  Expanded(
+                                    child: FilledButton.icon(
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.teal,
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 8),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                      onPressed: () {
+                                        _hide();
+                                        widget.onCheer?.call();
+                                      },
+                                      icon: const Icon(
+                                        Icons.celebration_rounded,
+                                        size: 15,
+                                        color: Colors.white,
+                                      ),
+                                      label: Text(
+                                        vi ? 'Cổ vũ' : 'Cheer',
+                                        style: AppText.sans(
+                                          size: 12,
+                                          weight: FontWeight.w700,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (widget.onCheer != null &&
+                                    widget.onComfort != null)
+                                  const SizedBox(width: 8),
+                                if (widget.onComfort != null)
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.pink,
+                                        side: BorderSide(
+                                            color:
+                                                AppColors.pink.withOpacity(0.5)),
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 8),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                      onPressed: () {
+                                        _hide();
+                                        widget.onComfort?.call();
+                                      },
+                                      icon: const Icon(
+                                        Icons.favorite_rounded,
+                                        size: 15,
+                                        color: AppColors.pink,
+                                      ),
+                                      label: Text(
+                                        vi ? 'An ủi' : 'Comfort',
+                                        style: AppText.sans(
+                                          size: 12,
+                                          weight: FontWeight.w700,
+                                          color: AppColors.pink,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ],
                         ],
                       ),

@@ -1,3 +1,164 @@
+/// Shared virtual Energy Pet co-raised by two friends.
+/// Grows honestly only when BOTH friends achieve check-in scores >= 220.
+class SharedEnergyPet {
+  final String name;
+  final int xp;
+  final int level;
+  final String stage; // 'egg' | 'sprout' | 'fox' | 'guardian' | 'phoenix'
+  final String stageVi;
+  final String stageEn;
+  final int nextLevelXp;
+  final double progress;
+  final int dualFedDays;
+  final int totalFeedCount;
+  final String lastDualFedDate;
+  final bool fedToday;
+  final int minRequiredScore;
+  final int? myScore;
+  final int? friendScore;
+  final bool myQualified220;
+  final bool friendQualified220;
+  final bool bothQualified220;
+  final String honestStatus;
+  final int dailyPotentialXp;
+
+  const SharedEnergyPet({
+    this.name = 'Mầm Nắng',
+    this.xp = 0,
+    this.level = 1,
+    this.stage = 'egg',
+    this.stageVi = 'Trứng Ánh Sáng',
+    this.stageEn = 'Luminous Egg',
+    this.nextLevelXp = 100,
+    this.progress = 0.0,
+    this.dualFedDays = 0,
+    this.totalFeedCount = 0,
+    this.lastDualFedDate = '',
+    this.fedToday = false,
+    this.minRequiredScore = 220,
+    this.myScore,
+    this.friendScore,
+    this.myQualified220 = false,
+    this.friendQualified220 = false,
+    this.bothQualified220 = false,
+    this.honestStatus = 'BOTH_NEED_220',
+    this.dailyPotentialXp = 0,
+  });
+
+  factory SharedEnergyPet.fromJson(Map<String, dynamic> json) =>
+      SharedEnergyPet(
+        name: (json['name'] as String?)?.trim().isNotEmpty == true
+            ? (json['name'] as String).trim()
+            : 'Mầm Nắng',
+        xp: (json['xp'] as num?)?.toInt() ?? 0,
+        level: (json['level'] as num?)?.toInt() ?? 1,
+        stage: (json['stage'] as String?) ?? 'egg',
+        stageVi: (json['stageVi'] as String?) ?? 'Trứng Ánh Sáng',
+        stageEn: (json['stageEn'] as String?) ?? 'Luminous Egg',
+        nextLevelXp: (json['nextLevelXp'] as num?)?.toInt() ?? 100,
+        progress: (json['progress'] as num?)?.toDouble() ?? 0.0,
+        dualFedDays: (json['dualFedDays'] as num?)?.toInt() ?? 0,
+        totalFeedCount: (json['totalFeedCount'] as num?)?.toInt() ?? 0,
+        lastDualFedDate: (json['lastDualFedDate'] as String?) ?? '',
+        fedToday: (json['fedToday'] as bool?) ?? false,
+        minRequiredScore: (json['minRequiredScore'] as num?)?.toInt() ?? 220,
+        myScore: (json['myScore'] as num?)?.toInt(),
+        friendScore: (json['friendScore'] as num?)?.toInt(),
+        myQualified220: (json['myQualified220'] as bool?) ?? false,
+        friendQualified220: (json['friendQualified220'] as bool?) ?? false,
+        bothQualified220: (json['bothQualified220'] as bool?) ?? false,
+        honestStatus: (json['honestStatus'] as String?) ?? 'BOTH_NEED_220',
+        dailyPotentialXp: (json['dailyPotentialXp'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class PetNurtureResult {
+  final bool ok;
+  final bool fed;
+  final String reason;
+  final int xpGained;
+  final SharedEnergyPet? pet;
+  final String messageVi;
+  final String messageEn;
+
+  const PetNurtureResult({
+    required this.ok,
+    required this.fed,
+    required this.reason,
+    required this.xpGained,
+    this.pet,
+    this.messageVi = '',
+    this.messageEn = '',
+  });
+
+  factory PetNurtureResult.fromJson(Map<String, dynamic> json) =>
+      PetNurtureResult(
+        ok: (json['ok'] as bool?) ?? true,
+        fed: (json['fed'] as bool?) ?? false,
+        reason: (json['reason'] as String?) ?? '',
+        xpGained: (json['xpGained'] as num?)?.toInt() ?? 0,
+        pet: json['pet'] is Map<String, dynamic>
+            ? SharedEnergyPet.fromJson(json['pet'] as Map<String, dynamic>)
+            : null,
+        messageVi: (json['messageVi'] as String?) ?? '',
+        messageEn: (json['messageEn'] as String?) ?? '',
+      );
+}
+
+/// Cheer or comfort encouragement message sent between friends.
+class FriendEncouragement {
+  final String id;
+  final String friendshipId;
+  final String senderId;
+  final String recipientId;
+  final String senderName;
+  final String senderAvatar;
+  final String recipientName;
+  final String friendCode;
+  final String kind; // 'cheer' | 'comfort'
+  final String message;
+  final bool isAuto;
+  final bool isMine;
+  final int? recipientScore;
+  final DateTime createdAt;
+
+  const FriendEncouragement({
+    required this.id,
+    required this.friendshipId,
+    required this.senderId,
+    required this.recipientId,
+    required this.senderName,
+    this.senderAvatar = '',
+    this.recipientName = '',
+    this.friendCode = '',
+    this.kind = 'cheer',
+    required this.message,
+    this.isAuto = false,
+    this.isMine = false,
+    this.recipientScore,
+    required this.createdAt,
+  });
+
+  factory FriendEncouragement.fromJson(Map<String, dynamic> json) =>
+      FriendEncouragement(
+        id: (json['id'] as String?) ?? '',
+        friendshipId: (json['friendshipId'] as String?) ?? '',
+        senderId: (json['senderId'] as String?) ?? '',
+        recipientId: (json['recipientId'] as String?) ?? '',
+        senderName: (json['senderName'] as String?) ?? '',
+        senderAvatar: (json['senderAvatar'] as String?) ?? '',
+        recipientName: (json['recipientName'] as String?) ?? '',
+        friendCode: (json['friendCode'] as String?) ?? '',
+        kind: (json['kind'] as String?) ?? 'cheer',
+        message: (json['message'] as String?) ?? '',
+        isAuto: (json['isAuto'] as bool?) ?? false,
+        isMine: (json['isMine'] as bool?) ?? false,
+        recipientScore: (json['recipientScore'] as num?)?.toInt(),
+        createdAt: DateTime.tryParse((json['createdAt'] as String?) ?? '') ??
+            DateTime.now(),
+      );
+}
+
 /// Public wellness & energy profile of a friend or friend-request candidate.
 class FriendProfile {
   final String id;
@@ -13,7 +174,9 @@ class FriendProfile {
   final int streak;
   final bool scoreHidden;
   final bool hasAuraFrame;
+  final bool hasSunbeams;
   final String relationship; // 'accepted' | 'pending_sent' | 'pending_received' | 'none' | 'self'
+  final SharedEnergyPet? pet;
 
   const FriendProfile({
     required this.id,
@@ -29,11 +192,16 @@ class FriendProfile {
     this.streak = 0,
     this.scoreHidden = false,
     this.hasAuraFrame = false,
+    this.hasSunbeams = false,
     this.relationship = 'none',
+    this.pet,
   });
 
   /// Effective score displayed on leaderboards and used to unlock Aura Frames.
   int? get displayScore => scoreHidden ? null : (todayAverageScore ?? latestScore);
+
+  bool get isLowEnergy =>
+      !scoreHidden && displayScore != null && displayScore! > 0 && displayScore! < 200;
 
   factory FriendProfile.fromJson(Map<String, dynamic> json) => FriendProfile(
         id: (json['id'] as String?) ?? '',
@@ -49,7 +217,16 @@ class FriendProfile {
         streak: (json['streak'] as num?)?.toInt() ?? 0,
         scoreHidden: (json['scoreHidden'] as bool?) ?? false,
         hasAuraFrame: (json['hasAuraFrame'] as bool?) ?? false,
+        hasSunbeams: (json['hasSunbeams'] as bool?) ??
+            ((((json['todayAverageScore'] as num?) ??
+                        (json['latestScore'] as num?))
+                    ?.toInt() ??
+                0) >=
+                500),
         relationship: (json['relationship'] as String?) ?? 'none',
+        pet: json['pet'] is Map<String, dynamic>
+            ? SharedEnergyPet.fromJson(json['pet'] as Map<String, dynamic>)
+            : null,
       );
 }
 
@@ -58,12 +235,14 @@ class FriendsOverview {
   final List<FriendProfile> friends;
   final List<FriendProfile> incomingRequests;
   final List<FriendProfile> outgoingRequests;
+  final List<FriendEncouragement> encouragements;
 
   const FriendsOverview({
     this.myProfile,
     this.friends = const [],
     this.incomingRequests = const [],
     this.outgoingRequests = const [],
+    this.encouragements = const [],
   });
 
   factory FriendsOverview.fromJson(Map<String, dynamic> json) =>
@@ -82,6 +261,10 @@ class FriendsOverview {
         outgoingRequests: ((json['outgoingRequests'] as List?) ?? const [])
             .whereType<Map<String, dynamic>>()
             .map(FriendProfile.fromJson)
+            .toList(),
+        encouragements: ((json['encouragements'] as List?) ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(FriendEncouragement.fromJson)
             .toList(),
       );
 }

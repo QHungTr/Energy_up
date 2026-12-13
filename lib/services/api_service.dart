@@ -493,6 +493,58 @@ class ApiService {
     );
   }
 
+  Future<PetNurtureResult> nurtureSharedPet(
+    String token, {
+    required String friendUserId,
+    String? petName,
+    required String today,
+    bool renameOnly = false,
+  }) async {
+    final data = await _request(
+      () => _client.post(
+        _uri('/api/friends/pet/nurture'),
+        headers: _headers(token),
+        body: jsonEncode({
+          'friendUserId': friendUserId,
+          if (petName != null && petName.trim().isNotEmpty)
+            'petName': petName.trim(),
+          'today': today,
+          if (renameOnly) 'renameOnly': true,
+        }),
+      ),
+    );
+    return PetNurtureResult.fromJson(data);
+  }
+
+  Future<FriendEncouragement?> encourageFriend(
+    String token, {
+    required String friendUserId,
+    required String kind,
+    String? message,
+    bool isAuto = false,
+    required String today,
+  }) async {
+    final data = await _request(
+      () => _client.post(
+        _uri('/api/friends/encourage'),
+        headers: _headers(token),
+        body: jsonEncode({
+          'friendUserId': friendUserId,
+          'kind': kind,
+          if (message != null && message.trim().isNotEmpty)
+            'message': message.trim(),
+          'isAuto': isAuto,
+          'today': today,
+        }),
+      ),
+    );
+    final raw = data['encouragement'];
+    if (raw is Map<String, dynamic>) {
+      return FriendEncouragement.fromJson(raw);
+    }
+    return null;
+  }
+
   CloudData _parseCloudData(Map<String, dynamic> data) {
     final rawCheckIns = (data['checkIns'] as List?) ?? const [];
     final checkIns = rawCheckIns

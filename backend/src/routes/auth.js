@@ -436,11 +436,11 @@ router.patch('/me', requireAuth, async (req, res, next) => {
     }
     if (
       typeof req.body.avatar === 'string' &&
-      (req.body.avatar === '' ||
-        (req.body.avatar.startsWith('data:image/') &&
-          req.body.avatar.length <= 250000))
+      (req.body.avatar.trim() === '' ||
+        (req.body.avatar.trim().startsWith('data:image/') &&
+          req.body.avatar.trim().length <= 800000))
     ) {
-      updates.avatar = req.body.avatar;
+      updates.avatar = req.body.avatar.trim();
     }
     if (typeof req.body.shareScore === 'boolean') {
       updates.shareScore = req.body.shareScore;

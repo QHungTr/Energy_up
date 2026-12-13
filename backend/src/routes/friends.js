@@ -4,9 +4,12 @@ const mongoose = require('mongoose');
 const User = require('../models/User');
 const CheckIn = require('../models/CheckIn');
 const Friendship = require('../models/Friendship');
+const FriendEncouragement = require('../models/FriendEncouragement');
 const { requireAuth } = require('../middleware/auth');
 
 const router = express.Router();
+
+const HONEST_PET_MIN_SCORE = 220;
 
 function escapeRegex(raw) {
   return String(raw || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -82,7 +85,130 @@ async function buildStatsMap(userIds, todayStr) {
   return map;
 }
 
-function toPublicFriendJson(userDoc, stats, { friendshipId = null, relationship = 'none' } = {}) {
+function getPetStageMeta(xpRaw) {
+  const xp = Math.max(0, Number(xpRaw || 0));
+  if (xp >= 900) {
+    return {
+      level: 5,
+      stage: 'phoenix',
+      stageVi: 'Phượng Hoàng Hào Quang',
+      stageEn: 'Celestial Phoenix',
+      minXp: 900,
+      nextLevelXp: 1200,
+    };
+  }
+  if (xp >= 500) {
+    return {
+      level: 4,
+      stage: 'guardian',
+      stageVi: 'Linh Thú Mặt Trời',
+      stageEn: 'Solar Guardian',
+      minXp: 500,
+      nextLevelXp: 900,
+    };
+  }
+  if (xp >= 250) {
+    return {
+      level: 3,
+      stage: 'fox',
+      stageVi: 'Cáo Nắng Tích Cực',
+      stageEn: 'Radiant Fox',
+      minXp: 250,
+      nextLevelXp: 500,
+    };
+  }
+  if (xp >= 100) {
+    return {
+      level: 2,
+      stage: 'sprout',
+      stageVi: 'Bé Mầm Năng Lượng',
+      stageEn: 'Energy Sprout',
+      minXp: 100,
+      nextLevelXp: 250,
+    };
+  }
+  return {
+    level: 1,
+    stage: 'egg',
+    stageVi: 'Trứng Ánh Sáng',
+    stageEn: 'Luminous Egg',
+    minXp: 0,
+    nextLevelXp: 100,
+  };
+}
+
+function computeDualXpGain(myScore, friendScore) {
+  const avg = (Number(myScore || 0) + Number(friendScore || 0)) / 2;
+  return Math.min(65, Math.max(25, 25 + Math.floor((avg - HONEST_PET_MIN_SCORE) / 15)));
+}
+
+function evaluateSharedPet(linkDoc, myStats, otherStats, otherUser, todayStr) {
+  const petRaw = linkDoc?.pet || {};
+  const xp = Math.max(0, Number(petRaw.xp || 0));
+  const stageMeta = getPetStageMeta(xp);
+  const myScore = myStats?.todayAverageScore ?? myStats?.latestScore ?? null;
+  const friendScore = otherStats?.todayAverageScore ?? otherStats?.latestScore ?? null;
+  const hideFriendScore = otherUser?.shareScore === false;
+
+  const myQualified220 = typeof myScore === 'number' && myScore >= HONEST_PET_MIN_SCORE;
+  const friendQualified220 =
+    typeof friendScore === 'number' && friendScore >= HONEST_PET_MIN_SCORE;
+  const bothQualified220 = myQualified220 && friendQualified220;
+  const fedToday = petRaw.lastDualFedDate === todayStr;
+  const span = Math.max(1, stageMeta.nextLevelXp - stageMeta.minXp);
+  const progress = xp >= 900 ? 1.0 : Math.min(1, Math.max(0, (xp - stageMeta.minXp) / span));
+
+  let honestStatus = 'BOTH_NEED_220';
+  if (bothQualified220) honestStatus = 'BOTH_QUALIFIED';
+  else if (myQualified220 && !friendQualified220) honestStatus = 'FRIEND_SCORE_LOW';
+  else if (!myQualified220 && friendQualified220) honestStatus = 'MY_SCORE_LOW';
+
+  return {
+    name: String(petRaw.name || 'Mầm Nắng').trim() || 'Mầm Nắng',
+    xp,
+    level: stageMeta.level,
+    stage: stageMeta.stage,
+    stageVi: stageMeta.stageVi,
+    stageEn: stageMeta.stageEn,
+    nextLevelXp: stageMeta.nextLevelXp,
+    progress: Number(progress.toFixed(3)),
+    dualFedDays: Number(petRaw.dualFedDays || 0),
+    totalFeedCount: Number(petRaw.totalFeedCount || 0),
+    lastDualFedDate: petRaw.lastDualFedDate || '',
+    fedToday,
+    minRequiredScore: HONEST_PET_MIN_SCORE,
+    myScore,
+    friendScore: hideFriendScore ? null : friendScore,
+    myQualified220,
+    friendQualified220,
+    bothQualified220,
+    honestStatus,
+    dailyPotentialXp: bothQualified220 ? computeDualXpGain(myScore, friendScore) : 0,
+  };
+}
+
+function buildLifeLovingMessage({ kind, recipientName, score, lang = 'vi' }) {
+  const firstName = String(recipientName || 'bạn').trim().split(/\s+/)[0] || 'bạn';
+  const low = typeof score === 'number' && score > 0 && score < 200;
+
+  if (lang === 'en') {
+    if (kind === 'comfort' || low) {
+      return `Hey ${firstName}, even cloudy days pass—be gentle with yourself today and take one calm breath. Every small step forward proves how resilient and lovable your life truly is!`;
+    }
+    return `Way to shine today, ${firstName}! Keep carrying this warm, joyful spark into every moment—you make life brighter for both of us!`;
+  }
+
+  if (kind === 'comfort' || low) {
+    return `${firstName} ơi, hôm nay năng lượng hơi xuống chút cũng không sao đâu, hãy cho bản thân được nghỉ ngơi thật dịu dàng nhé. Mọi cơn mưa rồi sẽ tạnh và bạn xứng đáng đón nhận thật nhiều niềm vui, bình an và yêu đời trở lại!`;
+  }
+  return `Tuyệt vời lắm ${firstName} ơi, năng lượng tích cực hôm nay của bạn thật rạng rỡ! Hãy giữ nụ cười ấm áp và tinh thần yêu đời này để hai đứa cùng lan tỏa ánh sáng nhé!`;
+}
+
+function toPublicFriendJson(
+  userDoc,
+  stats,
+  { friendshipId = null, relationship = 'none', pet = null } = {}
+) {
   const s = stats || {
     latestScore: null,
     todayAverageScore: null,
@@ -107,7 +233,9 @@ function toPublicFriendJson(userDoc, stats, { friendshipId = null, relationship 
     streak: s.streak,
     scoreHidden: hideScore,
     hasAuraFrame: effectiveScore >= 200,
+    hasSunbeams: effectiveScore >= 500,
     relationship,
+    ...(pet ? { pet } : {}),
   };
 }
 
@@ -143,11 +271,14 @@ router.get('/', requireAuth, async (req, res, next) => {
     );
 
     const otherUsers = otherIds.length
-      ? await User.find({ _id: { $in: otherIds } }).select('name avatar friendCode shareScore').lean()
+      ? await User.find({ _id: { $in: otherIds } })
+          .select('name avatar friendCode shareScore lang')
+          .lean()
       : [];
     const userMap = new Map(otherUsers.map((u) => [String(u._id), u]));
 
     const statsMap = await buildStatsMap([req.userId, ...otherIds], todayStr);
+    const myStats = statsMap.get(String(req.userId));
 
     const friends = [];
     const incomingRequests = [];
@@ -160,10 +291,49 @@ router.get('/', requireAuth, async (req, res, next) => {
       if (!other) continue;
 
       if (link.status === 'accepted') {
+        const otherStats = statsMap.get(otherId);
+        let workingLink = link;
+
+        // Honest automatic growth once per day when BOTH friends reach >= 220
+        const myScore = myStats?.todayAverageScore ?? myStats?.latestScore ?? null;
+        const friendScore = otherStats?.todayAverageScore ?? otherStats?.latestScore ?? null;
+        const myTodayEligible =
+          myStats?.todayAverageScore != null && myStats.todayAverageScore >= HONEST_PET_MIN_SCORE;
+        const friendTodayEligible =
+          otherStats?.todayAverageScore != null &&
+          otherStats.todayAverageScore >= HONEST_PET_MIN_SCORE;
+
+        if (
+          myTodayEligible &&
+          friendTodayEligible &&
+          link.pet?.lastDualFedDate !== todayStr
+        ) {
+          const xpGain = computeDualXpGain(myScore, friendScore);
+          const updated = await Friendship.findByIdAndUpdate(
+            link._id,
+            {
+              $inc: {
+                'pet.xp': xpGain,
+                'pet.dualFedDays': 1,
+                'pet.totalFeedCount': 1,
+              },
+              $set: {
+                'pet.lastDualFedDate': todayStr,
+              },
+            },
+            { new: true }
+          ).lean();
+          if (updated) {
+            workingLink = updated;
+          }
+        }
+
+        const pet = evaluateSharedPet(workingLink, myStats, otherStats, other, todayStr);
         friends.push(
-          toPublicFriendJson(other, statsMap.get(otherId), {
+          toPublicFriendJson(other, otherStats, {
             friendshipId: String(link._id),
             relationship: 'accepted',
+            pet,
           })
         );
       } else if (isRequester) {
@@ -189,15 +359,257 @@ router.get('/', requireAuth, async (req, res, next) => {
       return sb - sa;
     });
 
+    const encouragementsRaw = await FriendEncouragement.find({
+      $or: [{ recipientId: myObjId }, { senderId: myObjId }],
+    })
+      .sort({ createdAt: -1 })
+      .limit(25)
+      .lean();
+
+    const encouragements = encouragementsRaw.map((e) => {
+      const isMine = String(e.senderId) === String(req.userId);
+      const otherId = isMine ? String(e.recipientId) : String(e.senderId);
+      const other = userMap.get(otherId);
+      return {
+        id: String(e._id),
+        friendshipId: String(e.friendshipId),
+        senderId: String(e.senderId),
+        recipientId: String(e.recipientId),
+        senderName: isMine ? me.name : (other?.name || 'Bạn bè'),
+        senderAvatar: isMine ? (me.avatar || '') : (other?.avatar || ''),
+        recipientName: isMine ? (other?.name || 'Bạn bè') : me.name,
+        friendCode: other ? getFriendCode(other) : '',
+        kind: e.kind || 'cheer',
+        message: e.message,
+        isAuto: Boolean(e.isAuto),
+        isMine,
+        recipientScore: e.recipientScore ?? null,
+        createdAt: e.createdAt ? new Date(e.createdAt).toISOString() : new Date().toISOString(),
+      };
+    });
+
     res.json({
-      myProfile: toPublicFriendJson(me, statsMap.get(String(req.userId)), {
+      myProfile: toPublicFriendJson(me, myStats, {
         relationship: 'self',
       }),
       friends,
       incomingRequests,
       outgoingRequests,
+      encouragements,
     });
   } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/friends/pet/nurture
+router.post('/pet/nurture', requireAuth, async (req, res, next) => {
+  try {
+    const { friendUserId, petName, today, renameOnly } = req.body || {};
+    const todayStr = String(today || '').match(/^\d{4}-\d{2}-\d{2}$/)
+      ? String(today)
+      : new Date().toISOString().slice(0, 10);
+
+    if (!friendUserId || !mongoose.Types.ObjectId.isValid(String(friendUserId))) {
+      return res.status(400).json({ error: 'Valid friendUserId is required' });
+    }
+
+    const pairKey = Friendship.makePairKey(req.userId, friendUserId);
+    const link = await Friendship.findOne({ pairKey, status: 'accepted' });
+    if (!link) {
+      return res.status(404).json({ error: 'Accepted friendship not found' });
+    }
+
+    if (typeof petName === 'string' && petName.trim().length >= 2) {
+      if (!link.pet) link.pet = {};
+      link.pet.name = petName.trim().slice(0, 36);
+      await link.save();
+    }
+
+    const otherUser = await User.findById(String(friendUserId))
+      .select('name avatar friendCode shareScore')
+      .lean();
+    const statsMap = await buildStatsMap([req.userId, friendUserId], todayStr);
+    const myStats = statsMap.get(String(req.userId));
+    const otherStats = statsMap.get(String(friendUserId));
+
+    const petEval = evaluateSharedPet(link.toObject(), myStats, otherStats, otherUser, todayStr);
+
+    if (renameOnly === true) {
+      return res.json({
+        ok: true,
+        fed: false,
+        reason: 'RENAMED',
+        xpGained: 0,
+        pet: petEval,
+      });
+    }
+
+    if (!petEval.bothQualified220) {
+      return res.json({
+        ok: true,
+        fed: false,
+        reason: 'NEEDS_220',
+        xpGained: 0,
+        pet: petEval,
+        messageVi:
+          'Đánh giá chân thật: Cả 2 bạn cần đạt điểm ghi nhận từ 220 trở lên thì Pet năng lượng mới đủ dưỡng chất để lớn!',
+        messageEn:
+          'Honest check: Both friends need a check-in score of 220+ for your shared Energy Pet to grow!',
+      });
+    }
+
+    if (petEval.fedToday) {
+      return res.json({
+        ok: true,
+        fed: false,
+        reason: 'ALREADY_FED_TODAY',
+        xpGained: 0,
+        pet: petEval,
+        messageVi:
+          'Hôm nay Pet đã nhận đủ năng lượng 220+ từ cả hai bạn rồi. Mai cùng ghi nhận tiếp nhé!',
+        messageEn:
+          'Your shared Pet already received today’s 220+ energy boost from both of you!',
+      });
+    }
+
+    const myScore = myStats?.todayAverageScore ?? myStats?.latestScore ?? HONEST_PET_MIN_SCORE;
+    const friendScore =
+      otherStats?.todayAverageScore ?? otherStats?.latestScore ?? HONEST_PET_MIN_SCORE;
+    const xpGained = computeDualXpGain(myScore, friendScore);
+
+    const updated = await Friendship.findByIdAndUpdate(
+      link._id,
+      {
+        $inc: {
+          'pet.xp': xpGained,
+          'pet.dualFedDays': 1,
+          'pet.totalFeedCount': 1,
+        },
+        $set: {
+          'pet.lastDualFedDate': todayStr,
+        },
+      },
+      { new: true }
+    ).lean();
+
+    const updatedPet = evaluateSharedPet(updated, myStats, otherStats, otherUser, todayStr);
+    return res.json({
+      ok: true,
+      fed: true,
+      reason: 'FED',
+      xpGained,
+      pet: updatedPet,
+      messageVi: `Cả 2 bạn đều đạt 220+! Pet ${updatedPet.name} vừa nhận +${xpGained} XP chân thật.`,
+      messageEn: `Both of you reached 220+! ${updatedPet.name} gained +${xpGained} XP.`,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/friends/encourage
+router.post('/encourage', requireAuth, async (req, res, next) => {
+  try {
+    const { friendUserId, kind, message, isAuto, today } = req.body || {};
+    const todayStr = String(today || '').match(/^\d{4}-\d{2}-\d{2}$/)
+      ? String(today)
+      : new Date().toISOString().slice(0, 10);
+
+    if (!friendUserId || !mongoose.Types.ObjectId.isValid(String(friendUserId))) {
+      return res.status(400).json({ error: 'Valid friendUserId is required' });
+    }
+
+    const pairKey = Friendship.makePairKey(req.userId, friendUserId);
+    const link = await Friendship.findOne({ pairKey, status: 'accepted' }).lean();
+    if (!link) {
+      return res.status(404).json({ error: 'Accepted friendship not found' });
+    }
+
+    const [sender, recipient, statsMap] = await Promise.all([
+      User.findById(req.userId).select('name avatar lang').lean(),
+      User.findById(String(friendUserId)).select('name avatar friendCode lang').lean(),
+      buildStatsMap([friendUserId], todayStr),
+    ]);
+    if (!recipient) return res.status(404).json({ error: 'Friend not found' });
+
+    const rStats = statsMap.get(String(friendUserId));
+    const rScore = rStats?.todayAverageScore ?? rStats?.latestScore ?? null;
+    const cleanKind = kind === 'comfort' ? 'comfort' : 'cheer';
+    const customMsg = String(message || '').trim().slice(0, 400);
+    const finalMsg =
+      customMsg ||
+      buildLifeLovingMessage({
+        kind: cleanKind,
+        recipientName: recipient.name,
+        score: rScore,
+        lang: sender?.lang === 'en' ? 'en' : 'vi',
+      });
+
+    const autoKey = isAuto ? `${req.userId}_${recipient._id}_${todayStr}` : undefined;
+    if (autoKey) {
+      const existingAuto = await FriendEncouragement.findOne({ autoDailyKey: autoKey }).lean();
+      if (existingAuto) {
+        return res.json({
+          ok: true,
+          alreadySentToday: true,
+          encouragement: {
+            id: String(existingAuto._id),
+            friendshipId: String(existingAuto.friendshipId),
+            senderId: String(existingAuto.senderId),
+            recipientId: String(existingAuto.recipientId),
+            senderName: sender?.name || '',
+            senderAvatar: sender?.avatar || '',
+            recipientName: recipient.name,
+            friendCode: getFriendCode(recipient),
+            kind: existingAuto.kind,
+            message: existingAuto.message,
+            isAuto: true,
+            isMine: true,
+            recipientScore: existingAuto.recipientScore ?? null,
+            createdAt: existingAuto.createdAt
+              ? new Date(existingAuto.createdAt).toISOString()
+              : new Date().toISOString(),
+          },
+        });
+      }
+    }
+
+    const doc = await FriendEncouragement.create({
+      friendshipId: link._id,
+      senderId: req.userId,
+      recipientId: recipient._id,
+      kind: cleanKind,
+      message: finalMsg,
+      isAuto: Boolean(isAuto),
+      recipientScore: rScore,
+      ...(autoKey ? { autoDailyKey: autoKey } : {}),
+    });
+
+    res.status(201).json({
+      ok: true,
+      alreadySentToday: false,
+      encouragement: {
+        id: doc._id.toString(),
+        friendshipId: link._id.toString(),
+        senderId: String(req.userId),
+        recipientId: recipient._id.toString(),
+        senderName: sender?.name || '',
+        senderAvatar: sender?.avatar || '',
+        recipientName: recipient.name,
+        friendCode: getFriendCode(recipient),
+        kind: doc.kind,
+        message: doc.message,
+        isAuto: doc.isAuto,
+        isMine: true,
+        recipientScore: doc.recipientScore ?? null,
+        createdAt: doc.createdAt ? doc.createdAt.toISOString() : new Date().toISOString(),
+      },
+    });
+  } catch (err) {
+    if (err && err.code === 11000) {
+      return res.json({ ok: true, alreadySentToday: true });
+    }
     next(err);
   }
 });
@@ -229,7 +641,6 @@ router.get('/search', requireAuth, async (req, res, next) => {
       .select('name avatar friendCode shareScore')
       .lean();
 
-    // Also allow matching by deterministic EU-XXXXXX suffix if user never saved friendCode yet
     if (candidates.length < 10 && /^[0-9A-F]{4,6}$/.test(codeQuery)) {
       const allUsers = await User.find({ _id: { $ne: myObjId } })
         .limit(150)

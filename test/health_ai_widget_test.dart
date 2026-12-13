@@ -1732,15 +1732,22 @@ void main() {
     // Own share ID + high-score friend leaderboard + Aura label visible
     expect(find.text('ID: EU-A1B2C3'), findsOneWidget);
     expect(find.text('An Nhien'), findsOneWidget);
+    // Own share ID + high-score friend leaderboard + Aura label visible
+    await tester.scrollUntilVisible(
+      find.text('600'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('600'), findsOneWidget);
-    expect(find.text('Hào quang Đỉnh cao (600+)'), findsOneWidget);
+    expect(find.text('Hào quang Mặt trời Tối cao (600+)'), findsOneWidget);
 
     // Hovering over An Nhien card opens HaloProfileHoverCard popup with achievements & Halo stats
     final hoverGesture =
         await tester.createGesture(kind: PointerDeviceKind.mouse);
     await hoverGesture.addPointer(location: Offset.zero);
     addTearDown(hoverGesture.removePointer);
-    await hoverGesture.moveTo(tester.getCenter(find.text('An Nhien')));
+    await hoverGesture.moveTo(tester.getCenter(find.text('An Nhien').last));
     await tester.pump(const Duration(milliseconds: 180));
     expect(find.text('620'), findsOneWidget); // best score inside Halo hover card
     expect(find.text('6/6'), findsOneWidget); // unlocked badges count
@@ -1748,13 +1755,25 @@ void main() {
     await tester.pump(const Duration(milliseconds: 220));
 
     // Incoming friend request -> tap Accept -> moves Bao Tram into Friends list
+    await tester.scrollUntilVisible(
+      find.text('Chấp nhận'),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Bao Tram'), findsOneWidget);
     await tester.tap(find.text('Chấp nhận'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(state.friends.any((f) => f.name == 'Bao Tram'), isTrue);
-    expect(find.text('Hào quang Rực rỡ (500+)'), findsOneWidget);
+    expect(find.text('Tia sáng Mặt trời Rực rỡ (500+)'), findsOneWidget);
 
     // Direct 1-tap Add Friend by Email / ID ("Kết bạn ngay") works cleanly
+    await tester.scrollUntilVisible(
+      find.text('Kết bạn ngay'),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'minhkhoa@example.com');
     await tester.tap(find.text('Kết bạn ngay'));
     await tester.pump(const Duration(milliseconds: 200));
@@ -1812,6 +1831,274 @@ void main() {
     await tester.pump(const Duration(milliseconds: 180));
     expect(currentTab, 6);
     expect(find.text(viStrings.navFriends), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Shared Energy Pet 220+ honest gate, 500+ sunbeams, avatar sync, and auto-comfort for low-energy friends work cleanly',
+      (tester) async {
+    const tinyPngDataUrl =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    var avatarPushedToServer = false;
+    var nurturedPet = false;
+    var autoComfortSent = false;
+    var manualCheerSent = false;
+    var petXp = 120;
+
+    final jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
+    final mockClient = MockClient((req) async {
+      if (req.url.path == '/api/auth/me' && req.method == 'PATCH') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        if ((body['avatar'] as String?) == tinyPngDataUrl) {
+          avatarPushedToServer = true;
+        }
+        return http.Response(
+          jsonEncode({
+            'user': {
+              'id': 'u-me',
+              'name': 'Hung',
+              'email': 'hung@example.com',
+              'emailVerified': true,
+              'lang': 'vi',
+              'avatar': tinyPngDataUrl,
+              'friendCode': 'EU-123C56',
+            },
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/auth/me' && req.method == 'GET') {
+        return http.Response(
+          jsonEncode({
+            'user': {
+              'id': 'u-me',
+              'name': 'Hung',
+              'email': 'hung@example.com',
+              'emailVerified': true,
+              'lang': 'vi',
+              'avatar': '',
+              'friendCode': 'EU-123C56',
+            },
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/friends/pet/nurture' && req.method == 'POST') {
+        nurturedPet = true;
+        petXp += 35;
+        return http.Response(
+          jsonEncode({
+            'ok': true,
+            'fed': true,
+            'reason': 'FED',
+            'xpGained': 35,
+            'messageVi': 'Cả 2 bạn đều đạt 220+! Pet Mầm Nắng nhận +35 XP.',
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/friends/encourage' && req.method == 'POST') {
+        final body = jsonDecode(req.body) as Map<String, dynamic>;
+        if (body['isAuto'] == true) {
+          autoComfortSent = true;
+        } else if (body['kind'] == 'cheer') {
+          manualCheerSent = true;
+        }
+        return http.Response(
+          jsonEncode({
+            'ok': true,
+            'encouragement': {
+              'id': 'enc-1',
+              'friendshipId': 'f-low',
+              'senderId': 'u-me',
+              'recipientId': body['friendUserId'],
+              'senderName': 'Hung',
+              'senderAvatar': tinyPngDataUrl,
+              'recipientName': 'Minh',
+              'friendCode': 'EU-LOW150',
+              'kind': body['kind'],
+              'message': body['message'],
+              'isAuto': body['isAuto'] ?? false,
+              'isMine': true,
+              'createdAt': DateTime.now().toIso8601String(),
+            },
+          }),
+          201,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/friends' && req.method == 'GET') {
+        return http.Response(
+          jsonEncode({
+            'myProfile': {
+              'id': 'u-me',
+              'name': 'Hung',
+              'avatar': tinyPngDataUrl,
+              'friendCode': 'EU-123C56',
+              'todayAverageScore': 540,
+              'hasAuraFrame': true,
+              'hasSunbeams': true,
+              'relationship': 'self',
+            },
+            'friends': [
+              {
+                'id': 'u-good',
+                'friendshipId': 'f-good',
+                'name': 'Lan Chi',
+                'avatar': tinyPngDataUrl,
+                'friendCode': 'EU-LAN520',
+                'todayAverageScore': 520,
+                'bestScore': 540,
+                'totalCheckIns': 5,
+                'streak': 3,
+                'hasAuraFrame': true,
+                'hasSunbeams': true,
+                'relationship': 'accepted',
+                'pet': {
+                  'name': 'Mầm Nắng',
+                  'xp': petXp,
+                  'level': 2,
+                  'stage': 'sprout',
+                  'stageVi': 'Bé Mầm Năng Lượng',
+                  'stageEn': 'Energy Sprout',
+                  'nextLevelXp': 250,
+                  'progress': 0.25,
+                  'dualFedDays': 3,
+                  'fedToday': nurturedPet,
+                  'minRequiredScore': 220,
+                  'myScore': 540,
+                  'friendScore': 520,
+                  'myQualified220': true,
+                  'friendQualified220': true,
+                  'bothQualified220': true,
+                  'honestStatus': 'BOTH_QUALIFIED',
+                  'dailyPotentialXp': 35,
+                },
+              },
+              {
+                'id': 'u-low',
+                'friendshipId': 'f-low',
+                'name': 'Minh',
+                'avatar': tinyPngDataUrl,
+                'friendCode': 'EU-LOW150',
+                'todayAverageScore': 150,
+                'bestScore': 210,
+                'totalCheckIns': 2,
+                'streak': 1,
+                'hasAuraFrame': false,
+                'hasSunbeams': false,
+                'relationship': 'accepted',
+                'pet': {
+                  'name': 'Bé Đom Đóm',
+                  'xp': 40,
+                  'level': 1,
+                  'stage': 'egg',
+                  'stageVi': 'Trứng Ánh Sáng',
+                  'stageEn': 'Luminous Egg',
+                  'nextLevelXp': 100,
+                  'progress': 0.4,
+                  'dualFedDays': 0,
+                  'fedToday': false,
+                  'minRequiredScore': 220,
+                  'myScore': 540,
+                  'friendScore': 150,
+                  'myQualified220': true,
+                  'friendQualified220': false,
+                  'bothQualified220': false,
+                  'honestStatus': 'FRIEND_SCORE_LOW',
+                  'dailyPotentialXp': 0,
+                },
+              },
+            ],
+            'incomingRequests': [],
+            'outgoingRequests': [],
+            'encouragements': [],
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/sync') {
+        return http.Response(
+          jsonEncode({'checkIns': [], 'dailyReflections': {}}),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      return http.Response('{}', 200, headers: jsonHeaders);
+    });
+
+    SharedPreferences.setMockInitialValues({
+      'angel-onboarded-v1': true,
+      'angel.authToken': 'jwt-avatar-pet',
+      'angel.authUser': jsonEncode({
+        'id': 'u-me',
+        'name': 'Hung',
+        'email': 'hung@example.com',
+        'emailVerified': true,
+        'lang': 'vi',
+        'avatar': '',
+        'friendCode': 'EU-123C56',
+      }),
+      'angel.avatarDataUrl.u-me': tinyPngDataUrl,
+    });
+
+    final state = AppState(
+      apiService: ApiService(
+        baseUrl: 'https://energyup-api.vercel.app',
+        client: mockClient,
+      ),
+    );
+    await state.load();
+    await state.loadFriends();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Verify Sunbeams >= 500 and avatar reconciliation + auto-comfort on low energy
+    expect(AuraFrameSpec.forScore(350)?.hasSunbeams, isFalse);
+    expect(AuraFrameSpec.forScore(500)?.hasSunbeams, isTrue);
+    expect(AuraFrameSpec.forScore(600)?.hasSunbeams, isTrue);
+    expect(avatarPushedToServer, isTrue);
+    expect(autoComfortSent, isTrue);
+    expect(state.lastAutoEncouragedNames, contains('Minh'));
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: Scaffold(body: FriendsScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mầm Nắng'), findsOneWidget);
+    expect(find.text('Tia mặt trời'), findsNWidgets(2)); // 500+ & 600+ tiers
+    expect(find.text('Nuôi Pet (Chuẩn 220+)'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Nuôi Pet (Chuẩn 220+)'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nuôi Pet (Chuẩn 220+)'));
+    await tester.pumpAndSettle();
+    expect(nurturedPet, isTrue);
+
+    await tester.scrollUntilVisible(
+      find.text('Cổ vũ').first,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cổ vũ').first);
+    await tester.pumpAndSettle();
+    expect(manualCheerSent, isTrue);
     expect(tester.takeException(), isNull);
   });
 }

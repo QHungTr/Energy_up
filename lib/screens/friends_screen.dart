@@ -14,6 +14,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/halo_profile_hover_card.dart';
 import '../widgets/paper_background.dart';
+import '../widgets/shared_energy_pet_card.dart';
 import '../widgets/user_avatar.dart';
 
 class FriendsScreen extends StatefulWidget {
@@ -31,6 +32,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
   bool _hasSearched = false;
   String? _searchError;
   String? _busyId;
+  int _selectedPetFriendIdx = 0;
+  bool _petBusy = false;
 
   @override
   void initState() {
@@ -209,10 +212,118 @@ class _FriendsScreenState extends State<FriendsScreen> {
     }
   }
 
+  Future<void> _sendEncouragement(
+    FriendProfile friend,
+    String kind,
+  ) async {
+    final app = context.read<AppState>();
+    final vi = app.lang == Lang.vi;
+    setState(() => _busyId = 'enc_${friend.id}_$kind');
+    try {
+      final created = await app.encourageFriend(friend: friend, kind: kind);
+      if (!mounted) return;
+      final preview = created?.message ??
+          AppState.buildLifeLovingEncouragement(
+            friendName: friend.name,
+            kind: kind,
+            vi: vi,
+            score: friend.displayScore,
+          );
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 4),
+          content: Text(
+            vi
+                ? 'Đã gửi lời ${kind == 'comfort' ? 'an ủi' : 'cổ vũ'} tới ${friend.name}: “$preview”'
+                : 'Sent ${kind == 'comfort' ? 'comfort' : 'cheer'} to ${friend.name}: "$preview"',
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _busyId = null);
+    }
+  }
+
+  Future<void> _nurturePet(FriendProfile friend) async {
+    final app = context.read<AppState>();
+    final vi = app.lang == Lang.vi;
+    setState(() => _petBusy = true);
+    try {
+      final res = await app.nurtureSharedPet(friendUserId: friend.id);
+      if (!mounted || res == null) return;
+      final msg = vi ? res.messageVi : res.messageEn;
+      if (msg.isNotEmpty) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(msg)));
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _petBusy = false);
+    }
+  }
+
+  Future<void> _renamePetDialog(FriendProfile friend, bool vi) async {
+    final ctrl = TextEditingController(text: friend.pet?.name ?? 'Mầm Nắng');
+    final nextName = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.paper,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: Text(
+          vi ? 'Đặt tên Pet năng lượng chung' : 'Name Shared Energy Pet',
+          style: AppText.serif(size: 19, color: AppColors.text),
+        ),
+        content: TextField(
+          controller: ctrl,
+          maxLength: 32,
+          decoration: InputDecoration(
+            hintText: vi ? 'VD: Mầm Nắng, Lumi...' : 'e.g. Lumi, Sunny...',
+            filled: true,
+            fillColor: AppColors.canvas,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(vi ? 'Hủy' : 'Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.teal),
+            onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
+            child: Text(vi ? 'Lưu tên' : 'Save'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (nextName == null || nextName.length < 2 || !mounted) return;
+    setState(() => _petBusy = true);
+    try {
+      await context.read<AppState>().nurtureSharedPet(
+            friendUserId: friend.id,
+            petName: nextName,
+            renameOnly: true,
+          );
+    } finally {
+      if (mounted) setState(() => _petBusy = false);
+    }
+  }
+
   void _showFriendDetailSheet(FriendProfile friend, bool vi, Strings s) {
     final score = friend.displayScore;
     final aura = AuraFrameSpec.forScore(score);
     final level = score != null && score > 0 ? getLevelForScore(score) : null;
+    final lowEnergy = friend.isLowEnergy;
 
     showModalBottomSheet<void>(
       context: context,
@@ -226,23 +337,25 @@ class _FriendsScreenState extends State<FriendsScreen> {
         padding: const EdgeInsets.fromLTRB(22, 16, 22, 26),
         child: SafeArea(
           top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.muted2.withOpacity(0.35),
-                  borderRadius: BorderRadius.circular(999),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.muted2.withOpacity(0.35),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 18),
-              UserAvatar(
-                avatarDataUrl: friend.avatar,
-                size: 84,
-                energyScore: score,
-              ),
+                const SizedBox(height: 18),
+                UserAvatar(
+                  avatarDataUrl: friend.avatar,
+                  fallbackName: friend.name,
+                  size: 84,
+                  energyScore: score,
+                ),
               const SizedBox(height: 12),
               Text(
                 friend.name,
@@ -386,30 +499,114 @@ class _FriendsScreenState extends State<FriendsScreen> {
               }),
               SizedBox(
                 width: double.infinity,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: AppColors.pink,
-                    side: BorderSide(color: AppColors.pink.withOpacity(0.4)),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                  onPressed: () async {
-                    Navigator.of(ctx).pop();
-                    await context.read<AppState>().removeFriend(friend.id);
-                  },
-                  icon: const Icon(Icons.person_remove_outlined, size: 18),
-                  label: Text(
-                    vi ? 'Hủy kết bạn' : 'Remove friend',
-                    style: AppText.sans(
-                      size: 13.5,
-                      weight: FontWeight.w600,
-                      color: AppColors.pink,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (lowEnergy) ...[
+                      Container(
+                        padding: const EdgeInsets.all(11),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: AppColors.pink.withOpacity(0.11),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                              color: AppColors.pink.withOpacity(0.32)),
+                        ),
+                        child: Text(
+                          vi
+                              ? '${friend.name} đang ở mức năng lượng thấp ($score). Hãy bấm An ủi hoặc Cổ vũ để gửi ngay 1–2 câu khích lệ, yêu đời nhé!'
+                              : '${friend.name} has low energy ($score) right now. Tap Comfort or Cheer to send uplifting words!',
+                          style: AppText.sans(
+                            size: 12,
+                            color: AppColors.textSoft,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.teal,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              _sendEncouragement(friend, 'cheer');
+                            },
+                            icon: const Icon(Icons.celebration_rounded,
+                                size: 18, color: Colors.white),
+                            label: Text(
+                              vi ? 'Cổ vũ' : 'Cheer',
+                              style: AppText.sans(
+                                size: 13.5,
+                                weight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.pink,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            onPressed: () {
+                              Navigator.of(ctx).pop();
+                              _sendEncouragement(friend, 'comfort');
+                            },
+                            icon: const Icon(Icons.favorite_rounded,
+                                size: 18, color: Colors.white),
+                            label: Text(
+                              vi ? 'An ủi' : 'Comfort',
+                              style: AppText.sans(
+                                size: 13.5,
+                                weight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.pink,
+                        side: BorderSide(color: AppColors.pink.withOpacity(0.4)),
+                        shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14)),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                      onPressed: () async {
+                        Navigator.of(ctx).pop();
+                        await context.read<AppState>().removeFriend(friend.id);
+                      },
+                      icon: const Icon(Icons.person_remove_outlined, size: 18),
+                      label: Text(
+                        vi ? 'Hủy kết bạn' : 'Remove friend',
+                        style: AppText.sans(
+                          size: 13.5,
+                          weight: FontWeight.w600,
+                          color: AppColors.pink,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
+            ),
           ),
         ),
       ),
@@ -547,7 +744,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
               child: Row(
                 children: [
                   UserAvatar(
-                    avatarDataUrl: app.avatarDataUrl,
+                    avatarDataUrl: app.avatarDataUrl.isNotEmpty
+                        ? app.avatarDataUrl
+                        : (app.myFriendProfile?.avatar ?? ''),
+                    fallbackName: myName,
                     size: 58,
                     energyScore: myScore,
                     showAuraFrame: app.showAuraFrame,
@@ -861,6 +1061,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                             children: [
                               UserAvatar(
                                 avatarDataUrl: cand.avatar,
+                                fallbackName: cand.name,
                                 size: 42,
                                 energyScore: score,
                               ),
@@ -978,6 +1179,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       children: [
                         UserAvatar(
                           avatarDataUrl: req.avatar,
+                          fallbackName: req.name,
                           size: 46,
                           energyScore: score,
                         ),
@@ -1060,6 +1262,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       children: [
                         UserAvatar(
                           avatarDataUrl: req.avatar,
+                          fallbackName: req.name,
                           size: 38,
                           energyScore: req.displayScore,
                         ),
@@ -1091,6 +1294,215 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   );
                 }),
                 const SizedBox(height: 10),
+              ],
+
+              // Auto low-energy comfort toggle & notice
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.paper.withOpacity(0.9),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.pink.withOpacity(0.24)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.volunteer_activism_rounded,
+                            size: 18, color: AppColors.pink),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            vi
+                                ? 'Tự động gửi 1–2 câu an ủi, yêu đời khi bạn có năng lượng thấp (< 200)'
+                                : 'Auto-send comforting words when a friend has low energy (< 200)',
+                            style: AppText.sans(
+                              size: 12.2,
+                              weight: FontWeight.w600,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ),
+                        Switch.adaptive(
+                          value: app.autoEncourageLowFriends,
+                          activeColor: AppColors.teal,
+                          onChanged: (v) =>
+                              app.setAutoEncourageLowFriends(v),
+                        ),
+                      ],
+                    ),
+                    if (app.lastAutoEncouragedNames.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        vi
+                            ? '✓ Đã tự động gửi lời an ủi yêu đời tới: ${app.lastAutoEncouragedNames.join(', ')}'
+                            : '✓ Auto-sent comfort message to: ${app.lastAutoEncouragedNames.join(', ')}',
+                        style: AppText.sans(
+                          size: 11.5,
+                          weight: FontWeight.w600,
+                          color: AppColors.teal,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              // Shared Energy Pet (220+ Honest Evaluation)
+              if (app.friends.isNotEmpty) ...[
+                if (app.friends.length > 1) ...[
+                  SizedBox(
+                    height: 40,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: app.friends.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (_, idx) {
+                        final f = app.friends[idx];
+                        final selected =
+                            idx == (_selectedPetFriendIdx.clamp(0, app.friends.length - 1));
+                        return ChoiceChip(
+                          selected: selected,
+                          onSelected: (_) =>
+                              setState(() => _selectedPetFriendIdx = idx),
+                          avatar: UserAvatar(
+                            avatarDataUrl: f.avatar,
+                            fallbackName: f.name,
+                            size: 22,
+                            showAuraFrame: false,
+                          ),
+                          label: Text(
+                            vi ? 'Pet cùng ${f.name}' : 'Pet w/ ${f.name}',
+                            style: AppText.sans(
+                              size: 11.5,
+                              weight: FontWeight.w600,
+                              color: selected ? Colors.white : AppColors.text,
+                            ),
+                          ),
+                          selectedColor: AppColors.teal,
+                          backgroundColor: AppColors.paper,
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+                Builder(builder: (_) {
+                  final safeIdx =
+                      _selectedPetFriendIdx.clamp(0, app.friends.length - 1);
+                  final petFriend = app.friends[safeIdx];
+                  return SharedEnergyPetCard(
+                    friend: petFriend,
+                    myAvatar: app.avatarDataUrl.isNotEmpty
+                        ? app.avatarDataUrl
+                        : (app.myFriendProfile?.avatar ?? ''),
+                    myName: myName,
+                    myScore: myScore,
+                    vi: vi,
+                    busy: _petBusy,
+                    onNurture: () => _nurturePet(petFriend),
+                    onRename: () => _renamePetDialog(petFriend, vi),
+                    onComfortFriend: () =>
+                        _sendEncouragement(petFriend, 'comfort'),
+                  );
+                }),
+                const SizedBox(height: 14),
+              ],
+
+              // Recent Cheer & Comfort Feed
+              if (app.friendEncouragements.isNotEmpty) ...[
+                _sectionLabel(
+                  vi
+                      ? 'Lời Cổ vũ & An ủi (${app.friendEncouragements.length})'
+                      : 'Cheers & Comforts (${app.friendEncouragements.length})',
+                  AppColors.pink,
+                ),
+                const SizedBox(height: 8),
+                ...app.friendEncouragements.take(5).map((item) {
+                  final isComfort = item.kind == 'comfort';
+                  final badgeColor = isComfort ? AppColors.pink : AppColors.teal;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.paper.withOpacity(0.95),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: badgeColor.withOpacity(0.28)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        UserAvatar(
+                          avatarDataUrl: item.senderAvatar,
+                          fallbackName: item.senderName,
+                          size: 38,
+                          showAuraFrame: false,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      item.isMine
+                                          ? (vi
+                                              ? 'Bạn → ${item.recipientName}'
+                                              : 'You → ${item.recipientName}')
+                                          : (vi
+                                              ? '${item.senderName} gửi bạn'
+                                              : '${item.senderName} → You'),
+                                      style: AppText.sans(
+                                        size: 12.2,
+                                        weight: FontWeight.w700,
+                                        color: AppColors.text,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 7, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: badgeColor.withOpacity(0.12),
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      item.isAuto
+                                          ? (vi ? 'Tự động an ủi' : 'Auto comfort')
+                                          : (isComfort
+                                              ? (vi ? 'An ủi' : 'Comfort')
+                                              : (vi ? 'Cổ vũ' : 'Cheer')),
+                                      style: AppText.sans(
+                                        size: 10,
+                                        weight: FontWeight.w700,
+                                        color: badgeColor,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                item.message,
+                                style: AppText.sans(
+                                  size: 12.6,
+                                  color: AppColors.textSoft,
+                                  height: 1.42,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+                const SizedBox(height: 12),
               ],
 
               // Friends Leaderboard
@@ -1146,6 +1558,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
                     streak: friend.streak,
                     totalCheckIns: friend.totalCheckIns,
                     scoreHidden: friend.scoreHidden,
+                    onCheer: () => _sendEncouragement(friend, 'cheer'),
+                    onComfort: () => _sendEncouragement(friend, 'comfort'),
                     child: GestureDetector(
                       onTap: () => _showFriendDetailSheet(friend, vi, s),
                       child: Container(
@@ -1157,107 +1571,189 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         border: Border.all(
                           color: aura != null
                               ? aura.glowColor.withOpacity(0.45)
-                              : AppColors.lavender.withOpacity(0.16),
+                              : (friend.isLowEnergy
+                                  ? AppColors.pink.withOpacity(0.35)
+                                  : AppColors.lavender.withOpacity(0.16)),
                           width: aura != null ? 1.5 : 1.0,
                         ),
                         boxShadow: aura != null
                             ? [
                                 BoxShadow(
-                                  color: aura.glowColor.withOpacity(0.12),
-                                  blurRadius: 14,
+                                  color: aura.glowColor.withOpacity(
+                                      aura.hasSunbeams ? 0.22 : 0.12),
+                                  blurRadius: aura.hasSunbeams ? 18 : 14,
                                   offset: const Offset(0, 4),
                                 ),
                               ]
                             : null,
                       ),
-                      child: Row(
+                      child: Column(
                         children: [
-                          SizedBox(
-                            width: 24,
-                            child: Text(
-                              '#${index + 1}',
-                              textAlign: TextAlign.center,
-                              style: AppText.sans(
-                                size: 13,
-                                weight: FontWeight.w800,
-                                color: index == 0 && score != null && score >= 200
-                                    ? AppColors.gold
-                                    : AppColors.muted,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          UserAvatar(
-                            avatarDataUrl: friend.avatar,
-                            size: 52,
-                            energyScore: score,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  friend.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: AppText.serif(
-                                    size: 16.5,
-                                    weight: FontWeight.w600,
-                                    color: AppColors.text,
+                          Row(
+                            children: [
+                              SizedBox(
+                                width: 24,
+                                child: Text(
+                                  '#${index + 1}',
+                                  textAlign: TextAlign.center,
+                                  style: AppText.sans(
+                                    size: 13,
+                                    weight: FontWeight.w800,
+                                    color: index == 0 && score != null && score >= 200
+                                        ? AppColors.gold
+                                        : AppColors.muted,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                if (aura != null)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 8, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: aura.glowColor.withOpacity(0.13),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      vi ? aura.labelVi : aura.labelEn,
+                              ),
+                              const SizedBox(width: 8),
+                              UserAvatar(
+                                avatarDataUrl: friend.avatar,
+                                fallbackName: friend.name,
+                                size: 52,
+                                energyScore: score,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      friend.name,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: AppText.sans(
-                                        size: 10.5,
-                                        weight: FontWeight.w700,
-                                        color: aura.glowColor,
+                                      style: AppText.serif(
+                                        size: 16.5,
+                                        weight: FontWeight.w600,
+                                        color: AppColors.text,
                                       ),
                                     ),
-                                  )
-                                else
-                                  Text(
-                                    vi
-                                        ? '${friend.totalCheckIns} lần ghi nhận · ${friend.streak} ngày'
-                                        : '${friend.totalCheckIns} check-ins · ${friend.streak}d streak',
-                                    style: AppText.sans(
-                                        size: 11.5, color: AppColors.muted),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                score != null && score > 0 ? '$score' : '—',
-                                style: AppText.serif(
-                                  size: 22,
-                                  weight: FontWeight.w700,
-                                  color: aura?.glowColor ?? AppColors.textSoft,
+                                    const SizedBox(height: 2),
+                                    if (aura != null)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color: aura.glowColor.withOpacity(0.13),
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          vi ? aura.labelVi : aura.labelEn,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppText.sans(
+                                            size: 10.5,
+                                            weight: FontWeight.w700,
+                                            color: aura.glowColor,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      Text(
+                                        vi
+                                            ? '${friend.totalCheckIns} lần ghi nhận · ${friend.streak} ngày'
+                                            : '${friend.totalCheckIns} check-ins · ${friend.streak}d streak',
+                                        style: AppText.sans(
+                                            size: 11.5, color: AppColors.muted),
+                                      ),
+                                  ],
                                 ),
                               ),
-                              if (level != null)
-                                Text(
-                                  s.levelName(level.name),
-                                  style: AppText.sans(
-                                    size: 11,
-                                    color: AppColors.muted,
+                              const SizedBox(width: 8),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    score != null && score > 0 ? '$score' : '—',
+                                    style: AppText.serif(
+                                      size: 22,
+                                      weight: FontWeight.w700,
+                                      color: aura?.glowColor ?? AppColors.textSoft,
+                                    ),
+                                  ),
+                                  if (level != null)
+                                    Text(
+                                      s.levelName(level.name),
+                                      style: AppText.sans(
+                                        size: 11,
+                                        color: AppColors.muted,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.teal,
+                                    side: BorderSide(
+                                        color: AppColors.teal.withOpacity(0.35)),
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 6),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: _busyId != null
+                                      ? null
+                                      : () => _sendEncouragement(friend, 'cheer'),
+                                  icon: const Icon(Icons.celebration_rounded,
+                                      size: 14, color: AppColors.teal),
+                                  label: Text(
+                                    vi ? 'Cổ vũ' : 'Cheer',
+                                    style: AppText.sans(
+                                      size: 11.8,
+                                      weight: FontWeight.w700,
+                                      color: AppColors.teal,
+                                    ),
                                   ),
                                 ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: friend.isLowEnergy
+                                        ? AppColors.pink
+                                        : AppColors.pink.withOpacity(0.14),
+                                    foregroundColor: friend.isLowEnergy
+                                        ? Colors.white
+                                        : AppColors.pink,
+                                    elevation: 0,
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 6),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: _busyId != null
+                                      ? null
+                                      : () =>
+                                          _sendEncouragement(friend, 'comfort'),
+                                  icon: Icon(
+                                    Icons.favorite_rounded,
+                                    size: 14,
+                                    color: friend.isLowEnergy
+                                        ? Colors.white
+                                        : AppColors.pink,
+                                  ),
+                                  label: Text(
+                                    friend.isLowEnergy
+                                        ? (vi ? 'An ủi (Thấp)' : 'Comfort')
+                                        : (vi ? 'An ủi' : 'Comfort'),
+                                    style: AppText.sans(
+                                      size: 11.8,
+                                      weight: FontWeight.w700,
+                                      color: friend.isLowEnergy
+                                          ? Colors.white
+                                          : AppColors.pink,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ],
                           ),
                         ],
@@ -1307,25 +1803,37 @@ class _FriendsScreenState extends State<FriendsScreen> {
               letterSpacing: 0.9,
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Row(
             children: tiers.map((score) {
               final aura = AuraFrameSpec.forScore(score)!;
               return Expanded(
                 child: Column(
                   children: [
-                    UserAvatar(
-                      avatarDataUrl: avatarUrl,
-                      size: 40,
-                      energyScore: score,
+                    Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: UserAvatar(
+                        avatarDataUrl: avatarUrl,
+                        size: 42,
+                        energyScore: score,
+                      ),
                     ),
-                    const SizedBox(height: 5),
+                    const SizedBox(height: 4),
                     Text(
                       '$score+',
                       style: AppText.sans(
                         size: 11.5,
                         weight: FontWeight.w700,
                         color: aura.glowColor,
+                      ),
+                    ),
+                    Text(
+                      aura.hasSunbeams
+                          ? (vi ? 'Tia mặt trời' : 'Sunbeams')
+                          : (vi ? 'Tia sáng' : 'Light rays'),
+                      style: AppText.sans(
+                        size: 9.8,
+                        color: AppColors.muted,
                       ),
                     ),
                   ],

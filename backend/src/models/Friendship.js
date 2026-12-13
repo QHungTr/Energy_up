@@ -26,6 +26,13 @@ const friendshipSchema = new mongoose.Schema(
       default: 'pending',
       index: true,
     },
+    pet: {
+      name: { type: String, default: 'Mầm Nắng', trim: true, maxlength: 36 },
+      xp: { type: Number, default: 0, min: 0 },
+      lastDualFedDate: { type: String, default: '' }, // YYYY-MM-DD
+      dualFedDays: { type: Number, default: 0, min: 0 },
+      totalFeedCount: { type: Number, default: 0, min: 0 },
+    },
   },
   { timestamps: true }
 );

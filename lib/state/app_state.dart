@@ -40,6 +40,7 @@ class AppState extends ChangeNotifier {
   static const _kHapticsEnabled = 'angel.hapticsEnabled';
   static const _kShowAuraFrame = 'angel.showAuraFrame';
   static const _kShareScoreLocal = 'angel.shareScoreLocal';
+  static const _kAutoEncourageLowFriends = 'angel.autoEncourageLowFriends';
 
   SharedPreferences? _prefs;
   late final ApiService _api;
@@ -61,6 +62,7 @@ class AppState extends ChangeNotifier {
   bool _hapticsEnabled = true;
   bool _showAuraFrame = true;
   bool _shareScoreLocal = true;
+  bool _autoEncourageLowFriends = true;
   String _dismissedDailyReminderDate = '';
   String _dismissedEveningReminderDate = '';
   final List<CheckIn> _checkIns = [];
@@ -78,6 +80,9 @@ class AppState extends ChangeNotifier {
   final List<FriendProfile> _friends = [];
   final List<FriendProfile> _incomingFriendRequests = [];
   final List<FriendProfile> _outgoingFriendRequests = [];
+  final List<FriendEncouragement> _friendEncouragements = [];
+  final Set<String> _autoEncouragedTodayKeys = {};
+  final List<String> _lastAutoEncouragedNames = [];
   bool _friendsLoading = false;
   String? _friendsError;
 
@@ -163,6 +168,13 @@ class AppState extends ChangeNotifier {
       List.unmodifiable(_outgoingFriendRequests);
   bool get friendsLoading => _friendsLoading;
   String? get friendsError => _friendsError;
+  List<FriendEncouragement> get friendEncouragements =>
+      List.unmodifiable(_friendEncouragements);
+  List<FriendEncouragement> get incomingEncouragements =>
+      List.unmodifiable(_friendEncouragements.where((e) => !e.isMine));
+  bool get autoEncourageLowFriends => _autoEncourageLowFriends;
+  List<String> get lastAutoEncouragedNames =>
+      List.unmodifiable(_lastAutoEncouragedNames);
 
   /// All user check-ins, most recent first by date+time.
   List<CheckIn> get checkIns => List.unmodifiable(_checkIns);
@@ -280,6 +292,7 @@ class AppState extends ChangeNotifier {
     _hapticsEnabled = prefs.getBool(_kHapticsEnabled) ?? true;
     _showAuraFrame = prefs.getBool(_kShowAuraFrame) ?? true;
     _shareScoreLocal = prefs.getBool(_kShareScoreLocal) ?? true;
+    _autoEncourageLowFriends = prefs.getBool(_kAutoEncourageLowFriends) ?? true;
 
     _token = prefs.getString(_kAuthToken);
     final rawUser = prefs.getString(_kAuthUser);
@@ -569,8 +582,27 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     // Sync local + cloud data from MongoDB Atlas right after sign-in.
+    await _reconcileAvatarWithServer();
     await syncWithCloud();
     unawaited(loadFriends());
+  }
+
+  Future<void> _reconcileAvatarWithServer() async {
+    if (!isAuthenticated || _token == null || _user == null) return;
+    final local = _avatarDataUrl.trim();
+    final remote = (_user!.avatar ?? '').trim();
+    if (local.isNotEmpty && remote.isEmpty) {
+      try {
+        final updated = await _api.updateProfile(_token!, avatar: local);
+        _user = updated;
+        await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
+        notifyListeners();
+      } catch (_) {}
+    } else if (local.isEmpty && remote.isNotEmpty) {
+      _avatarDataUrl = remote;
+      await _prefs?.setString(_avatarStorageKey, remote);
+      notifyListeners();
+    }
   }
 
   Future<void> _refreshSessionAndSync() async {
@@ -579,6 +611,7 @@ class AppState extends ChangeNotifier {
       final freshUser = await _api.fetchMe(_token!);
       _user = freshUser;
       await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
+      await _reconcileAvatarWithServer();
     } on ApiException catch (e) {
       if (e.statusCode == 401) {
         await logout();
@@ -662,6 +695,9 @@ class AppState extends ChangeNotifier {
     _friends.clear();
     _incomingFriendRequests.clear();
     _outgoingFriendRequests.clear();
+    _friendEncouragements.clear();
+    _autoEncouragedTodayKeys.clear();
+    _lastAutoEncouragedNames.clear();
     _friendsLoading = false;
     _friendsError = null;
 
@@ -1075,12 +1111,23 @@ class AppState extends ChangeNotifier {
 
   // ---- Friends & High-Score Aura ----
 
+  Future<void> setAutoEncourageLowFriends(bool enabled) async {
+    _autoEncourageLowFriends = enabled;
+    await _prefs?.setBool(_kAutoEncourageLowFriends, enabled);
+    notifyListeners();
+  }
+
   Future<void> loadFriends() async {
     if (!isAuthenticated || _token == null) return;
     _friendsLoading = true;
     _friendsError = null;
     notifyListeners();
     try {
+      // Ensure local avatar is backed up to MongoDB so friends see it.
+      if (_avatarDataUrl.trim().isNotEmpty &&
+          (_user?.avatar?.trim().isEmpty ?? true)) {
+        await _reconcileAvatarWithServer();
+      }
       final overview = await _api.fetchFriends(_token!, today: _today);
       _myFriendProfile = overview.myProfile;
       _friends
@@ -1092,8 +1139,15 @@ class AppState extends ChangeNotifier {
       _outgoingFriendRequests
         ..clear()
         ..addAll(overview.outgoingRequests);
+      _friendEncouragements
+        ..clear()
+        ..addAll(overview.encouragements);
       _friendsLoading = false;
       notifyListeners();
+
+      if (_autoEncourageLowFriends) {
+        await _autoSendComfortForLowEnergyFriends();
+      }
     } on ApiException catch (e) {
       _friendsLoading = false;
       _friendsError = e.message;
@@ -1103,6 +1157,140 @@ class AppState extends ChangeNotifier {
       _friendsError = e.toString();
       notifyListeners();
     }
+  }
+
+  Future<void> _autoSendComfortForLowEnergyFriends() async {
+    if (!isAuthenticated || _token == null) return;
+    final sentNames = <String>[];
+    for (final friend in _friends) {
+      if (!friend.isLowEnergy) continue;
+      final sessionKey = '${friend.id}_$_today';
+      if (_autoEncouragedTodayKeys.contains(sessionKey)) continue;
+      final alreadyInFeed = _friendEncouragements.any(
+        (e) =>
+            e.isMine &&
+            e.isAuto &&
+            e.recipientId == friend.id &&
+            '${e.createdAt.year}-${e.createdAt.month.toString().padLeft(2, '0')}-${e.createdAt.day.toString().padLeft(2, '0')}' ==
+                _today,
+      );
+      _autoEncouragedTodayKeys.add(sessionKey);
+      if (alreadyInFeed) continue;
+
+      try {
+        final msg = buildLifeLovingEncouragement(
+          friendName: friend.name,
+          kind: 'comfort',
+          vi: _lang == Lang.vi,
+          score: friend.displayScore,
+        );
+        final created = await _api.encourageFriend(
+          _token!,
+          friendUserId: friend.id,
+          kind: 'comfort',
+          message: msg,
+          isAuto: true,
+          today: _today,
+        );
+        if (created != null) {
+          _friendEncouragements.insert(0, created);
+          sentNames.add(friend.name);
+        }
+      } catch (_) {}
+    }
+    if (sentNames.isNotEmpty) {
+      _lastAutoEncouragedNames
+        ..clear()
+        ..addAll(sentNames);
+      notifyListeners();
+    }
+  }
+
+  static String buildLifeLovingEncouragement({
+    required String friendName,
+    required String kind,
+    required bool vi,
+    int? score,
+    int variant = 0,
+  }) {
+    final firstName =
+        friendName.trim().isEmpty ? (vi ? 'bạn' : 'friend') : friendName.trim().split(RegExp(r'\s+')).first;
+    final low = score != null && score > 0 && score < 200;
+
+    if (!vi) {
+      if (kind == 'comfort' || low) {
+        final pool = [
+          'Hey $firstName, cloudy moments pass—take a deep calming breath and be gentle with yourself today. Every step forward shows how bright and resilient your spirit truly is!',
+          'Sending you a warm hug, $firstName! Life always holds quiet joys waiting around the corner, and I am right here cheering for your smile to return.',
+        ];
+        return pool[variant % pool.length];
+      }
+      final pool = [
+        'Keep shining bright today, $firstName! Your positive energy makes every day feel lighter and full of life!',
+        'So proud of your energy today, $firstName! Let’s keep enjoying the good moments and lifting each other up!',
+      ];
+      return pool[variant % pool.length];
+    }
+
+    if (kind == 'comfort' || low) {
+      final pool = [
+        '$firstName ơi, hôm nay năng lượng hơi chùng xuống một chút cũng không sao đâu, hãy hít thở thật sâu và yêu thương bản thân nhẹ nhàng nhé. Mọi cơn mưa rồi sẽ tạnh và nắng ấm yêu đời luôn chờ bạn phía trước!',
+        'Gửi $firstName một cái ôm thật ấm áp! Dù hôm nay hơi mệt, cuộc sống vẫn còn rất nhiều điều dễ thương đang đợi bạn mỉm cười trở lại đấy!',
+      ];
+      return pool[variant % pool.length];
+    }
+    final pool = [
+      'Tuyệt vời lắm $firstName ơi, năng lượng tích cực hôm nay của bạn thật rạng rỡ! Cứ giữ nụ cười yêu đời và lan tỏa nguồn sáng ấm áp này nhé!',
+      'Thật vui khi thấy $firstName tràn đầy sức sống! Chúc bạn cả ngày thật nhiều niềm vui nhỏ xinh và bình an!',
+    ];
+    return pool[variant % pool.length];
+  }
+
+  Future<FriendEncouragement?> encourageFriend({
+    required FriendProfile friend,
+    required String kind,
+    String? message,
+  }) async {
+    if (!isAuthenticated || _token == null) return null;
+    final text = (message != null && message.trim().isNotEmpty)
+        ? message.trim()
+        : buildLifeLovingEncouragement(
+            friendName: friend.name,
+            kind: kind,
+            vi: _lang == Lang.vi,
+            score: friend.displayScore,
+            variant: DateTime.now().second,
+          );
+    final created = await _api.encourageFriend(
+      _token!,
+      friendUserId: friend.id,
+      kind: kind,
+      message: text,
+      isAuto: false,
+      today: _today,
+    );
+    if (created != null) {
+      _friendEncouragements.insert(0, created);
+      notifyListeners();
+    }
+    return created;
+  }
+
+  Future<PetNurtureResult?> nurtureSharedPet({
+    required String friendUserId,
+    String? petName,
+    bool renameOnly = false,
+  }) async {
+    if (!isAuthenticated || _token == null) return null;
+    final res = await _api.nurtureSharedPet(
+      _token!,
+      friendUserId: friendUserId,
+      petName: petName,
+      today: _today,
+      renameOnly: renameOnly,
+    );
+    await loadFriends();
+    return res;
   }
 
   Future<List<FriendProfile>> searchUsersForFriend(String query) async {
