@@ -3,12 +3,15 @@ import 'package:provider/provider.dart';
 
 import '../i18n/strings.dart';
 import '../models/check_in.dart';
+import '../models/face_ai_result.dart';
 import '../models/hawkins.dart';
+import '../services/emotion_evaluator.dart';
 import '../state/app_state.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_theme.dart';
 import '../widgets/aura_circle.dart';
 import '../widgets/energy_slider.dart';
+import '../widgets/face_ai_camera_dialog.dart';
 import '../widgets/gradient_button.dart';
 import '../widgets/paper_background.dart';
 
@@ -47,7 +50,13 @@ class _CheckInFlowState extends State<CheckInFlow> {
     if (c != null) {
       _emotion = emotions.firstWhere(
         (e) => e.label == c.emotion,
-        orElse: () => emotions.first,
+        orElse: () => Emotion(
+          'custom_${c.id}',
+          c.emotion,
+          c.emotionEmoji.isNotEmpty ? c.emotionEmoji : '✨',
+          c.score,
+          c.score >= 200 ? 'high' : 'low',
+        ),
       );
       _triggers = List<String>.from(c.triggers);
       _score = c.score;
@@ -167,7 +176,7 @@ class _CheckInFlowState extends State<CheckInFlow> {
         child: switch (_step) {
           _Step.emotion => _EmotionStep(
               key: ValueKey('emotion_$_flowVersion'),
-              initialEmotionId: _emotion?.id,
+              initialEmotion: _emotion,
               selectedTimeOfDay: _timeOfDay,
               onTimeOfDayChanged: (val) => setState(() => _timeOfDay = val),
               onSelect: _onEmotion,
@@ -221,14 +230,14 @@ class _CheckInFlowState extends State<CheckInFlow> {
 // Step 1 — Emotion
 // ---------------------------------------------------------------------------
 class _EmotionStep extends StatefulWidget {
-  final String? initialEmotionId;
+  final Emotion? initialEmotion;
   final String? selectedTimeOfDay;
   final ValueChanged<String> onTimeOfDayChanged;
   final ValueChanged<Emotion> onSelect;
   final VoidCallback onClose;
   const _EmotionStep({
     super.key,
-    this.initialEmotionId,
+    this.initialEmotion,
     this.selectedTimeOfDay,
     required this.onTimeOfDayChanged,
     required this.onSelect,
@@ -241,11 +250,84 @@ class _EmotionStep extends StatefulWidget {
 
 class _EmotionStepState extends State<_EmotionStep> {
   String? _selected;
+  Emotion? _customEmotion;
+  CustomEmotionAssessment? _customAssessment;
+  int? _customScoreOverride;
+  FaceAiScanResult? _faceScanResult;
+  final _customCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _selected = widget.initialEmotionId;
+    final init = widget.initialEmotion;
+    if (init != null) {
+      final isPreset = emotions.any((e) => e.id == init.id);
+      if (isPreset) {
+        _selected = init.id;
+      } else {
+        _customCtrl.text = init.label;
+        _customAssessment = CustomEmotionEvaluator.evaluate(init.label);
+        _customScoreOverride = init.baseScore;
+        _customEmotion = init;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _customCtrl.dispose();
+    super.dispose();
+  }
+
+  void _evaluateCustomInput(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.length < 2) {
+      setState(() {
+        _customAssessment = null;
+        _customEmotion = null;
+        _customScoreOverride = null;
+      });
+      return;
+    }
+    final assessed = CustomEmotionEvaluator.evaluate(trimmed);
+    setState(() {
+      _selected = null;
+      _faceScanResult = null;
+      _customAssessment = assessed;
+      _customScoreOverride = assessed.score;
+      _customEmotion = assessed.toEmotion();
+    });
+  }
+
+  void _adjustCustomScore(int newScore) {
+    final assessed = _customAssessment;
+    if (assessed == null) return;
+    final snapped = snapToScale(newScore.clamp(20, 1000));
+    setState(() {
+      _selected = null;
+      _customScoreOverride = snapped;
+      _customEmotion = Emotion(
+        'custom_${assessed.customLabel.hashCode.abs()}',
+        assessed.customLabel,
+        assessed.emoji,
+        snapped,
+        snapped >= 200 ? 'high' : 'low',
+      );
+    });
+  }
+
+  Future<void> _openFaceAiBeta(bool vi, Strings s) async {
+    final res = await showFaceAiRecognitionDialog(context, vi: vi, s: s);
+    if (res == null || !mounted) return;
+    final emo = res.toEmotion(vi: vi);
+    setState(() {
+      _faceScanResult = res;
+      _selected = null;
+      _customAssessment = null;
+      _customScoreOverride = null;
+      _customCtrl.clear();
+      _customEmotion = emo;
+    });
   }
 
   @override
@@ -255,11 +337,13 @@ class _EmotionStepState extends State<_EmotionStep> {
     final vi = app.lang == Lang.vi;
     final low = emotions.where((e) => e.group == 'low').toList();
     final high = emotions.where((e) => e.group == 'high').toList();
-    Emotion? selectedEmotion;
-    for (final e in emotions) {
-      if (e.id == _selected) {
-        selectedEmotion = e;
-        break;
+    Emotion? selectedEmotion = _customEmotion;
+    if (selectedEmotion == null && _selected != null) {
+      for (final e in emotions) {
+        if (e.id == _selected) {
+          selectedEmotion = e;
+          break;
+        }
       }
     }
 
@@ -334,6 +418,10 @@ class _EmotionStepState extends State<_EmotionStep> {
                       s: s,
                       onChanged: widget.onTimeOfDayChanged,
                     ),
+                    const SizedBox(height: 16),
+                    _buildFaceAiBetaCard(vi, s),
+                    const SizedBox(height: 14),
+                    _buildCustomEmotionCard(vi, s),
                     const SizedBox(height: 18),
                     _groupLabel(AppColors.pink, s.emotionBelowLabel),
                     const SizedBox(height: 12),
@@ -349,8 +437,10 @@ class _EmotionStepState extends State<_EmotionStep> {
             Padding(
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
               child: GradientButton(
-                enabled: _selected != null && widget.selectedTimeOfDay != null,
-                colors: _selected != null && widget.selectedTimeOfDay != null
+                enabled: selectedEmotion != null &&
+                    widget.selectedTimeOfDay != null,
+                colors: selectedEmotion != null &&
+                        widget.selectedTimeOfDay != null
                     ? const [Color(0xFFC57E63), Color(0xFFD89478)]
                     : const [Color(0xFFF4E8D7), Color(0xFFF4E8D7)],
                 onTap: (selectedEmotion == null ||
@@ -379,12 +469,12 @@ class _EmotionStepState extends State<_EmotionStep> {
                         style: AppText.sans(
                             size: 15,
                             weight: FontWeight.w500,
-                            color: _selected != null &&
+                            color: selectedEmotion != null &&
                                     widget.selectedTimeOfDay != null
                                 ? Colors.white
                                 : AppColors.muted),
                       ),
-                      if (_selected != null &&
+                      if (selectedEmotion != null &&
                           widget.selectedTimeOfDay != null) ...[
                         const SizedBox(width: 8),
                         const Icon(Icons.chevron_right, size: 18),
@@ -432,7 +522,11 @@ class _EmotionStepState extends State<_EmotionStep> {
         final e = list[i];
         final selected = _selected == e.id;
         return GestureDetector(
-          onTap: () => setState(() => _selected = e.id),
+          onTap: () => setState(() {
+            _selected = e.id;
+            _customEmotion = null;
+            _faceScanResult = null;
+          }),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             decoration: BoxDecoration(
@@ -465,6 +559,378 @@ class _EmotionStepState extends State<_EmotionStep> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildFaceAiBetaCard(bool vi, Strings s) {
+    final scan = _faceScanResult;
+    final active = scan != null && _customEmotion != null;
+    final accent = active
+        ? (scan.isHigh ? AppColors.teal : AppColors.pink)
+        : AppColors.teal;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.paper.withOpacity(0.92),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: active
+              ? accent.withOpacity(0.65)
+              : AppColors.teal.withOpacity(0.28),
+          width: active ? 1.6 : 1.0,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: accent.withOpacity(active ? 0.14 : 0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.teal.withOpacity(0.14),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.face_retouching_natural_rounded,
+                  size: 19,
+                  color: AppColors.teal,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          vi
+                              ? 'Xác nhận biểu cảm bằng Camera'
+                              : 'Verify Expression via Camera',
+                          style: AppText.sans(
+                            size: 13.2,
+                            weight: FontWeight.w700,
+                            color: AppColors.text,
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.pink.withOpacity(0.15),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                                color: AppColors.pink.withOpacity(0.4)),
+                          ),
+                          child: Text(
+                            vi ? 'Beta · Đang thử nghiệm' : 'Beta · Experimental',
+                            style: AppText.sans(
+                              size: 9.8,
+                              weight: FontWeight.w800,
+                              color: AppColors.pink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      vi
+                          ? 'AI Face Recognition quét biểu cảm khuôn mặt để đánh giá trạng thái của bạn.'
+                          : 'AI Face Recognition scans your facial expression to evaluate your state.',
+                      style: AppText.sans(
+                          size: 11.5, color: AppColors.muted, height: 1.35),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (active) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              decoration: BoxDecoration(
+                color: accent.withOpacity(0.11),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                children: [
+                  Text(scan.emoji, style: const TextStyle(fontSize: 18)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      vi
+                          ? '${scan.labelVi} · ${scan.isHigh ? 'Mức Cao' : 'Mức Thấp'} (${scan.score} · ${scan.confidence}%)'
+                          : '${scan.labelEn} · ${scan.isHigh ? 'High' : 'Low'} (${scan.score} · ${scan.confidence}%)',
+                      style: AppText.sans(
+                        size: 12,
+                        weight: FontWeight.w700,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.teal,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+              onPressed: () => _openFaceAiBeta(vi, s),
+              icon: const Icon(Icons.camera_alt_rounded, size: 17),
+              label: Text(
+                active
+                    ? (vi
+                        ? 'Quét lại khuôn mặt · AI Face (Beta)'
+                        : 'Rescan Face · AI Face (Beta)')
+                    : (vi
+                        ? 'Quét biểu cảm khuôn mặt · AI Face (Beta)'
+                        : 'Scan Facial Expression · AI Face (Beta)'),
+                style: AppText.sans(
+                    size: 12.5, weight: FontWeight.w700, color: Colors.white),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCustomEmotionCard(bool vi, Strings s) {
+    final assessed = _customAssessment;
+    final activeScore = _customScoreOverride ?? assessed?.score;
+    final isHigh = (activeScore ?? 200) >= 200;
+    final accent = assessed == null
+        ? AppColors.lavender
+        : (isHigh ? AppColors.teal : AppColors.pink);
+    final lvl = activeScore != null ? getLevelForScore(activeScore) : null;
+    final quickScores = const [75, 100, 150, 200, 250, 350, 500, 540, 600, 700, 1000];
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.paper.withOpacity(0.92),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: assessed != null
+              ? accent.withOpacity(0.6)
+              : AppColors.lavender.withOpacity(0.24),
+          width: assessed != null ? 1.5 : 1.0,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.edit_note_rounded, size: 20, color: accent),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  vi
+                      ? 'Hoặc tự ghi trạng thái của bạn'
+                      : 'Or write your own emotional state',
+                  style: AppText.sans(
+                    size: 13.2,
+                    weight: FontWeight.w700,
+                    color: AppColors.text,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            vi
+                ? 'Nhập cảm giác hiện tại — hệ thống sẽ tự đánh giá Mức Cao hay Mức Thấp theo thang điểm Hawkins (20–1000).'
+                : 'Describe how you feel — we will evaluate it as High or Low on the Hawkins scale (20–1000).',
+            style: AppText.sans(
+                size: 11.5, color: AppColors.muted, height: 1.35),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _customCtrl,
+                  maxLength: 60,
+                  style: AppText.sans(size: 13.5, color: AppColors.text),
+                  decoration: InputDecoration(
+                    hintText: vi
+                        ? 'VD: Hơi áp lực deadline nhưng vẫn cố gắng...'
+                        : 'e.g. A bit stressed yet hopeful...',
+                    counterText: '',
+                    filled: true,
+                    fillColor: AppColors.canvas,
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: BorderSide(
+                          color: AppColors.lavender.withOpacity(0.3)),
+                    ),
+                    suffixIcon: _customCtrl.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 17),
+                            onPressed: () {
+                              _customCtrl.clear();
+                              _evaluateCustomInput('');
+                            },
+                          )
+                        : null,
+                  ),
+                  onChanged: _evaluateCustomInput,
+                  onSubmitted: _evaluateCustomInput,
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton.tonal(
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent.withOpacity(0.16),
+                  foregroundColor: accent,
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 12),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                onPressed: () => _evaluateCustomInput(_customCtrl.text),
+                child: Text(
+                  vi ? 'Đánh giá' : 'Evaluate',
+                  style: AppText.sans(
+                      size: 12.2, weight: FontWeight.w700, color: accent),
+                ),
+              ),
+            ],
+          ),
+          if (assessed != null && activeScore != null && lvl != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: accent.withOpacity(0.10),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: accent.withOpacity(0.32)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(assessed.emoji, style: const TextStyle(fontSize: 18)),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: accent,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          isHigh
+                              ? (vi
+                                  ? 'MỨC CAO · $activeScore'
+                                  : 'HIGH · $activeScore')
+                              : (vi
+                                  ? 'MỨC THẤP · $activeScore'
+                                  : 'LOW · $activeScore'),
+                          style: AppText.sans(
+                            size: 10.8,
+                            weight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        s.levelName(lvl.name),
+                        style: AppText.sans(
+                          size: 12,
+                          weight: FontWeight.w700,
+                          color: accent,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    vi ? assessed.reasonVi : assessed.reasonEn,
+                    style: AppText.sans(
+                      size: 11.8,
+                      color: AppColors.textSoft,
+                      height: 1.4,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    vi
+                        ? 'Tinh chỉnh điểm trên thang có sẵn (nếu muốn):'
+                        : 'Fine-tune on the scale (optional):',
+                    style: AppText.sans(size: 10.8, color: AppColors.muted),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 5,
+                    runSpacing: 5,
+                    children: quickScores.map((sc) {
+                      final picked = activeScore == sc;
+                      final scColor =
+                          sc >= 200 ? AppColors.teal : AppColors.pink;
+                      return GestureDetector(
+                        onTap: () => _adjustCustomScore(sc),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: picked
+                                ? scColor
+                                : AppColors.paper.withOpacity(0.9),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                              color: picked
+                                  ? scColor
+                                  : scColor.withOpacity(0.32),
+                            ),
+                          ),
+                          child: Text(
+                            '$sc',
+                            style: AppText.sans(
+                              size: 10.8,
+                              weight: FontWeight.w700,
+                              color: picked ? Colors.white : scColor,
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EnergyUp AI Face Recognition (Beta)</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #FBF4EA;
+      color: #3E322A;
+    }
+    .shell {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      padding: 10px;
+      gap: 10px;
+    }
+    .stage {
+      position: relative;
+      flex: 1;
+      min-height: 220px;
+      border-radius: 18px;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #2D3532 0%, #1C201F 100%);
+      border: 1.5px solid rgba(94, 158, 114, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    video, canvas.overlay, img.photoPreview {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    video {
+      transform: scaleX(-1);
+    }
+    canvas.overlay {
+      pointer-events: none;
+    }
+    img.photoPreview {
+      display: none;
+    }
+    .hudTop {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      z-index: 4;
+      pointer-events: none;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      backdrop-filter: blur(8px);
+      background: rgba(24, 29, 27, 0.68);
+      color: #FFFBF4;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+    }
+    .pill.beta {
+      background: rgba(197, 126, 99, 0.90);
+      border-color: rgba(255, 241, 224, 0.55);
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #6BE097;
+      box-shadow: 0 0 8px #6BE097;
+    }
+    .placeholder {
+      position: relative;
+      z-index: 3;
+      text-align: center;
+      padding: 18px;
+      color: #F6EFE2;
+      max-width: 310px;
+    }
+    .placeholder h3 {
+      margin: 8px 0 6px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .placeholder p {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.5;
+      color: rgba(255, 251, 244, 0.8);
+    }
+    .scanLine {
+      display: none;
+      position: absolute;
+      left: 10%;
+      right: 10%;
+      height: 2.5px;
+      background: linear-gradient(90deg, transparent, #7EF0A9, #FFD54F, transparent);
+      box-shadow: 0 0 14px #7EF0A9;
+      z-index: 5;
+      animation: scanMove 1.4s ease-in-out infinite;
+    }
+    .scanLine.active { display: block; }
+    @keyframes scanMove {
+      0% { top: 18%; opacity: 0.4; }
+      50% { top: 80%; opacity: 1; }
+      100% { top: 18%; opacity: 0.4; }
+    }
+    .liveTag {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 5;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(24, 29, 27, 0.76);
+      color: #FFFBF4;
+      font-size: 11.5px;
+      font-weight: 600;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      white-space: nowrap;
+      max-width: 92%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: center;
+    }
+    button {
+      appearance: none;
+      border: none;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btnPrimary {
+      flex: 1;
+      min-width: 170px;
+      background: linear-gradient(135deg, #5E9E72, #46835B);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(94, 158, 114, 0.3);
+    }
+    .btnScan {
+      flex: 1;
+      min-width: 170px;
+      background: linear-gradient(135deg, #C57E63, #D89478);
+      color: #fff;
+      box-shadow: 0 4px 12px rgba(197, 126, 99, 0.32);
+    }
+    .btnGhost {
+      background: #FFFBF4;
+      color: #5C4A3C;
+      border: 1px solid rgba(197, 126, 99, 0.35);
+    }
+    .errBox {
+      display: none;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(197, 126, 99, 0.14);
+      border: 1px solid rgba(197, 126, 99, 0.35);
+      color: #9A4D35;
+      font-size: 11.5px;
+      line-height: 1.45;
+      text-align: center;
+    }
+    input[type="file"] { display: none; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted autoplay></video>
+      <img id="photoPreview" class="photoPreview" alt="Selfie preview" />
+      <canvas id="overlay" class="overlay"></canvas>
+      <div class="scanLine" id="scanLine"></div>
+
+      <div class="hudTop">
+        <span class="pill beta">AI FACE RECOGNITION · BETA</span>
+        <span class="pill" id="enginePill"><span class="dot"></span><span id="engineText">Sẵn sàng</span></span>
+      </div>
+
+      <div class="placeholder" id="placeholder">
+        <div style="font-size:34px;">📷</div>
+        <h3 id="phTitle">Quét biểu cảm khuôn mặt (Beta)</h3>
+        <p id="phDesc">Bật camera để AI phân tích biểu cảm khuôn mặt và đánh giá mức năng lượng của bạn. Mọi hình ảnh chỉ xử lý cục bộ trên thiết bị.</p>
+      </div>
+
+      <div class="liveTag" id="liveTag" style="display:none;">Đang căn chỉnh khuôn mặt...</div>
+    </div>
+
+    <div class="errBox" id="errBox"></div>
+
+    <div class="controls">
+      <button class="btnPrimary" id="btnStart">📷 Bật Camera</button>
+      <button class="btnScan" id="btnScan" style="display:none;">✨ Quét &amp; Đánh giá (Beta)</button>
+      <button class="btnGhost" id="btnUpload">🖼 Tải ảnh mặt</button>
+      <input type="file" id="fileInput" accept="image/*" />
+    </div>
+  </div>
+
+  <canvas id="workCanvas" width="160" height="120" style="display:none;"></canvas>
+
+  <script type="module">
+    const params = new URLSearchParams(window.location.search);
+    const lang = params.get('lang') === 'en' ? 'en' : 'vi';
+    const vi = lang !== 'en';
+
+    const video = document.getElementById('video');
+    const photoPreview = document.getElementById('photoPreview');
+    const overlay = document.getElementById('overlay');
+    const workCanvas = document.getElementById('workCanvas');
+    const placeholder = document.getElementById('placeholder');
+    const scanLine = document.getElementById('scanLine');
+    const liveTag = document.getElementById('liveTag');
+    const engineText = document.getElementById('engineText');
+    const errBox = document.getElementById('errBox');
+    const btnStart = document.getElementById('btnStart');
+    const btnScan = document.getElementById('btnScan');
+    const btnUpload = document.getElementById('btnUpload');
+    const fileInput = document.getElementById('fileInput');
+
+    if (!vi) {
+      document.getElementById('phTitle').textContent = 'Face Expression Scan (Beta)';
+      document.getElementById('phDesc').textContent = 'Turn on your camera so Beta AI Face Recognition can read your expression and estimate your energy state locally on-device.';
+      engineText.textContent = 'Ready';
+      btnStart.textContent = '📷 Start Camera';
+      btnScan.textContent = '✨ Scan & Evaluate (Beta)';
+      btnUpload.textContent = '🖼 Upload Face Photo';
+    }
+
+    let stream = null;
+    let landmarker = null;
+    let engineMode = 'loading'; // 'mediapipe' | 'local_vision'
+    let rafId = null;
+    let scanning = false;
+    let liveSamples = [];
+    let latestBlendshapes = null;
+    let latestLandmarks = null;
+
+    function showError(msg) {
+      errBox.textContent = msg;
+      errBox.style.display = 'block';
+    }
+    function clearError() {
+      errBox.style.display = 'none';
+    }
+
+    function stopCamera() {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (stream) {
+        stream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+        stream = null;
+      }
+      video.srcObject = null;
+    }
+
+    async function initMediaPipe() {
+      try {
+        engineText.textContent = vi ? 'Đang tải AI Beta...' : 'Loading AI Beta...';
+        const visionMod = await Promise.race([
+          import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 7000)),
+        ]);
+        const fileset = await visionMod.FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
+        landmarker = await visionMod.FaceLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+            delegate: 'GPU',
+          },
+          outputFaceBlendshapes: true,
+          runningMode: 'VIDEO',
+          numFaces: 1,
+        });
+        engineMode = 'mediapipe';
+        engineText.textContent = vi ? 'AI Khuôn mặt (Beta)' : 'Face AI (Beta)';
+      } catch (_) {
+        engineMode = 'local_vision';
+        engineText.textContent = vi ? 'Local Vision (Beta)' : 'Local Vision (Beta)';
+      }
+    }
+
+    function mapBlendshapesToEmotion(categories) {
+      const m = {};
+      for (const c of categories) m[c.categoryName] = c.score || 0;
+
+      const smile = ((m.mouthSmileLeft || 0) + (m.mouthSmileRight || 0)) / 2;
+      const cheek = ((m.cheekSquintLeft || 0) + (m.cheekSquintRight || 0)) / 2;
+      const frown = ((m.mouthFrownLeft || 0) + (m.mouthFrownRight || 0)) / 2;
+      const browDown = ((m.browDownLeft || 0) + (m.browDownRight || 0)) / 2;
+      const browInner = m.browInnerUp || 0;
+      const eyeWide = ((m.eyeWideLeft || 0) + (m.eyeWideRight || 0)) / 2;
+      const eyeBlink = ((m.eyeBlinkLeft || 0) + (m.eyeBlinkRight || 0)) / 2;
+      const jawOpen = m.jawOpen || 0;
+      const mouthPress = ((m.mouthPressLeft || 0) + (m.mouthPressRight || 0)) / 2;
+
+      const joyScore = smile * 1.15 + cheek * 0.55;
+      const angerScore = browDown * 1.25 + mouthPress * 0.45;
+      const anxietyScore = browInner * 0.95 + eyeWide * 0.85 + jawOpen * 0.25;
+      const sadScore = frown * 1.15 + browInner * 0.65 - smile * 0.5;
+      const fatigueScore = eyeBlink * 0.95 + (1 - smile) * 0.25 + (1 - eyeWide) * 0.15;
+
+      if (joyScore >= 0.46) {
+        return {
+          emotionKey: 'Joy',
+          labelVi: 'Cười rạng rỡ · Niềm vui',
+          labelEn: 'Radiant Smile · Joy',
+          score: 540,
+          emoji: '☀️',
+          confidence: Math.min(96, Math.round(72 + joyScore * 24)),
+          summaryVi: 'Khóe miệng nâng rõ cùng ánh mắt cười tích cực — năng lượng ở Mức Cao (540).',
+          summaryEn: 'Clear uplifted smile and eye-crinkle warmth — rated High energy (540).',
+        };
+      }
+      if (joyScore >= 0.22) {
+        return {
+          emotionKey: 'Love',
+          labelVi: 'Mỉm cười ấm áp · Yêu thương',
+          labelEn: 'Warm Smile · Love',
+          score: 500,
+          emoji: '💗',
+          confidence: Math.min(93, Math.round(70 + joyScore * 36)),
+          summaryVi: 'Nét cười dịu nhẹ, gương mặt thư giãn tích cực — năng lượng ở Mức Cao (500).',
+          summaryEn: 'Gentle warm smile with relaxed facial tone — rated High energy (500).',
+        };
+      }
+      if (angerScore >= 0.34) {
+        return {
+          emotionKey: 'Frustration',
+          labelVi: 'Cau mày căng thẳng · Bực bội',
+          labelEn: 'Furrowed Brow · Frustration',
+          score: 150,
+          emoji: '😤',
+          confidence: Math.min(92, Math.round(68 + angerScore * 30)),
+          summaryVi: 'Vùng chân mày hạ và môi mím căng — năng lượng đang ở Mức Thấp (150), nên thả lỏng vai & hít thở sâu.',
+          summaryEn: 'Lowered brows and tense mouth press — rated Low energy (150); take a deep calming breath.',
+        };
+      }
+      if (anxietyScore >= 0.38) {
+        return {
+          emotionKey: 'Anxiety',
+          labelVi: 'Ánh mắt lo âu · Căng thẳng',
+          labelEn: 'Tense Gaze · Anxiety',
+          score: 110,
+          emoji: '😰',
+          confidence: Math.min(90, Math.round(66 + anxietyScore * 28)),
+          summaryVi: 'Đầu mày nhướng nhẹ và ánh mắt mở căng — biểu hiện lo âu ở Mức Thấp (110).',
+          summaryEn: 'Raised inner brows and wide tense gaze — rated Low energy (110).',
+        };
+      }
+      if (sadScore >= 0.26) {
+        return {
+          emotionKey: 'Grief',
+          labelVi: 'Nét mặt trầm buồn · Chạnh lòng',
+          labelEn: 'Downcast Expression · Sadness',
+          score: 75,
+          emoji: '😢',
+          confidence: Math.min(89, Math.round(66 + sadScore * 32)),
+          summaryVi: 'Khóe miệng hơi hạ và nét mặt trầm lắng — năng lượng ở Mức Thấp (75), hãy nghỉ ngơi dịu dàng nhé.',
+          summaryEn: 'Down-turned mouth corners and quiet gaze — rated Low energy (75).',
+        };
+      }
+      if (fatigueScore >= 0.72) {
+        return {
+          emotionKey: 'Apathy',
+          labelVi: 'Ánh mắt mệt mỏi · Uể oải',
+          labelEn: 'Fatigued Gaze · Low Energy',
+          score: 50,
+          emoji: '😶',
+          confidence: 74,
+          summaryVi: 'Mí mắt nặng và nét mặt thiếu sức sống — năng lượng ở Mức Thấp (50), cần nghỉ ngơi nạp lại pin.',
+          summaryEn: 'Heavy eyelids and low facial tone — rated Low energy (50).',
+        };
+      }
+      if (smile >= 0.10) {
+        return {
+          emotionKey: 'Acceptance',
+          labelVi: 'Biểu cảm thư thái · Chấp nhận',
+          labelEn: 'Relaxed & Calm · Acceptance',
+          score: 350,
+          emoji: '🌸',
+          confidence: 82,
+          summaryVi: 'Cơ mặt mềm mại, hài hòa và nhẹ nhõm — năng lượng ở Mức Cao ổn định (350).',
+          summaryEn: 'Soft, balanced facial expression — rated steady High energy (350).',
+        };
+      }
+      return {
+        emotionKey: 'Neutral',
+        labelVi: 'Nét mặt bình thản · Ổn định',
+        labelEn: 'Calm & Neutral · Steady',
+        score: 250,
+        emoji: '😌',
+        confidence: 79,
+        summaryVi: 'Biểu cảm cân bằng, không căng cứng — năng lượng ở Mức Cao bình thản (250).',
+        summaryEn: 'Balanced, calm expression with low tension — rated High steady energy (250).',
+      };
+    }
+
+    // Resilient local Canvas visual analysis when MediaPipe CDN isn't available
+    function analyzeCanvasFallback(sourceEl) {
+      const ctx = workCanvas.getContext('2d', { willReadFrequently: true });
+      const w = workCanvas.width;
+      const h = workCanvas.height;
+      ctx.drawImage(sourceEl, 0, 0, w, h);
+      const data = ctx.getImageData(0, 0, w, h).data;
+
+      // Center face ROI: x in [28%..72%], y in [18%..82%]
+      const x0 = Math.floor(w * 0.28), x1 = Math.floor(w * 0.72);
+      const y0 = Math.floor(h * 0.18), y1 = Math.floor(h * 0.82);
+      const browY0 = Math.floor(h * 0.28), browY1 = Math.floor(h * 0.42);
+      const mouthY0 = Math.floor(h * 0.58), mouthY1 = Math.floor(h * 0.75);
+
+      let skinPixels = 0, totalPixels = 0;
+      let browVariance = 0, browSum = 0, browCount = 0;
+      let mouthCornerBright = 0, mouthCenterBright = 0, mouthCount = 0;
+      let faceBright = 0;
+
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = (y * w + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          totalPixels++;
+          faceBright += lum;
+          if (r > 70 && g > 40 && b > 25 && r > g && r > b && Math.abs(r - g) > 10) {
+            skinPixels++;
+          }
+          if (y >= browY0 && y <= browY1) {
+            browSum += lum;
+            browCount++;
+          }
+          if (y >= mouthY0 && y <= mouthY1) {
+            const relX = (x - x0) / Math.max(1, x1 - x0);
+            if (relX > 0.32 && relX < 0.68) {
+              mouthCenterBright += lum;
+              mouthCount++;
+            } else if ((relX > 0.18 && relX <= 0.32) || (relX >= 0.68 && relX < 0.82)) {
+              mouthCornerBright += lum;
+            }
+          }
+        }
+      }
+
+      const skinRatio = skinPixels / Math.max(1, totalPixels);
+      if (skinRatio < 0.08) {
+        return { noFace: true };
+      }
+      const meanBrow = browSum / Math.max(1, browCount);
+      for (let y = browY0; y <= browY1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const i = (y * w + x) * 4;
+          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          browVariance += Math.abs(lum - meanBrow);
+        }
+      }
+      const browTension = browVariance / Math.max(1, browCount);
+      const avgMouthCenter = mouthCenterBright / Math.max(1, mouthCount);
+      const avgMouthCorner = mouthCornerBright / Math.max(1, mouthCount);
+      const smileDelta = avgMouthCenter - avgMouthCorner;
+      const avgBright = faceBright / Math.max(1, totalPixels);
+
+      if (smileDelta > 12 && avgBright > 95) {
+        return {
+          emotionKey: 'Joy',
+          labelVi: 'Nụ cười tươi · Niềm vui',
+          labelEn: 'Bright Smile · Joy',
+          score: 540,
+          emoji: '☀️',
+          confidence: 78,
+          summaryVi: 'Vùng miệng tươi sáng và cơ mặt mở rộng — đánh giá Mức Cao (540 · Niềm vui).',
+          summaryEn: 'Uplifted bright mouth region and open expression — rated High (540 · Joy).',
+        };
+      }
+      if (browTension > 34) {
+        return {
+          emotionKey: 'Frustration',
+          labelVi: 'Vùng mày căng · Áp lực',
+          labelEn: 'Brow Tension · Stress',
+          score: 150,
+          emoji: '😤',
+          confidence: 74,
+          summaryVi: 'Phát hiện độ căng vùng trán/chân mày — đánh giá Mức Thấp (150), nên thư giãn nhẹ.',
+          summaryEn: 'Elevated forehead/brow contrast tension — rated Low (150).',
+        };
+      }
+      if (avgBright < 75 && smileDelta < -2) {
+        return {
+          emotionKey: 'Grief',
+          labelVi: 'Nét mặt trầm lắng · Mệt mỏi',
+          labelEn: 'Quiet / Tired Expression',
+          score: 100,
+          emoji: '😰',
+          confidence: 71,
+          summaryVi: 'Biểu cảm hơi trầm và ít nét cười — đánh giá Mức Thấp (100).',
+          summaryEn: 'Subdued expression with low uplift — rated Low (100).',
+        };
+      }
+      return {
+        emotionKey: 'Acceptance',
+        labelVi: 'Biểu cảm thư thái · Cân bằng',
+        labelEn: 'Calm & Balanced · Acceptance',
+        score: 350,
+        emoji: '🌸',
+        confidence: 76,
+        summaryVi: 'Nét mặt cân bằng, thư giãn tự nhiên — đánh giá Mức Cao (350 · Chấp nhận).',
+        summaryEn: 'Relaxed, balanced facial expression — rated High (350 · Acceptance).',
+      };
+    }
+
+    function drawHud(landmarks) {
+      const w = overlay.width = overlay.clientWidth || 400;
+      const h = overlay.height = overlay.clientHeight || 300;
+      const ctx = overlay.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+
+      // Center face guide oval/brackets
+      const bw = w * 0.52;
+      const bh = h * 0.68;
+      const bx = (w - bw) / 2;
+      const by = (h - bh) / 2;
+      const corner = 22;
+
+      ctx.strokeStyle = scanning ? '#FFD54F' : 'rgba(126, 240, 169, 0.85)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      // 4 corners
+      const drawCorner = (x, y, dx, dy) => {
+        ctx.beginPath();
+        ctx.moveTo(x + dx * corner, y);
+        ctx.lineTo(x, y);
+        ctx.lineTo(x, y + dy * corner);
+        ctx.stroke();
+      };
+      drawCorner(bx, by, 1, 1);
+      drawCorner(bx + bw, by, -1, 1);
+      drawCorner(bx, by + bh, 1, -1);
+      drawCorner(bx + bw, by + bh, -1, -1);
+
+      // Draw subtle MediaPipe landmark points (mirrored horizontally to match video)
+      if (landmarks && landmarks.length) {
+        ctx.fillStyle = 'rgba(126, 240, 169, 0.72)';
+        for (let i = 0; i < landmarks.length; i += 6) {
+          const pt = landmarks[i];
+          const px = (1 - pt.x) * w;
+          const py = pt.y * h;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    let lastVideoTime = -1;
+    function loop() {
+      if (!stream || video.readyState < 2) {
+        rafId = requestAnimationFrame(loop);
+        return;
+      }
+      if (engineMode === 'mediapipe' && landmarker && video.currentTime !== lastVideoTime) {
+        lastVideoTime = video.currentTime;
+        try {
+          const res = landmarker.detectForVideo(video, performance.now());
+          if (res.faceLandmarks && res.faceLandmarks.length > 0) {
+            latestLandmarks = res.faceLandmarks[0];
+            latestBlendshapes = res.faceBlendshapes?.[0]?.categories || null;
+            if (latestBlendshapes) {
+              const est = mapBlendshapesToEmotion(latestBlendshapes);
+              liveTag.style.display = 'block';
+              liveTag.textContent = `${est.emoji} ${vi ? est.labelVi : est.labelEn} (${est.confidence}%)`;
+              if (scanning) liveSamples.push(est);
+            }
+          } else {
+            latestLandmarks = null;
+            latestBlendshapes = null;
+            liveTag.style.display = 'block';
+            liveTag.textContent = vi
+              ? 'Đưa khuôn mặt vào giữa khung hình...'
+              : 'Center your face inside the frame...';
+          }
+        } catch (_) {}
+      } else if (engineMode === 'local_vision') {
+        latestLandmarks = null;
+        if (scanning) {
+          const est = analyzeCanvasFallback(video);
+          if (!est.noFace) liveSamples.push(est);
+        }
+      }
+      drawHud(latestLandmarks);
+      rafId = requestAnimationFrame(loop);
+    }
+
+    async function startCamera() {
+      clearError();
+      photoPreview.style.display = 'none';
+      btnStart.disabled = true;
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('NO_CAMERA_API');
+        }
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false,
+        });
+        video.srcObject = stream;
+        await video.play();
+        placeholder.style.display = 'none';
+        btnStart.style.display = 'none';
+        btnScan.style.display = 'inline-flex';
+        liveTag.style.display = 'block';
+        liveTag.textContent = vi
+          ? 'Camera đã bật — giữ khuôn mặt trong khung rồi bấm Quét'
+          : 'Camera active — center your face and tap Scan';
+
+        if (!landmarker && engineMode === 'loading') {
+          initMediaPipe();
+        }
+        loop();
+      } catch (err) {
+        btnStart.disabled = false;
+        showError(
+          vi
+            ? 'Không mở được Camera (chưa cấp quyền hoặc thiết bị không có webcam). Bạn có thể bấm "Tải ảnh mặt" để thử AI Face Recognition (Beta).'
+            : 'Could not access camera (permission denied or no webcam). You can tap "Upload Face Photo" to try Beta AI Face Recognition.'
+        );
+      }
+    }
+
+    function emitResult(result) {
+      window.parent.postMessage(
+        {
+          type: 'face_emotion_result',
+          engine: engineMode,
+          ...result,
+        },
+        '*'
+      );
+    }
+
+    async function runScan() {
+      if (!stream || scanning) return;
+      clearError();
+      scanning = true;
+      liveSamples = [];
+      btnScan.disabled = true;
+      scanLine.classList.add('active');
+      liveTag.style.display = 'block';
+      liveTag.textContent = vi
+        ? 'AI Face Recognition (Beta) đang phân tích biểu cảm...'
+        : 'AI Face Recognition (Beta) analyzing expression...';
+
+      await new Promise(r => setTimeout(r, 1250));
+
+      scanning = false;
+      scanLine.classList.remove('active');
+      btnScan.disabled = false;
+
+      let chosen = null;
+      if (liveSamples.length > 0) {
+        // Majority vote by emotionKey
+        const freq = new Map();
+        for (const s of liveSamples) {
+          freq.set(s.emotionKey, (freq.get(s.emotionKey) || 0) + 1);
+        }
+        let bestKey = liveSamples[liveSamples.length - 1].emotionKey;
+        let bestCnt = 0;
+        for (const [k, v] of freq.entries()) {
+          if (v > bestCnt) { bestCnt = v; bestKey = k; }
+        }
+        chosen = liveSamples.find(s => s.emotionKey === bestKey) || liveSamples[0];
+      } else {
+        const fb = analyzeCanvasFallback(video);
+        if (!fb.noFace) chosen = fb;
+      }
+
+      if (!chosen) {
+        showError(
+          vi
+            ? 'Chưa nhận diện rõ khuôn mặt trong khung hình. Hãy điều chỉnh ánh sáng hoặc nhìn thẳng vào camera rồi thử lại.'
+            : 'Face not clearly detected in frame. Adjust lighting or face the camera and try again.'
+        );
+        return;
+      }
+
+      liveTag.textContent = `${chosen.emoji} ${vi ? chosen.labelVi : chosen.labelEn} · ${chosen.score}`;
+      emitResult(chosen);
+    }
+
+    btnStart.addEventListener('click', startCamera);
+    btnScan.addEventListener('click', runScan);
+    btnUpload.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      clearError();
+      stopCamera();
+      const url = URL.createObjectURL(file);
+      photoPreview.src = url;
+      photoPreview.style.display = 'block';
+      placeholder.style.display = 'none';
+      scanLine.classList.add('active');
+      liveTag.style.display = 'block';
+      liveTag.textContent = vi
+        ? 'Đang phân tích biểu cảm từ ảnh (Beta)...'
+        : 'Analyzing expression from photo (Beta)...';
+
+      photoPreview.onload = async () => {
+        await new Promise(r => setTimeout(r, 650));
+        scanLine.classList.remove('active');
+        const est = analyzeCanvasFallback(photoPreview);
+        const finalRes = est.noFace
+          ? {
+              emotionKey: 'Neutral',
+              labelVi: 'Biểu cảm trung tính · Bình thản',
+              labelEn: 'Neutral Expression · Calm',
+              score: 250,
+              emoji: '😌',
+              confidence: 70,
+              summaryVi: 'Ảnh chưa đủ sáng để đọc chi tiết, tạm đánh giá Mức Cao bình thản (250).',
+              summaryEn: 'Lighting was low for fine facial details; estimated Calm (250).',
+            }
+          : est;
+        liveTag.textContent = `${finalRes.emoji} ${vi ? finalRes.labelVi : finalRes.labelEn} · ${finalRes.score}`;
+        emitResult(finalRes);
+      };
+    });
+
+    window.addEventListener('message', (ev) => {
+      if (ev.data && ev.data.type === 'stop_camera') {
+        stopCamera();
+      }
+    });
+    window.addEventListener('beforeunload', stopCamera);
+    window.addEventListener('pagehide', stopCamera);
+  </script>
+</body>
+</html>

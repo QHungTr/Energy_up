@@ -28,6 +28,7 @@ import 'package:angel/screens/settings_screen.dart';
 import 'package:angel/screens/today_screen.dart';
 import 'package:angel/services/api_service.dart';
 import 'package:angel/services/emotion_analyzer.dart';
+import 'package:angel/services/emotion_evaluator.dart';
 import 'package:angel/services/rag_service.dart';
 import 'package:angel/services/voice_service.dart';
 import 'package:angel/state/app_state.dart';
@@ -2724,6 +2725,83 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 120));
     expect(find.text('@hung_99'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'CheckInFlow evaluates custom free-text states (High/Low) and supports Beta AI Face Recognition camera flow',
+      (tester) async {
+    // 1. Unit assertions for CustomEmotionEvaluator (High >= 200 vs Low < 200)
+    final lowEval = CustomEmotionEvaluator.evaluate(
+      'Cực kỳ mệt mỏi, kiệt sức và lo lắng deadline',
+    );
+    expect(lowEval.isHigh, isFalse);
+    expect(lowEval.score, lessThan(200));
+
+    final highEval = CustomEmotionEvaluator.evaluate(
+      'Hôm nay nhẹ lòng, biết ơn và rất vui vẻ',
+    );
+    expect(highEval.isHigh, isTrue);
+    expect(highEval.score, greaterThanOrEqualTo(350));
+
+    final negEval = CustomEmotionEvaluator.evaluate('không vui chút nào');
+    expect(negEval.isHigh, isFalse);
+    expect(negEval.score, lessThan(200));
+
+    // 2. Widget test inside CheckInFlow
+    SharedPreferences.setMockInitialValues(_mockMemberPrefs());
+    final state = AppState(
+      apiService: ApiService(baseUrl: 'https://example.com', client: _noopApiClient()),
+    );
+    await state.load();
+
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(
+          home: CheckInFlow(initialTimeOfDay: 'Morning'),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+
+    // Beta AI Face Recognition card & Custom state input card both visible
+    expect(find.text('Beta · Đang thử nghiệm'), findsOneWidget);
+    expect(find.text('Hoặc tự ghi trạng thái của bạn'), findsOneWidget);
+
+    // Enter custom low-energy state -> immediately rated MỨC THẤP (<= 150)
+    await tester.enterText(
+      find.byType(TextField).first,
+      'Áp lực công việc và hơi lo lắng',
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.textContaining('MỨC THẤP ·'), findsOneWidget);
+
+    // Enter custom high-energy state -> immediately rated MỨC CAO
+    await tester.enterText(
+      find.byType(TextField).first,
+      'Hôm nay nhẹ lòng và vui vẻ',
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.textContaining('MỨC CAO ·'), findsOneWidget);
+
+    // Open Beta AI Face Recognition camera dialog -> scan -> apply
+    await tester.tap(find.text('Quét biểu cảm khuôn mặt · AI Face (Beta)'));
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(find.text('BETA · Đang thử nghiệm'), findsOneWidget);
+    expect(find.text('AI Face Recognition'), findsOneWidget);
+
+    await tester.tap(find.text('Quét biểu cảm (Beta)'));
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(find.text('Mức Cao · 540'), findsOneWidget);
+
+    await tester.tap(find.text('Dùng trạng thái này'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cười rạng rỡ · Niềm vui · Mức Cao (540 · 88%)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
