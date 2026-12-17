@@ -363,6 +363,11 @@ class SettingsScreen extends StatelessWidget {
               _section(
                 vi ? 'Trải nghiệm & Trợ lý AI' : 'Experience & AI Companion',
                 [
+                  _TextSizeSettingsRow(
+                    vi: vi,
+                    currentScale: app.textScale,
+                    onChanged: (v) => app.setTextScale(v),
+                  ),
                   _SettingsSwitchRow(
                     icon: Icons.volume_up_outlined,
                     label: vi
@@ -600,6 +605,111 @@ class _SettingsRow extends StatelessWidget {
             const Icon(Icons.chevron_right, size: 16, color: AppColors.muted3),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _TextSizeSettingsRow extends StatelessWidget {
+  final bool vi;
+  final double currentScale;
+  final ValueChanged<double> onChanged;
+
+  const _TextSizeSettingsRow({
+    required this.vi,
+    required this.currentScale,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final options = <(String, double)>[
+      (vi ? 'Nhỏ' : 'Small', 0.90),
+      (vi ? 'Vừa' : 'Normal', 1.00),
+      (vi ? 'Lớn' : 'Large', 1.12),
+      (vi ? 'Rất lớn' : 'XL', 1.24),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: AppColors.lavender.withOpacity(0.125),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.text_fields_rounded,
+                    size: 18, color: AppColors.lavender),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      vi ? 'Cỡ chữ (Text Size)' : 'Text Size',
+                      style: AppText.sans(size: 14.5, color: AppColors.text),
+                    ),
+                    Text(
+                      vi
+                          ? 'Điều chỉnh kích thước chữ dễ đọc toàn ứng dụng'
+                          : 'Adjust text readability across the app',
+                      style: AppText.sans(size: 11.8, color: AppColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: options.map((opt) {
+              final selected = (currentScale - opt.$2).abs() < 0.04;
+              return Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: GestureDetector(
+                    onTap: () => onChanged(opt.$2),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? AppColors.lavender
+                            : AppColors.canvas.withOpacity(0.85),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: selected
+                              ? AppColors.lavender
+                              : AppColors.lavender.withOpacity(0.22),
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          opt.$1,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.sans(
+                            size: 12,
+                            weight:
+                                selected ? FontWeight.w700 : FontWeight.w500,
+                            color: selected ? Colors.white : AppColors.textSoft,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
       ),
     );
   }

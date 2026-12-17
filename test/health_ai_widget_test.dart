@@ -2934,6 +2934,17 @@ void main() {
     expect(find.text('THÔNG BÁO ĐIỆN THOẠI & MÁY TÍNH'), findsOneWidget);
     expect(find.text('Gửi thử thông báo chào hỏi'), findsOneWidget);
     expect(find.text('Gửi thử thông báo bạn bè năng lượng thấp'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Cỡ chữ (Text Size)'),
+      200,
+      scrollable: settingsScroll,
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('Cỡ chữ (Text Size)'), findsOneWidget);
+    await tester.tap(find.text('Lớn'));
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(state.textScale, closeTo(1.12, 0.01));
     expect(tester.takeException(), isNull);
   });
 }

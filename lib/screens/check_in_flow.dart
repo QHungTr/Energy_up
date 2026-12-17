@@ -560,9 +560,9 @@ class _EmotionStepState extends State<_EmotionStep> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(AppIcons.emotion(e.label),
-                    size: 22,
+                    size: 23,
                     color: selected ? AppColors.text : AppColors.muted),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
                   s.emotionLabel(e.label),
                   maxLines: 1,
@@ -572,15 +572,6 @@ class _EmotionStepState extends State<_EmotionStep> {
                     size: screenW < 390 ? 11.2 : 11.8,
                     weight: selected ? FontWeight.w700 : FontWeight.w500,
                     color: selected ? AppColors.text : AppColors.muted,
-                  ),
-                ),
-                Text(
-                  '${e.baseScore}',
-                  style: AppText.sans(
-                    size: 9.5,
-                    weight: FontWeight.w600,
-                    color: (selected ? AppColors.text : AppColors.muted)
-                        .withOpacity(0.72),
                   ),
                 ),
               ],

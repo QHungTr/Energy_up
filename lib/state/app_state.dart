@@ -47,6 +47,7 @@ class AppState extends ChangeNotifier {
   static const _kDeviceNotificationsEnabled = 'angel.deviceNotificationsEnabled';
   static const _kFriendLowEnergyAlertsEnabled = 'angel.friendLowEnergyAlertsEnabled';
   static const _kLastGreetingSlotKey = 'angel.lastGreetingSlotKey';
+  static const _kTextScale = 'angel.textScale';
 
   SharedPreferences? _prefs;
   late final ApiService _api;
@@ -71,6 +72,7 @@ class AppState extends ChangeNotifier {
   bool _autoEncourageLowFriends = true;
   bool _deviceNotificationsEnabled = true;
   bool _friendLowEnergyAlertsEnabled = true;
+  double _textScale = 1.0;
   String _lastGreetingSlotKey = '';
   final List<AppNotificationItem> _notifications = [];
   AppNotificationItem? _activeBannerNotification;
@@ -132,6 +134,7 @@ class AppState extends ChangeNotifier {
       isAuthenticated ? (_user?.shareScore ?? _shareScoreLocal) : _shareScoreLocal;
   bool get deviceNotificationsEnabled => _deviceNotificationsEnabled;
   bool get friendLowEnergyAlertsEnabled => _friendLowEnergyAlertsEnabled;
+  double get textScale => _textScale;
   String get browserNotificationPermission =>
       BrowserNotificationService.permissionStatus;
   List<AppNotificationItem> get notifications =>
@@ -328,6 +331,7 @@ class AppState extends ChangeNotifier {
         prefs.getBool(_kDeviceNotificationsEnabled) ?? true;
     _friendLowEnergyAlertsEnabled =
         prefs.getBool(_kFriendLowEnergyAlertsEnabled) ?? true;
+    _textScale = (prefs.getDouble(_kTextScale) ?? 1.0).clamp(0.85, 1.30);
     _lastGreetingSlotKey = prefs.getString(_kLastGreetingSlotKey) ?? '';
 
     _token = prefs.getString(_kAuthToken);
@@ -1575,6 +1579,14 @@ class AppState extends ChangeNotifier {
   Future<void> setFriendLowEnergyAlertsEnabled(bool enabled) async {
     _friendLowEnergyAlertsEnabled = enabled;
     await _prefs?.setBool(_kFriendLowEnergyAlertsEnabled, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setTextScale(double scale) async {
+    final clamped = scale.clamp(0.85, 1.30).toDouble();
+    if ((_textScale - clamped).abs() < 0.001) return;
+    _textScale = clamped;
+    await _prefs?.setDouble(_kTextScale, clamped);
     notifyListeners();
   }
 

@@ -39,10 +39,18 @@ class AngelApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final onboarded = context.select<AppState, bool>((a) => a.onboarded);
     final canAccess = context.select<AppState, bool>((a) => a.canAccessApp);
+    final textScale = context.select<AppState, double>((a) => a.textScale);
 
     return MaterialApp(
       title: 'EnergyUp',
       debugShowCheckedModeBanner: false,
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        return MediaQuery(
+          data: media.copyWith(textScaler: TextScaler.linear(textScale)),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       theme: ThemeData(
         useMaterial3: true,
         scaffoldBackgroundColor: AppColors.canvas,
