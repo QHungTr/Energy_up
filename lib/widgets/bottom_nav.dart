@@ -115,6 +115,7 @@ class _BottomNavState extends State<BottomNav> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final s = app.s;
+    final vi = app.lang == Lang.vi;
     final pendingFriends = app.incomingFriendRequests.length;
     final tabs = [
       _Tab(s.navToday, Icons.wb_sunny_outlined, AppColors.lavender,
@@ -127,14 +128,25 @@ class _BottomNavState extends State<BottomNav> {
           const Color(0xFFF5EFE0)),
       _Tab(s.navJourney, Icons.map_outlined, AppColors.lavender2,
           const Color(0xFFF4E6D2)),
-      _Tab(s.navHealthAi, Icons.medical_services_outlined, AppColors.teal,
-          const Color(0xFFE5F0E7)),
+      _Tab(
+        s.navHealthAi,
+        app.isGuest ? Icons.lock_outline_rounded : Icons.medical_services_outlined,
+        AppColors.teal,
+        const Color(0xFFE5F0E7),
+      ),
       _Tab(s.navFriends, Icons.group_outlined, AppColors.teal,
           const Color(0xFFE5F0E7), badgeCount: pendingFriends),
       _Tab(s.navProfile, Icons.person_outline, AppColors.lavender,
           const Color(0xFFF4E6D2)),
       _Tab(s.navSettings, Icons.settings_outlined, AppColors.gold,
           const Color(0xFFF5EFE0)),
+      if (app.isAdmin)
+        _Tab(
+          'Admin',
+          Icons.admin_panel_settings_outlined,
+          AppColors.lavender2,
+          const Color(0xFFEEE6F8),
+        ),
     ];
 
     final media = MediaQuery.of(context);
@@ -536,14 +548,25 @@ class DesktopNavSidebar extends StatelessWidget {
           const Color(0xFFF5EFE0)),
       _Tab(s.navJourney, Icons.map_outlined, AppColors.lavender2,
           const Color(0xFFF4E6D2)),
-      _Tab(s.navHealthAi, Icons.medical_services_outlined, AppColors.teal,
-          const Color(0xFFE5F0E7)),
+      _Tab(
+        s.navHealthAi,
+        app.isGuest ? Icons.lock_outline_rounded : Icons.medical_services_outlined,
+        AppColors.teal,
+        const Color(0xFFE5F0E7),
+      ),
       _Tab(s.navFriends, Icons.group_outlined, AppColors.teal,
           const Color(0xFFE5F0E7), badgeCount: pendingFriends),
       _Tab(s.navProfile, Icons.person_outline, AppColors.lavender,
           const Color(0xFFF4E6D2)),
       _Tab(s.navSettings, Icons.settings_outlined, AppColors.gold,
           const Color(0xFFF5EFE0)),
+      if (app.isAdmin)
+        _Tab(
+          vi ? 'Quản trị (Admin)' : 'Admin Dashboard',
+          Icons.admin_panel_settings_outlined,
+          AppColors.lavender2,
+          const Color(0xFFEEE6F8),
+        ),
     ];
 
     return Container(
@@ -732,7 +755,9 @@ class DesktopNavSidebar extends StatelessWidget {
                         Text(
                           isGuest
                               ? (vi ? 'Chế độ Khách' : 'Guest Mode')
-                              : (vi ? 'Hồ sơ cá nhân' : 'Profile'),
+                              : (app.isAdmin
+                                  ? (vi ? 'Quản trị viên' : 'Administrator')
+                                  : (vi ? 'Hồ sơ cá nhân' : 'Profile')),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style:

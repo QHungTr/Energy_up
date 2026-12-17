@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import '../models/admin_models.dart';
 import '../models/auth_user.dart';
 import '../models/chat_conversation.dart';
 import '../models/check_in.dart';
@@ -132,22 +133,33 @@ class ApiService {
     );
   }
 
-  /// Registers with email + password; backend sends a verification link to the email.
+  /// Registers with username + fullName + email + password; backend sends a verification link.
   Future<EmailRegisterResult> register({
     required String name,
+    String? username,
+    String? fullName,
     String? firstName,
     required String email,
     required String password,
     required String lang,
   }) async {
+    final resolvedFullName =
+        (fullName != null && fullName.trim().isNotEmpty) ? fullName.trim() : name.trim();
+    final resolvedUsername =
+        (username != null && username.trim().isNotEmpty)
+            ? username.trim()
+            : ((firstName != null && firstName.trim().isNotEmpty)
+                ? firstName.trim()
+                : resolvedFullName);
     final data = await _request(
       () => _client.post(
         _uri('/api/auth/register'),
         headers: _headers(),
         body: jsonEncode({
-          'name': name,
-          if (firstName != null && firstName.trim().isNotEmpty)
-            'firstName': firstName.trim(),
+          'name': resolvedFullName,
+          'fullName': resolvedFullName,
+          'username': resolvedUsername,
+          'firstName': resolvedUsername,
           'email': email,
           'password': password,
           'lang': lang,
@@ -219,12 +231,15 @@ class ApiService {
     required String email,
     required String password,
   }) async {
+    final id = email.trim();
     final data = await _request(
       () => _client.post(
         _uri('/api/auth/login'),
         headers: _headers(),
         body: jsonEncode({
-          'email': email,
+          'identifier': id,
+          'email': id,
+          'username': id,
           'password': password,
         }),
       ),
@@ -294,6 +309,8 @@ class ApiService {
   Future<AuthUser> updateProfile(
     String token, {
     String? name,
+    String? username,
+    String? fullName,
     String? firstName,
     String? lang,
     String? avatar,
@@ -305,6 +322,8 @@ class ApiService {
         headers: _headers(token),
         body: jsonEncode({
           if (name != null) 'name': name,
+          if (fullName != null) 'fullName': fullName,
+          if (username != null) 'username': username,
           if (firstName != null) 'firstName': firstName,
           if (lang != null) 'lang': lang,
           if (avatar != null) 'avatar': avatar,
@@ -631,6 +650,91 @@ class ApiService {
       ),
     );
     return PetNurtureResult.fromJson(data);
+  }
+
+  // ---- Admin Dashboard & Test Lab APIs ----
+
+  Future<AdminOverview> fetchAdminOverview(
+    String token, {
+    required String today,
+  }) async {
+    final data = await _request(
+      () => _client.get(
+        _uri('/api/admin/overview?today=${Uri.encodeQueryComponent(today)}'),
+        headers: _headers(token),
+      ),
+    );
+    return AdminOverview.fromJson(data);
+  }
+
+  Future<AuthUser> adminUpdateUser(
+    String token,
+    String userId, {
+    String? role,
+    bool? emailVerified,
+    String? username,
+    String? fullName,
+  }) async {
+    final data = await _request(
+      () => _client.patch(
+        _uri('/api/admin/users/${Uri.encodeComponent(userId)}'),
+        headers: _headers(token),
+        body: jsonEncode({
+          if (role != null) 'role': role,
+          if (emailVerified != null) 'emailVerified': emailVerified,
+          if (username != null) 'username': username,
+          if (fullName != null) 'fullName': fullName,
+        }),
+      ),
+    );
+    return AuthUser.fromJson(data['user'] as Map<String, dynamic>);
+  }
+
+  Future<void> adminDeleteUser(String token, String userId) async {
+    await _request(
+      () => _client.delete(
+        _uri('/api/admin/users/${Uri.encodeComponent(userId)}'),
+        headers: _headers(token),
+      ),
+    );
+  }
+
+  Future<CheckIn?> adminSetTestScore(
+    String token, {
+    String? userId,
+    required int score,
+    required String today,
+    bool clearToday = true,
+  }) async {
+    final data = await _request(
+      () => _client.post(
+        _uri('/api/admin/test/set-score'),
+        headers: _headers(token),
+        body: jsonEncode({
+          if (userId != null && userId.isNotEmpty) 'userId': userId,
+          'score': score,
+          'today': today,
+          'clearToday': clearToday,
+        }),
+      ),
+    );
+    if (data['checkIn'] is Map<String, dynamic>) {
+      return CheckIn.fromJson(data['checkIn'] as Map<String, dynamic>);
+    }
+    return null;
+  }
+
+  Future<void> adminSeedDemo(
+    String token, {
+    required String today,
+  }) async {
+    await _request(
+      () => _client.post(
+        _uri('/api/admin/test/seed-demo'),
+        headers: _headers(token),
+        body: jsonEncode({'today': today}),
+      ),
+    );
   }
 
   CloudData _parseCloudData(Map<String, dynamic> data) {

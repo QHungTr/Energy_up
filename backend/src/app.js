@@ -6,6 +6,8 @@ const mongoose = require('mongoose');
 const authRoutes = require('./routes/auth');
 const friendsRoutes = require('./routes/friends');
 const syncRoutes = require('./routes/sync');
+const adminRoutes = require('./routes/admin');
+const { ensureDefaultAdmin } = require('./services/adminSeed');
 
 let connectPromise = null;
 
@@ -20,6 +22,12 @@ async function connectDb() {
   if (!connectPromise) {
     connectPromise = mongoose
       .connect(uri, { serverSelectionTimeoutMS: 8000 })
+      .then(async (conn) => {
+        await ensureDefaultAdmin().catch((e) => {
+          console.error('[EnergyUp Admin Seed]', e.message);
+        });
+        return conn;
+      })
       .catch((err) => {
         connectPromise = null;
         throw err;
@@ -40,7 +48,16 @@ function createApp() {
       ok: true,
       dbState:
         mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
-      features: ['friends', 'avatar', 'shareScore', 'pet', 'petGroups', 'encouragements'],
+      features: [
+        'friends',
+        'avatar',
+        'shareScore',
+        'pet',
+        'petGroups',
+        'encouragements',
+        'usernameAuth',
+        'admin',
+      ],
     });
   };
 
@@ -49,6 +66,7 @@ function createApp() {
 
   app.use('/api/auth', authRoutes);
   app.use('/api/friends', friendsRoutes);
+  app.use('/api/admin', adminRoutes);
   app.use('/api', syncRoutes);
 
   // 404 fallback

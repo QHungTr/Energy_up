@@ -227,6 +227,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       if (!mounted) return;
       final preview = created?.message ??
           AppState.buildLifeLovingEncouragement(
+            friendUsername: friend.username,
             friendName: friend.name,
             friendFirstName: friend.firstName,
             kind: kind,
@@ -238,8 +239,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
           duration: const Duration(seconds: 4),
           content: Text(
             vi
-                ? 'Đã gửi lời ${kind == 'comfort' ? 'an ủi' : 'cổ vũ'} tới ${friend.name}: “$preview”'
-                : 'Sent ${kind == 'comfort' ? 'comfort' : 'cheer'} to ${friend.name}: "$preview"',
+                ? 'Đã gửi lời ${kind == 'comfort' ? 'an ủi' : 'cổ vũ'} tới ${friend.callName}: “$preview”'
+                : 'Sent ${kind == 'comfort' ? 'comfort' : 'cheer'} to ${friend.callName}: "$preview"',
           ),
         ),
       );

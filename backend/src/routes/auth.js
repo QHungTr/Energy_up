@@ -6,11 +6,16 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const VerificationToken = require('../models/VerificationToken');
 const { requireAuth } = require('../middleware/auth');
+const { ensureDefaultAdmin } = require('../services/adminSeed');
 const {
   normalizePhone,
   sendEmailVerificationLink,
   sendSmsOtp,
 } = require('../services/notifier');
+
+function escapeRegex(raw) {
+  return String(raw || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
 
 const router = express.Router();
 
@@ -87,17 +92,23 @@ function renderVerifyHtml({ ok, title, message }) {
 </html>`;
 }
 
-// POST /api/auth/register (Email + Password -> sends verification link)
+// POST /api/auth/register (Username + Full name + Email + Password -> sends verification link)
 router.post('/register', async (req, res, next) => {
   try {
-    const name = String(req.body.name || '').trim();
-    const firstName = String(req.body.firstName || '').trim().slice(0, 40);
+    const fullName = String(req.body.fullName || req.body.name || '').trim().slice(0, 80);
+    const username = String(req.body.username || req.body.firstName || fullName)
+      .trim()
+      .slice(0, 40);
+    const usernameLower = username.toLowerCase();
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
     const lang = req.body.lang === 'en' ? 'en' : 'vi';
 
-    if (!name || name.length < 2) {
-      return res.status(400).json({ error: 'Name must be at least 2 characters' });
+    if (!username || username.length < 2) {
+      return res.status(400).json({ error: 'Username must be at least 2 characters' });
+    }
+    if (!fullName || fullName.length < 2) {
+      return res.status(400).json({ error: 'Full name must be at least 2 characters' });
     }
     if (!EMAIL_RE.test(email)) {
       return res.status(400).json({ error: 'Invalid email address' });
@@ -123,10 +134,18 @@ router.post('/register', async (req, res, next) => {
       return res.status(409).json({ error: 'Email is already registered' });
     }
 
+    const usernameClash = await User.findOne({ usernameLower }).lean();
+    if (usernameClash) {
+      return res.status(409).json({ error: 'Username is already taken' });
+    }
+
     const passwordHash = await bcrypt.hash(password, 10);
     const user = await User.create({
-      name,
-      firstName,
+      name: fullName,
+      fullName,
+      username,
+      usernameLower,
+      firstName: username,
       email,
       passwordHash,
       emailVerified: false,
@@ -254,27 +273,40 @@ router.post('/resend-verification', async (req, res, next) => {
   }
 });
 
-// POST /api/auth/login (Email + Password)
+// POST /api/auth/login (Username or Email + Password)
 router.post('/login', async (req, res, next) => {
   try {
-    const email = String(req.body.email || '').trim().toLowerCase();
+    await ensureDefaultAdmin().catch(() => {});
+
+    const rawId = String(
+      req.body.identifier || req.body.username || req.body.email || ''
+    ).trim();
+    const lowerId = rawId.toLowerCase();
     const password = String(req.body.password || '');
 
-    if (!EMAIL_RE.test(email) || !password) {
-      return res.status(400).json({ error: 'Email and password are required' });
+    if (!rawId || !password) {
+      return res.status(400).json({ error: 'Username or email and password are required' });
     }
 
-    const user = await User.findOne({ email });
+    const exactNameRx = new RegExp(`^${escapeRegex(rawId)}$`, 'i');
+    const user = await User.findOne({
+      $or: [
+        { email: lowerId },
+        { usernameLower: lowerId },
+        { username: exactNameRx },
+        { name: exactNameRx },
+      ],
+    });
     if (!user || !user.passwordHash) {
-      return res.status(401).json({ error: 'Invalid email or password' });
+      return res.status(401).json({ error: 'Invalid username/email or password' });
     }
 
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) {
-      return res.status(401).json({ error: 'Invalid email or password' });
+      return res.status(401).json({ error: 'Invalid username/email or password' });
     }
 
-    if (!user.emailVerified) {
+    if (!user.emailVerified && user.role !== 'admin') {
       return res.status(403).json({
         error: 'Email not verified. Please click the verification link sent to your email.',
         code: 'EMAIL_NOT_VERIFIED',
@@ -430,10 +462,30 @@ router.get('/me', requireAuth, async (req, res, next) => {
 router.patch('/me', requireAuth, async (req, res, next) => {
   try {
     const updates = {};
-    if (typeof req.body.name === 'string' && req.body.name.trim().length >= 2) {
-      updates.name = req.body.name.trim();
+    const incomingFullName =
+      typeof req.body.fullName === 'string' && req.body.fullName.trim().length >= 2
+        ? req.body.fullName.trim().slice(0, 80)
+        : typeof req.body.name === 'string' && req.body.name.trim().length >= 2
+          ? req.body.name.trim().slice(0, 80)
+          : null;
+    if (incomingFullName) {
+      updates.fullName = incomingFullName;
+      updates.name = incomingFullName;
     }
-    if (typeof req.body.firstName === 'string') {
+    if (typeof req.body.username === 'string' && req.body.username.trim().length >= 2) {
+      const cleanUsername = req.body.username.trim().slice(0, 40);
+      const cleanLower = cleanUsername.toLowerCase();
+      const clash = await User.findOne({
+        usernameLower: cleanLower,
+        _id: { $ne: req.userId },
+      }).lean();
+      if (clash) {
+        return res.status(409).json({ error: 'Username is already taken' });
+      }
+      updates.username = cleanUsername;
+      updates.usernameLower = cleanLower;
+      updates.firstName = cleanUsername;
+    } else if (typeof req.body.firstName === 'string') {
       updates.firstName = req.body.firstName.trim().slice(0, 40);
     }
     if (req.body.lang === 'en' || req.body.lang === 'vi') {

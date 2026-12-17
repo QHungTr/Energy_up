@@ -8,11 +8,37 @@ const userSchema = new mongoose.Schema(
       trim: true,
       maxlength: 80,
     },
+    fullName: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 80,
+    },
+    username: {
+      type: String,
+      default: '',
+      trim: true,
+      maxlength: 40,
+    },
+    usernameLower: {
+      type: String,
+      unique: true,
+      sparse: true,
+      lowercase: true,
+      trim: true,
+      index: true,
+    },
     firstName: {
       type: String,
       default: '',
       trim: true,
       maxlength: 40,
+    },
+    role: {
+      type: String,
+      enum: ['user', 'admin'],
+      default: 'user',
+      index: true,
     },
     email: {
       type: String,
@@ -71,11 +97,31 @@ userSchema.methods.getFriendCode = function getFriendCode() {
   return `EU-${this._id.toString().slice(-6).toUpperCase()}`;
 };
 
+userSchema.methods.getUsername = function getUsername() {
+  if (this.username && String(this.username).trim()) {
+    return String(this.username).trim();
+  }
+  if (this.firstName && String(this.firstName).trim()) {
+    return String(this.firstName).trim();
+  }
+  return String(this.name || '').trim();
+};
+
+userSchema.methods.getFullName = function getFullName() {
+  if (this.fullName && String(this.fullName).trim()) {
+    return String(this.fullName).trim();
+  }
+  return String(this.name || '').trim();
+};
+
 userSchema.methods.toSafeJSON = function toSafeJSON() {
   return {
     id: this._id.toString(),
-    name: this.name,
+    name: this.getFullName(),
+    fullName: this.getFullName(),
+    username: this.getUsername(),
     firstName: this.firstName || '',
+    role: this.role === 'admin' ? 'admin' : 'user',
     email: this.email || null,
     phone: this.phone || null,
     emailVerified: Boolean(this.emailVerified),

@@ -275,16 +275,36 @@ async function getAcceptedFriendIdSet(userId) {
   return set;
 }
 
+function getUsername(userDoc) {
+  if (userDoc?.username && String(userDoc.username).trim()) {
+    return String(userDoc.username).trim();
+  }
+  if (userDoc?.firstName && String(userDoc.firstName).trim()) {
+    return String(userDoc.firstName).trim();
+  }
+  return String(userDoc?.name || '').trim();
+}
+
+function getFullName(userDoc) {
+  if (userDoc?.fullName && String(userDoc.fullName).trim()) {
+    return String(userDoc.fullName).trim();
+  }
+  return String(userDoc?.name || '').trim();
+}
+
 function buildLifeLovingMessage({
   kind,
+  recipientUsername,
   recipientName,
   recipientFirstName,
   score,
   lang = 'vi',
 }) {
-  const cleanFirst = String(recipientFirstName || '').trim();
-  const cleanFull = String(recipientName || '').trim();
-  const callName = cleanFirst || cleanFull || (lang === 'en' ? 'friend' : 'bạn');
+  const callName =
+    String(recipientUsername || '').trim() ||
+    String(recipientFirstName || '').trim() ||
+    String(recipientName || '').trim() ||
+    (lang === 'en' ? 'friend' : 'bạn');
   const low = typeof score === 'number' && score > 0 && score < 200;
 
   if (lang === 'en') {
@@ -318,7 +338,9 @@ function toPublicFriendJson(
   return {
     id: userDoc._id.toString(),
     friendshipId,
-    name: userDoc.name,
+    name: getFullName(userDoc),
+    fullName: getFullName(userDoc),
+    username: getUsername(userDoc),
     firstName: userDoc.firstName || '',
     avatar: userDoc.avatar || '',
     friendCode: getFriendCode(userDoc),
@@ -370,7 +392,7 @@ router.get('/', requireAuth, async (req, res, next) => {
 
     const otherUsers = otherIds.length
       ? await User.find({ _id: { $in: otherIds } })
-          .select('name firstName avatar friendCode shareScore lang')
+          .select('name fullName username firstName avatar friendCode shareScore lang')
           .lean()
       : [];
     const userMap = new Map(otherUsers.map((u) => [String(u._id), u]));
@@ -473,9 +495,9 @@ router.get('/', requireAuth, async (req, res, next) => {
         friendshipId: String(e.friendshipId),
         senderId: String(e.senderId),
         recipientId: String(e.recipientId),
-        senderName: isMine ? me.name : (other?.name || 'Bạn bè'),
+        senderName: isMine ? getUsername(me) : (getUsername(other) || 'Bạn bè'),
         senderAvatar: isMine ? (me.avatar || '') : (other?.avatar || ''),
-        recipientName: isMine ? (other?.name || 'Bạn bè') : me.name,
+        recipientName: isMine ? (getUsername(other) || 'Bạn bè') : getUsername(me),
         friendCode: other ? getFriendCode(other) : '',
         kind: e.kind || 'cheer',
         message: e.message,
@@ -500,7 +522,7 @@ router.get('/', requireAuth, async (req, res, next) => {
     if (extraGroupUserIds.length > 0) {
       const [extraUsers, extraStats] = await Promise.all([
         User.find({ _id: { $in: extraGroupUserIds } })
-          .select('name firstName avatar friendCode shareScore lang')
+          .select('name fullName username firstName avatar friendCode shareScore lang')
           .lean(),
         buildStatsMap(extraGroupUserIds, todayStr),
       ]);
@@ -950,8 +972,8 @@ router.post('/encourage', requireAuth, async (req, res, next) => {
     }
 
     const [sender, recipient, statsMap] = await Promise.all([
-      User.findById(req.userId).select('name firstName avatar lang').lean(),
-      User.findById(String(friendUserId)).select('name firstName avatar friendCode lang').lean(),
+      User.findById(req.userId).select('name fullName username firstName avatar lang').lean(),
+      User.findById(String(friendUserId)).select('name fullName username firstName avatar friendCode lang').lean(),
       buildStatsMap([friendUserId], todayStr),
     ]);
     if (!recipient) return res.status(404).json({ error: 'Friend not found' });
@@ -964,7 +986,8 @@ router.post('/encourage', requireAuth, async (req, res, next) => {
       customMsg ||
       buildLifeLovingMessage({
         kind: cleanKind,
-        recipientName: recipient.name,
+        recipientUsername: getUsername(recipient),
+        recipientName: getFullName(recipient),
         recipientFirstName: recipient.firstName,
         score: rScore,
         lang: sender?.lang === 'en' ? 'en' : 'vi',
@@ -982,9 +1005,9 @@ router.post('/encourage', requireAuth, async (req, res, next) => {
             friendshipId: String(existingAuto.friendshipId),
             senderId: String(existingAuto.senderId),
             recipientId: String(existingAuto.recipientId),
-            senderName: sender?.name || '',
+            senderName: getUsername(sender) || '',
             senderAvatar: sender?.avatar || '',
-            recipientName: recipient.name,
+            recipientName: getUsername(recipient),
             friendCode: getFriendCode(recipient),
             kind: existingAuto.kind,
             message: existingAuto.message,
@@ -1018,9 +1041,9 @@ router.post('/encourage', requireAuth, async (req, res, next) => {
         friendshipId: link._id.toString(),
         senderId: String(req.userId),
         recipientId: recipient._id.toString(),
-        senderName: sender?.name || '',
+        senderName: getUsername(sender) || '',
         senderAvatar: sender?.avatar || '',
-        recipientName: recipient.name,
+        recipientName: getUsername(recipient),
         friendCode: getFriendCode(recipient),
         kind: doc.kind,
         message: doc.message,
@@ -1055,6 +1078,8 @@ router.get('/search', requireAuth, async (req, res, next) => {
     const candidates = await User.find({
       _id: { $ne: myObjId },
       $or: [
+        { username: rx },
+        { fullName: rx },
         { name: rx },
         { email: rx },
         { phone: rx },
@@ -1062,13 +1087,13 @@ router.get('/search', requireAuth, async (req, res, next) => {
       ],
     })
       .limit(20)
-      .select('name firstName avatar friendCode shareScore')
+      .select('name fullName username firstName avatar friendCode shareScore')
       .lean();
 
     if (candidates.length < 10 && /^[0-9A-F]{4,6}$/.test(codeQuery)) {
       const allUsers = await User.find({ _id: { $ne: myObjId } })
         .limit(150)
-        .select('name firstName avatar friendCode shareScore')
+        .select('name fullName username firstName avatar friendCode shareScore')
         .lean();
       const existingSet = new Set(candidates.map((c) => String(c._id)));
       for (const u of allUsers) {
@@ -1136,6 +1161,7 @@ router.post('/request', requireAuth, async (req, res, next) => {
         $or: [
           ...(mongoose.Types.ObjectId.isValid(raw) ? [{ _id: raw }] : []),
           { email: emailRx },
+          { usernameLower: raw.toLowerCase() },
           { phone: raw },
           { friendCode: upper },
           { friendCode: withPrefix },

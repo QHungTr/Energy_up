@@ -13,6 +13,7 @@ import 'package:angel/i18n/strings.dart';
 import 'package:angel/models/chat_conversation.dart';
 import 'package:angel/models/check_in.dart';
 import 'package:angel/models/hawkins.dart';
+import 'package:angel/screens/admin_dashboard_screen.dart';
 import 'package:angel/screens/auth_screen.dart';
 import 'package:angel/screens/check_in_flow.dart';
 import 'package:angel/screens/energy_screen.dart';
@@ -148,8 +149,10 @@ void main() {
   testWidgets(
       'HealthAiScreen shows Your Doctor voice-first mode, custom naming, chat reveal, and EN/VI toggle',
       (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final state = AppState();
+    SharedPreferences.setMockInitialValues(_mockMemberPrefs());
+    final state = AppState(
+      apiService: ApiService(baseUrl: 'https://example.com', client: _noopApiClient()),
+    );
     await state.load();
 
     tester.view.physicalSize = const Size(411, 914);
@@ -226,10 +229,11 @@ void main() {
 
   testWidgets('All core screens and HealthAi modes fit cleanly on small mobile (360x640) without overflow',
       (tester) async {
-    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
-    final state = AppState();
+    SharedPreferences.setMockInitialValues(_mockMemberPrefs());
+    final state = AppState(
+      apiService: ApiService(baseUrl: 'https://example.com', client: _noopApiClient()),
+    );
     await state.load();
-    await state.continueAsGuest();
 
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1.0;
@@ -304,10 +308,11 @@ void main() {
 
   testWidgets('Desktop PC layout (1280x800) shows framed sidebar & split studio cleanly without overflow',
       (tester) async {
-    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
-    final state = AppState();
+    SharedPreferences.setMockInitialValues(_mockMemberPrefs());
+    final state = AppState(
+      apiService: ApiService(baseUrl: 'https://example.com', client: _noopApiClient()),
+    );
     await state.load();
-    await state.continueAsGuest();
 
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -983,10 +988,11 @@ void main() {
     expect(stripped.text, 'Mình mừng cho bạn lắm!');
     expect(stripped.emote, 'dance');
 
-    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
-    final state = AppState();
+    SharedPreferences.setMockInitialValues(_mockMemberPrefs());
+    final state = AppState(
+      apiService: ApiService(baseUrl: 'https://example.com', client: _noopApiClient()),
+    );
     await state.load();
-    await state.continueAsGuest();
 
     // Seed prior conversation history to verify mining
     await state.appendAiChatTurn(
@@ -1047,10 +1053,11 @@ void main() {
   testWidgets(
       '1-tap hands-free mic auto-resumes across turns & turns off after 15s silence; CompanionPersona evolves',
       (tester) async {
-    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
-    final state = AppState();
+    SharedPreferences.setMockInitialValues(_mockMemberPrefs());
+    final state = AppState(
+      apiService: ApiService(baseUrl: 'https://example.com', client: _noopApiClient()),
+    );
     await state.load();
-    await state.continueAsGuest();
 
     expect(state.companionPersona.turnsLearned, 0);
     await state.learnFromCompanionTurn(
@@ -1391,10 +1398,11 @@ void main() {
   testWidgets(
       'HealthAiScreen history hides internal MongoDB terminology and AvatarCropDialog crops/adjusts photo cleanly',
       (tester) async {
-    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
-    final state = AppState();
+    SharedPreferences.setMockInitialValues(_mockMemberPrefs());
+    final state = AppState(
+      apiService: ApiService(baseUrl: 'https://example.com', client: _noopApiClient()),
+    );
     await state.load();
-    await state.continueAsGuest();
 
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
@@ -1414,7 +1422,7 @@ void main() {
     }
     expect(find.text('Lịch sử trò chuyện AI'), findsOneWidget);
     expect(find.textContaining('MongoDB'), findsNothing);
-    expect(find.text('Lưu trên thiết bị · Đăng nhập để đồng bộ'), findsOneWidget);
+    expect(find.text('Đã đồng bộ lịch sử theo từng cuộc trò chuyện'), findsOneWidget);
     Navigator.of(tester.element(find.text('Lịch sử trò chuyện AI'))).pop();
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -2125,10 +2133,12 @@ void main() {
     final todayStr =
         '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
 
-    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
-    final state = AppState();
+    SharedPreferences.setMockInitialValues(_mockMemberPrefs());
+    final state = AppState(
+      apiService: ApiService(baseUrl: 'https://example.com', client: _noopApiClient()),
+    );
     await state.load();
-    await state.continueAsGuest();
+    await tester.pump(const Duration(milliseconds: 50));
     await state.addCheckIn(
       CheckIn(
         id: 'low-msg-bubble-1',
@@ -2454,7 +2464,322 @@ void main() {
     expect(nurturedGroup, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'Guest cannot use AI tab; Auth asks Username & Full name; Encouragement shows Username only; Admin Dashboard manages & tests cleanly',
+      (tester) async {
+    // 1. Encouragement strictly uses Username (never Full name)
+    final usernameOnlyComfort = AppState.buildLifeLovingEncouragement(
+      friendUsername: 'hung_99',
+      friendName: 'Trần Quang Hưng',
+      kind: 'comfort',
+      vi: true,
+      score: 120,
+      variant: 0,
+    );
+    expect(usernameOnlyComfort, contains('hung_99 ơi'));
+    expect(usernameOnlyComfort, isNot(contains('Trần Quang Hưng')));
+
+    // 2. Guest Mode is blocked from HealthAiScreen and does not show ChibiMessengerBubble
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final guestState = AppState();
+    await guestState.load();
+    await guestState.continueAsGuest();
+
+    tester.view.physicalSize = const Size(1280, 860);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: guestState,
+        child: const MaterialApp(home: Scaffold(body: HealthAiScreen())),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('Trợ lý AI chỉ dành cho thành viên'), findsOneWidget);
+    expect(find.text('Đăng nhập / Tạo tài khoản'), findsOneWidget);
+    expect(find.byType(Chibi3dView), findsNothing);
+
+    // 3. AuthScreen Register tab asks Username and Full name
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: guestState,
+        child: const MaterialApp(home: AuthScreen()),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('Tên người dùng (Username) hoặc Email'), findsOneWidget);
+    await tester.tap(find.text('Đăng ký').first);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('Tên người dùng (Username)'), findsOneWidget);
+    expect(find.text('Họ và tên (Full name)'), findsOneWidget);
+
+    // 4. Admin Dashboard appears for admin role and runs Test Lab actions
+    final jsonHeaders = {'content-type': 'application/json; charset=utf-8'};
+    var setScoreCalled = false;
+    var seedDemoCalled = false;
+
+    final adminClient = MockClient((req) async {
+      if (req.url.path == '/api/auth/me') {
+        return http.Response(
+          jsonEncode({
+            'user': {
+              'id': 'u-admin',
+              'name': 'EnergyUp Administrator',
+              'fullName': 'EnergyUp Administrator',
+              'username': 'admin',
+              'role': 'admin',
+              'email': 'admin@energyup.app',
+              'emailVerified': true,
+              'lang': 'vi',
+              'friendCode': 'EU-ADMIN1',
+            },
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/admin/overview') {
+        return http.Response(
+          jsonEncode({
+            'stats': {
+              'totalUsers': 4,
+              'verifiedUsers': 3,
+              'adminUsers': 1,
+              'newUsersToday': 1,
+              'totalCheckIns': 18,
+              'todayCheckIns': 5,
+              'avgScoreAll': 420,
+              'avgScoreToday': setScoreCalled ? 1000 : 540,
+              'totalConversations': 6,
+              'totalFriendships': 2,
+              'totalPetGroups': 1,
+              'totalEncouragements': 3,
+            },
+            'auraDistribution': {
+              'under200': 1,
+              'tier200': 1,
+              'tier350': 0,
+              'tier500': 1,
+              'tier700': 0,
+              'tier1000': setScoreCalled ? 1 : 0,
+            },
+            'users': [
+              {
+                'id': 'u-admin',
+                'username': 'admin',
+                'fullName': 'EnergyUp Administrator',
+                'email': 'admin@energyup.app',
+                'role': 'admin',
+                'emailVerified': true,
+                'friendCode': 'EU-ADMIN1',
+                'totalCheckIns': 5,
+                'todayAverageScore': setScoreCalled ? 1000 : 540,
+              },
+              {
+                'id': 'u-user1',
+                'username': 'hung_99',
+                'fullName': 'Trần Quang Hưng',
+                'email': 'hung@example.com',
+                'role': 'user',
+                'emailVerified': false,
+                'friendCode': 'EU-123C56',
+                'totalCheckIns': 2,
+                'todayAverageScore': 150,
+              },
+            ],
+            'petGroups': [
+              {
+                'id': 'pg-demo',
+                'name': 'Biệt đội Test EnergyUp',
+                'xp': 260,
+                'memberCount': 3,
+                'dualFedDays': 5,
+                'members': ['admin', 'linh_sunny', 'minh_chill'],
+              },
+            ],
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/admin/test/set-score' && req.method == 'POST') {
+        setScoreCalled = true;
+        return http.Response(
+          jsonEncode({
+            'ok': true,
+            'score': 1000,
+            'checkIn': {
+              'id': 'admin-test-1000',
+              'date': '2026-12-17',
+              'time': '10:00',
+              'timeOfDay': 'Morning',
+              'emotion': 'Thuần thức',
+              'emotionEmoji': '✨',
+              'score': 1000,
+              'triggers': ['Admin Test'],
+              'reflection': 'Admin Test Lab score: 1000',
+            },
+          }),
+          201,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/admin/test/seed-demo' && req.method == 'POST') {
+        seedDemoCalled = true;
+        return http.Response(
+          jsonEncode({'ok': true, 'petGroupId': 'pg-demo'}),
+          201,
+          headers: jsonHeaders,
+        );
+      }
+      if (req.url.path == '/api/friends') {
+        return http.Response(
+          jsonEncode({
+            'friends': [],
+            'incomingRequests': [],
+            'outgoingRequests': [],
+            'encouragements': [],
+            'petGroups': [],
+          }),
+          200,
+          headers: jsonHeaders,
+        );
+      }
+      return http.Response(
+        jsonEncode({'checkIns': [], 'dailyReflections': {}, 'chatConversations': []}),
+        200,
+        headers: jsonHeaders,
+      );
+    });
+
+    SharedPreferences.setMockInitialValues({
+      'angel-onboarded-v1': true,
+      'angel.authToken': 'jwt-admin',
+      'angel.authUser': jsonEncode({
+        'id': 'u-admin',
+        'name': 'EnergyUp Administrator',
+        'fullName': 'EnergyUp Administrator',
+        'username': 'admin',
+        'role': 'admin',
+        'email': 'admin@energyup.app',
+        'emailVerified': true,
+        'lang': 'vi',
+        'friendCode': 'EU-ADMIN1',
+      }),
+    });
+    final adminState = AppState(
+      apiService: ApiService(baseUrl: 'https://example.com', client: adminClient),
+    );
+    await adminState.load();
+    expect(adminState.isAdmin, isTrue);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: adminState,
+        child: const MaterialApp(home: HomeShell()),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 140));
+
+    expect(find.text('Quản trị (Admin)'), findsOneWidget);
+    await tester.tap(find.text('Quản trị (Admin)'));
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pump(const Duration(milliseconds: 260));
+
+    expect(find.byType(AdminDashboardScreen), findsOneWidget);
+    expect(find.text('Dashboard Quản trị & Test'), findsOneWidget);
+
+    final adminScrollable = find
+        .descendant(
+          of: find.byType(AdminDashboardScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('1000 (Đỉnh cao)'),
+      250,
+      scrollable: adminScrollable,
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.tap(find.text('1000 (Đỉnh cao)'));
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(setScoreCalled, isTrue);
+
+    await tester.scrollUntilVisible(
+      find.text('Tạo nhanh Bạn bè Demo & Nhóm Pet để Test'),
+      250,
+      scrollable: adminScrollable,
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    await tester.tap(find.text('Tạo nhanh Bạn bè Demo & Nhóm Pet để Test'));
+    await tester.pump(const Duration(milliseconds: 260));
+    expect(seedDemoCalled, isTrue);
+
+    await tester.scrollUntilVisible(
+      find.text('@hung_99'),
+      250,
+      scrollable: adminScrollable,
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('@hung_99'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
+
+Map<String, Object> _mockMemberPrefs() => {
+      'angel-onboarded-v1': true,
+      'angel.authToken': 'jwt-member-test',
+      'angel.authUser': jsonEncode({
+        'id': 'u-member',
+        'name': 'Trần Quang Hưng',
+        'fullName': 'Trần Quang Hưng',
+        'username': 'hung',
+        'role': 'user',
+        'email': 'hung@example.com',
+        'emailVerified': true,
+        'lang': 'vi',
+        'friendCode': 'EU-123C56',
+      }),
+    };
+
+MockClient _noopApiClient() => MockClient((req) async {
+      final headers = {'content-type': 'application/json; charset=utf-8'};
+      if (req.url.path == '/api/auth/me') {
+        return http.Response(
+          jsonEncode({
+            'user': {
+              'id': 'u-member',
+              'name': 'Trần Quang Hưng',
+              'fullName': 'Trần Quang Hưng',
+              'username': 'hung',
+              'role': 'user',
+              'email': 'hung@example.com',
+              'emailVerified': true,
+              'lang': 'vi',
+              'friendCode': 'EU-123C56',
+            },
+          }),
+          200,
+          headers: headers,
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'checkIns': [],
+          'dailyReflections': {},
+          'chatConversations': [],
+          'friends': [],
+          'incomingRequests': [],
+          'outgoingRequests': [],
+          'encouragements': [],
+          'petGroups': [],
+        }),
+        200,
+        headers: headers,
+      );
+    });
 
 class _FakeHandsFreeVoiceService extends VoiceService {
   int startCount = 0;

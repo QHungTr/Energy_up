@@ -155,16 +155,14 @@ class SettingsScreen extends StatelessWidget {
                 _section(vi ? 'Tài khoản & Đám mây' : 'Account & Cloud', [
                   _SettingsRow(
                     Icons.badge_outlined,
-                    vi ? 'Tên hiển thị & tên gọi riêng' : 'Display name & first name',
-                    (app.user?.firstName?.trim().isNotEmpty ?? false)
-                        ? '${app.user?.name ?? ''} (${app.user!.firstName!.trim()})'
-                        : (app.user?.name ?? ''),
+                    vi ? 'Tên người dùng & Họ tên' : 'Username & Full name',
+                    '${app.user?.displayUsername ?? ''} · ${app.user?.displayFullName ?? ''}',
                     AppColors.lavender,
                     onTap: () => editDisplayNameDialog(
                       context,
                       vi,
-                      app.user?.name ?? '',
-                      currentFirstName: app.user?.firstName ?? '',
+                      app.user?.displayFullName ?? '',
+                      currentFirstName: app.user?.displayUsername ?? '',
                     ),
                   ),
                   _SettingsRow(
@@ -1448,19 +1446,22 @@ Future<void> editDisplayNameDialog(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              vi ? 'Họ và tên / Tên hiển thị' : 'Full / Display name',
+              vi ? 'Tên người dùng (Username)' : 'Username',
               style: AppText.sans(
                   size: 12, weight: FontWeight.w600, color: AppColors.textSoft),
             ),
             const SizedBox(height: 6),
             TextField(
-              controller: ctrl,
+              controller: firstNameCtrl,
               autofocus: true,
-              maxLength: 80,
-              textCapitalization: TextCapitalization.words,
+              maxLength: 40,
               style: AppText.sans(size: 14, color: AppColors.text),
               decoration: InputDecoration(
-                hintText: vi ? 'VD: Trần Quang Hưng' : 'e.g. Alex Rivera',
+                hintText: vi ? 'VD: hung' : 'e.g. alex',
+                helperText: vi
+                    ? 'Chỉ tên người dùng này được hiển thị trong lời cổ vũ, an ủi.'
+                    : 'Only this username is shown in cheer & comfort messages.',
+                helperMaxLines: 2,
                 filled: true,
                 fillColor: AppColors.canvas,
                 border:
@@ -1470,26 +1471,18 @@ Future<void> editDisplayNameDialog(
             ),
             const SizedBox(height: 8),
             Text(
-              vi
-                  ? 'Tên gọi riêng / First name (tùy chọn)'
-                  : 'First name / Nickname (optional)',
+              vi ? 'Họ và tên (Full name)' : 'Full name',
               style: AppText.sans(
                   size: 12, weight: FontWeight.w600, color: AppColors.textSoft),
             ),
             const SizedBox(height: 6),
             TextField(
-              controller: firstNameCtrl,
-              maxLength: 40,
+              controller: ctrl,
+              maxLength: 80,
               textCapitalization: TextCapitalization.words,
               style: AppText.sans(size: 14, color: AppColors.text),
               decoration: InputDecoration(
-                hintText: vi
-                    ? 'VD: Hưng (để trống sẽ dùng nguyên tên ở trên)'
-                    : 'e.g. Alex (blank uses full name above)',
-                helperText: vi
-                    ? 'Dùng khi bạn bè gửi lời cổ vũ, an ủi cho bạn.'
-                    : 'Used when friends send cheer or comfort messages.',
-                helperMaxLines: 2,
+                hintText: vi ? 'VD: Trần Quang Hưng' : 'e.g. Alex Rivera',
                 filled: true,
                 fillColor: AppColors.canvas,
                 border:
@@ -1541,9 +1534,12 @@ Future<void> editDisplayNameDialog(
     return;
   }
   try {
-    await context
-        .read<AppState>()
-        .updateUserName(trimmed, firstName: trimmedFirst);
+    await context.read<AppState>().updateUserName(
+          trimmed,
+          fullName: trimmed,
+          username: trimmedFirst.length >= 2 ? trimmedFirst : null,
+          firstName: trimmedFirst,
+        );
   } catch (_) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

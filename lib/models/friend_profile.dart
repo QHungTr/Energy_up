@@ -271,6 +271,8 @@ class FriendProfile {
   final String id;
   final String? friendshipId;
   final String name;
+  final String fullName;
+  final String username;
   final String firstName;
   final String avatar;
   final String friendCode;
@@ -291,6 +293,8 @@ class FriendProfile {
     required this.id,
     this.friendshipId,
     required this.name,
+    this.fullName = '',
+    this.username = '',
     this.firstName = '',
     this.avatar = '',
     this.friendCode = '',
@@ -308,13 +312,18 @@ class FriendProfile {
     this.pet,
   });
 
-  /// Name used in cheer & comfort messages: declared [firstName] if present,
-  /// otherwise the user's full [name] (never slicing off a random word).
+  /// Name used in cheer & comfort messages: ALWAYS uses the user's Username
+  /// (never exposing Full name when Username is present).
   String get callName {
+    final cleanUser = username.trim();
+    if (cleanUser.isNotEmpty) return cleanUser;
     final cleanFirst = firstName.trim();
     if (cleanFirst.isNotEmpty) return cleanFirst;
     return name.trim();
   }
+
+  String get displayFullName =>
+      fullName.trim().isNotEmpty ? fullName.trim() : name.trim();
 
   /// Effective score displayed on leaderboards and used to unlock Aura Frames.
   int? get displayScore => scoreHidden ? null : (todayAverageScore ?? latestScore);
@@ -326,6 +335,14 @@ class FriendProfile {
         id: (json['id'] as String?) ?? '',
         friendshipId: json['friendshipId'] as String?,
         name: (json['name'] as String?) ?? '',
+        fullName: ((json['fullName'] as String?) ??
+                (json['name'] as String?) ??
+                '')
+            .trim(),
+        username: ((json['username'] as String?) ??
+                (json['firstName'] as String?) ??
+                '')
+            .trim(),
         firstName: (json['firstName'] as String?)?.trim() ?? '',
         avatar: (json['avatar'] as String?) ?? '',
         friendCode: (json['friendCode'] as String?) ?? '',

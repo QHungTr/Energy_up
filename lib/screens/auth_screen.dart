@@ -120,8 +120,16 @@ class _AuthScreenState extends State<AuthScreen> {
           ? 'Email chưa được xác nhận. Vui lòng mở đường link xác nhận trong hộp thư của bạn.'
           : 'Email not verified yet. Please click the verification link in your inbox.';
     }
-    if (lower.contains('invalid email or password')) {
-      return vi ? 'Email hoặc mật khẩu không đúng.' : 'Invalid email or password.';
+    if (lower.contains('invalid email or password') ||
+        lower.contains('invalid username/email or password')) {
+      return vi
+          ? 'Tên người dùng / Email hoặc mật khẩu không đúng.'
+          : 'Invalid username/email or password.';
+    }
+    if (lower.contains('username is already taken')) {
+      return vi
+          ? 'Tên người dùng (Username) này đã có người sử dụng.'
+          : 'This username is already taken.';
     }
     if (lower.contains('email is already registered')) {
       return vi ? 'Email này đã được đăng ký.' : 'This email is already registered.';
@@ -173,9 +181,13 @@ class _AuthScreenState extends State<AuthScreen> {
 
     try {
       if (_isRegister) {
+        final fullName = _nameCtrl.text.trim();
+        final username = _firstNameCtrl.text.trim();
         final result = await app.register(
-          name: _nameCtrl.text.trim(),
-          firstName: _firstNameCtrl.text.trim(),
+          name: fullName,
+          fullName: fullName,
+          username: username,
+          firstName: username,
           email: _emailCtrl.text.trim(),
           password: _passwordCtrl.text,
         );
@@ -659,7 +671,32 @@ class _AuthScreenState extends State<AuthScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (_isRegister) ...[
-            _fieldLabel(vi ? 'Tên hiển thị' : 'Display name'),
+            _fieldLabel(vi ? 'Tên người dùng (Username)' : 'Username'),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _firstNameCtrl,
+              autocorrect: false,
+              textInputAction: TextInputAction.next,
+              maxLength: 40,
+              style: AppText.sans(size: 15, color: AppColors.text),
+              decoration: _fieldDecoration(
+                hint: vi
+                    ? 'VD: hung (dùng để đăng nhập & hiển thị khi cổ vũ, an ủi)'
+                    : 'e.g. alex (used for sign-in & cheer/comfort)',
+                icon: Icons.alternate_email_rounded,
+              ).copyWith(counterText: ''),
+              validator: (val) {
+                if (!_isRegister) return null;
+                if (val == null || val.trim().length < 2) {
+                  return vi
+                      ? 'Vui lòng nhập Tên người dùng tối thiểu 2 ký tự.'
+                      : 'Please enter a username (min 2 characters).';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 12),
+            _fieldLabel(vi ? 'Họ và tên (Full name)' : 'Full name'),
             const SizedBox(height: 6),
             TextFormField(
               controller: _nameCtrl,
@@ -667,58 +704,62 @@ class _AuthScreenState extends State<AuthScreen> {
               textInputAction: TextInputAction.next,
               style: AppText.sans(size: 15, color: AppColors.text),
               decoration: _fieldDecoration(
-                hint: vi ? 'Ví dụ: Minh Anh' : 'e.g. Alex Rivera',
+                hint: vi ? 'VD: Trần Quang Hưng' : 'e.g. Alex Rivera',
                 icon: Icons.person_outline_rounded,
               ),
               validator: (val) {
                 if (!_isRegister) return null;
                 if (val == null || val.trim().length < 2) {
                   return vi
-                      ? 'Vui lòng nhập tên tối thiểu 2 ký tự.'
-                      : 'Please enter at least 2 characters.';
+                      ? 'Vui lòng nhập Họ và tên tối thiểu 2 ký tự.'
+                      : 'Please enter your full name (min 2 characters).';
                 }
                 return null;
               },
             ),
-            const SizedBox(height: 12),
-            _fieldLabel(vi
-                ? 'Tên gọi riêng / First name (tùy chọn)'
-                : 'First name (optional)'),
-            const SizedBox(height: 6),
-            TextFormField(
-              controller: _firstNameCtrl,
-              textCapitalization: TextCapitalization.words,
-              textInputAction: TextInputAction.next,
-              maxLength: 40,
-              style: AppText.sans(size: 15, color: AppColors.text),
-              decoration: _fieldDecoration(
-                hint: vi
-                    ? 'VD: Hưng — dùng trong lời cổ vũ, an ủi'
-                    : 'e.g. Alex — used in cheer/comfort',
-                icon: Icons.badge_outlined,
-              ).copyWith(counterText: ''),
-            ),
             const SizedBox(height: 14),
           ],
 
-          _fieldLabel('Email'),
+          _fieldLabel(
+            _isRegister
+                ? 'Email'
+                : (vi
+                    ? 'Tên người dùng (Username) hoặc Email'
+                    : 'Username or Email'),
+          ),
           const SizedBox(height: 6),
           TextFormField(
             controller: _emailCtrl,
-            keyboardType: TextInputType.emailAddress,
+            keyboardType: _isRegister
+                ? TextInputType.emailAddress
+                : TextInputType.text,
             autocorrect: false,
             textInputAction: TextInputAction.next,
             style: AppText.sans(size: 15, color: AppColors.text),
             decoration: _fieldDecoration(
-              hint: 'you@example.com',
-              icon: Icons.mail_outline_rounded,
+              hint: _isRegister
+                  ? 'you@example.com'
+                  : (vi
+                      ? 'VD: hung, admin hoặc you@example.com'
+                      : 'e.g. alex, admin or you@example.com'),
+              icon: _isRegister
+                  ? Icons.mail_outline_rounded
+                  : Icons.person_outline_rounded,
             ),
             validator: (val) {
               final v = (val ?? '').trim();
-              if (!_emailRe.hasMatch(v)) {
-                return vi
-                    ? 'Vui lòng nhập địa chỉ email hợp lệ.'
-                    : 'Please enter a valid email address.';
+              if (_isRegister) {
+                if (!_emailRe.hasMatch(v)) {
+                  return vi
+                      ? 'Vui lòng nhập địa chỉ email hợp lệ.'
+                      : 'Please enter a valid email address.';
+                }
+              } else {
+                if (v.length < 2) {
+                  return vi
+                      ? 'Vui lòng nhập Tên người dùng hoặc Email.'
+                      : 'Please enter your Username or Email.';
+                }
               }
               return null;
             },
@@ -831,7 +872,7 @@ class _AuthScreenState extends State<AuthScreen> {
             child: _submitButtonContent(
               label: _isRegister
                   ? (vi ? 'Đăng ký & Gửi link xác nhận' : 'Register & Send Link')
-                  : (vi ? 'Đăng nhập bằng Email' : 'Sign In with Email'),
+                  : (vi ? 'Đăng nhập' : 'Sign In'),
             ),
           ),
         ],
@@ -849,7 +890,30 @@ class _AuthScreenState extends State<AuthScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (_isRegister) ...[
-              _fieldLabel(vi ? 'Tên hiển thị' : 'Display name'),
+              _fieldLabel(vi ? 'Tên người dùng (Username)' : 'Username'),
+              const SizedBox(height: 6),
+              TextFormField(
+                controller: _firstNameCtrl,
+                autocorrect: false,
+                textInputAction: TextInputAction.next,
+                maxLength: 40,
+                style: AppText.sans(size: 15, color: AppColors.text),
+                decoration: _fieldDecoration(
+                  hint: vi ? 'VD: hung' : 'e.g. alex',
+                  icon: Icons.alternate_email_rounded,
+                ).copyWith(counterText: ''),
+                validator: (val) {
+                  if (!_isRegister) return null;
+                  if (val == null || val.trim().length < 2) {
+                    return vi
+                        ? 'Vui lòng nhập Tên người dùng tối thiểu 2 ký tự.'
+                        : 'Please enter a username (min 2 characters).';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              _fieldLabel(vi ? 'Họ và tên (Full name)' : 'Full name'),
               const SizedBox(height: 6),
               TextFormField(
                 controller: _nameCtrl,
@@ -857,15 +921,15 @@ class _AuthScreenState extends State<AuthScreen> {
                 textInputAction: TextInputAction.next,
                 style: AppText.sans(size: 15, color: AppColors.text),
                 decoration: _fieldDecoration(
-                  hint: vi ? 'Ví dụ: Minh Anh' : 'e.g. Alex Rivera',
+                  hint: vi ? 'VD: Trần Quang Hưng' : 'e.g. Alex Rivera',
                   icon: Icons.person_outline_rounded,
                 ),
                 validator: (val) {
                   if (!_isRegister) return null;
                   if (val == null || val.trim().length < 2) {
                     return vi
-                        ? 'Vui lòng nhập tên tối thiểu 2 ký tự.'
-                        : 'Please enter at least 2 characters.';
+                        ? 'Vui lòng nhập Họ và tên tối thiểu 2 ký tự.'
+                        : 'Please enter your full name (min 2 characters).';
                   }
                   return null;
                 },

@@ -2045,6 +2045,9 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final vi = app.lang == Lang.vi;
+    if (app.isGuest || !app.isAuthenticated) {
+      return _buildGuestLockedView(context, vi);
+    }
     final desiredLang = vi ? 'vi' : 'en';
     final doctorName = app.doctorDisplayName(isVi: vi);
 
@@ -2096,6 +2099,103 @@ class _HealthAiScreenState extends State<HealthAiScreen> {
             ),
             if (_mode == _AiMode.assistant) _buildQaInputBar(vi),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGuestLockedView(BuildContext context, bool vi) {
+    return PaperBackground(
+      tint: const Color(0xFFEAF3EC),
+      blob: AppColors.tealSoft,
+      child: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: PaperCard(
+                padding: const EdgeInsets.fromLTRB(24, 28, 24, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [AppColors.teal, Color(0xFF4F8E65)],
+                        ),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.teal.withOpacity(0.28),
+                            blurRadius: 18,
+                            offset: const Offset(0, 6),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.lock_outline_rounded,
+                        color: Colors.white,
+                        size: 32,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      vi
+                          ? 'Trợ lý AI chỉ dành cho thành viên'
+                          : 'AI Health Companion is for members',
+                      textAlign: TextAlign.center,
+                      style: AppText.serif(
+                        size: 21,
+                        weight: FontWeight.w600,
+                        color: AppColors.text,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      vi
+                          ? 'Chế độ Khách (Guest) không được sử dụng Trợ lý Sức khỏe AI và Bác sĩ 3D. Vui lòng đăng nhập hoặc tạo tài khoản để trò chuyện giọng nói, đánh giá triệu chứng và lưu lịch sử hội thoại.'
+                          : 'Guest Mode cannot access the AI Health Companion or 3D Doctor. Please sign in or create an account to unlock voice chat, symptom assessment, and saved history.',
+                      textAlign: TextAlign.center,
+                      style: AppText.sans(
+                        size: 13.5,
+                        height: 1.55,
+                        color: AppColors.muted,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.teal,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: () => context.read<AppState>().logout(),
+                        icon: const Icon(Icons.login_rounded, size: 18),
+                        label: Text(
+                          vi
+                              ? 'Đăng nhập / Tạo tài khoản'
+                              : 'Sign In / Create Account',
+                          style: AppText.sans(
+                            size: 14,
+                            weight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );

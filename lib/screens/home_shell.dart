@@ -8,6 +8,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/chibi_messenger_bubble.dart';
+import 'admin_dashboard_screen.dart';
 import 'check_in_flow.dart';
 import 'close_the_day.dart';
 import 'energy_screen.dart';
@@ -98,7 +99,8 @@ class _HomeShellState extends State<HomeShell>
         ? (rawAvg > 0 ? rawAvg : todayLogs.last.score)
         : 0;
     final bubbleKey = '${todayLogs.length}_$effectiveTodayScore';
-    final showMessengerBubble = todayLogs.isNotEmpty &&
+    final showMessengerBubble = app.isAuthenticated &&
+        todayLogs.isNotEmpty &&
         effectiveTodayScore > 0 &&
         (effectiveTodayScore < 200 || effectiveTodayScore >= 350) &&
         _index != 5 &&
@@ -127,13 +129,16 @@ class _HomeShellState extends State<HomeShell>
       FriendsScreen(isActive: _index == 6),
       const ProfileScreen(),
       const SettingsScreen(),
+      if (app.isAdmin) AdminDashboardScreen(isActive: _index == 9),
     ];
+
+    final safeIndex = _index.clamp(0, screens.length - 1);
 
     final content = SlideTransition(
       position: _slide,
       child: FadeTransition(
         opacity: _fade,
-        child: IndexedStack(index: _index, children: screens),
+        child: IndexedStack(index: safeIndex, children: screens),
       ),
     );
 
@@ -160,15 +165,15 @@ class _HomeShellState extends State<HomeShell>
           backgroundColor: AppColors.canvas,
           body: content,
           bottomNavigationBar: BottomNav(
-            activeIndex: _index,
+            activeIndex: safeIndex,
             onTap: _goToTab,
           ),
         ),
       );
     }
 
-    final userLabel = app.user?.name.isNotEmpty == true
-        ? app.user!.name
+    final userLabel = app.user?.displayUsername.isNotEmpty == true
+        ? app.user!.displayUsername
         : (vi ? 'Bạn đồng hành' : 'Companion');
 
     return wrapWithMessengerBubble(
@@ -211,7 +216,7 @@ class _HomeShellState extends State<HomeShell>
                 child: Row(
                   children: [
                     DesktopNavSidebar(
-                      activeIndex: _index,
+                      activeIndex: safeIndex,
                       onTap: _goToTab,
                       userLabel: userLabel,
                       isGuest: app.isGuest,

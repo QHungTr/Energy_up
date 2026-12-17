@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config/api_config.dart';
 import '../i18n/strings.dart';
+import '../models/admin_models.dart';
 import '../models/auth_user.dart';
 import '../models/chat_conversation.dart';
 import '../models/check_in.dart';
@@ -86,6 +87,9 @@ class AppState extends ChangeNotifier {
   final List<String> _lastAutoEncouragedNames = [];
   bool _friendsLoading = false;
   String? _friendsError;
+  AdminOverview? _adminOverview;
+  bool _adminLoading = false;
+  String? _adminError;
 
   AppState({ApiService? apiService}) {
     _api = apiService ?? ApiService(baseUrl: _apiBaseUrl);
@@ -109,6 +113,10 @@ class AppState extends ChangeNotifier {
   bool get autoSpeakEnabled => _autoSpeakEnabled;
   bool get hapticsEnabled => _hapticsEnabled;
   bool get showAuraFrame => _showAuraFrame;
+  bool get isAdmin => isAuthenticated && (_user?.isAdmin ?? false);
+  AdminOverview? get adminOverview => _adminOverview;
+  bool get adminLoading => _adminLoading;
+  String? get adminError => _adminError;
   bool get shareScoreWithFriends =>
       isAuthenticated ? (_user?.shareScore ?? _shareScoreLocal) : _shareScoreLocal;
 
@@ -473,14 +481,28 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<bool> updateUserName(String newName, {String? firstName}) async {
-    final trimmed = newName.trim();
-    if (trimmed.length < 2) return false;
+  Future<bool> updateUserName(
+    String newName, {
+    String? username,
+    String? fullName,
+    String? firstName,
+  }) async {
+    final resolvedFull =
+        (fullName != null && fullName.trim().isNotEmpty) ? fullName.trim() : newName.trim();
+    final resolvedUser =
+        (username != null && username.trim().isNotEmpty)
+            ? username.trim()
+            : firstName?.trim();
+    if (resolvedFull.length < 2) return false;
     if (isAuthenticated && _token != null) {
       final updated = await _api.updateProfile(
         _token!,
-        name: trimmed,
-        firstName: firstName?.trim(),
+        name: resolvedFull,
+        fullName: resolvedFull,
+        username: (resolvedUser != null && resolvedUser.length >= 2)
+            ? resolvedUser
+            : null,
+        firstName: resolvedUser,
       );
       _user = updated;
       await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
@@ -520,12 +542,16 @@ class AppState extends ChangeNotifier {
 
   Future<EmailRegisterResult> register({
     required String name,
+    String? username,
+    String? fullName,
     String? firstName,
     required String email,
     required String password,
   }) async {
     final result = await _api.register(
       name: name.trim(),
+      username: username?.trim(),
+      fullName: fullName?.trim(),
       firstName: firstName?.trim(),
       email: email.trim(),
       password: password,
@@ -709,6 +735,9 @@ class AppState extends ChangeNotifier {
     _lastAutoEncouragedNames.clear();
     _friendsLoading = false;
     _friendsError = null;
+    _adminOverview = null;
+    _adminLoading = false;
+    _adminError = null;
 
     await _prefs?.remove(_kGuestMode);
     await _prefs?.remove(_kAuthToken);
@@ -1191,6 +1220,7 @@ class AppState extends ChangeNotifier {
 
       try {
         final msg = buildLifeLovingEncouragement(
+          friendUsername: friend.username,
           friendName: friend.name,
           friendFirstName: friend.firstName,
           kind: 'comfort',
@@ -1207,7 +1237,7 @@ class AppState extends ChangeNotifier {
         );
         if (created != null) {
           _friendEncouragements.insert(0, created);
-          sentNames.add(friend.name);
+          sentNames.add(friend.callName);
         }
       } catch (_) {}
     }
@@ -1221,17 +1251,22 @@ class AppState extends ChangeNotifier {
 
   static String buildLifeLovingEncouragement({
     required String friendName,
+    String? friendUsername,
     String? friendFirstName,
     required String kind,
     required bool vi,
     int? score,
     int variant = 0,
   }) {
+    final cleanUser = (friendUsername ?? '').trim();
     final cleanFirst = (friendFirstName ?? '').trim();
     final cleanFull = friendName.trim();
-    final callName = cleanFirst.isNotEmpty
-        ? cleanFirst
-        : (cleanFull.isNotEmpty ? cleanFull : (vi ? 'bạn' : 'friend'));
+    // Cheer & comfort messages strictly show the user's Username (never full name when username is set)
+    final callName = cleanUser.isNotEmpty
+        ? cleanUser
+        : (cleanFirst.isNotEmpty
+            ? cleanFirst
+            : (cleanFull.isNotEmpty ? cleanFull : (vi ? 'bạn' : 'friend')));
     final low = score != null && score > 0 && score < 200;
 
     if (!vi) {
@@ -1272,6 +1307,7 @@ class AppState extends ChangeNotifier {
     final text = (message != null && message.trim().isNotEmpty)
         ? message.trim()
         : buildLifeLovingEncouragement(
+            friendUsername: friend.username,
             friendName: friend.name,
             friendFirstName: friend.firstName,
             kind: kind,
@@ -1413,6 +1449,84 @@ class AppState extends ChangeNotifier {
   Future<void> removeFriend(String friendUserId) async {
     if (!isAuthenticated || _token == null) return;
     await _api.removeFriend(_token!, friendUserId);
+    await loadFriends();
+  }
+
+  // ---- Admin Management & Testing Dashboard ----
+
+  Future<void> loadAdminOverview() async {
+    if (!isAdmin || _token == null) return;
+    _adminLoading = true;
+    _adminError = null;
+    notifyListeners();
+    try {
+      _adminOverview = await _api.fetchAdminOverview(_token!, today: _today);
+      _adminLoading = false;
+      notifyListeners();
+    } on ApiException catch (e) {
+      _adminLoading = false;
+      _adminError = e.message;
+      notifyListeners();
+    } catch (e) {
+      _adminLoading = false;
+      _adminError = e.toString();
+      notifyListeners();
+    }
+  }
+
+  Future<void> adminUpdateUser(
+    String userId, {
+    String? role,
+    bool? emailVerified,
+    String? username,
+    String? fullName,
+  }) async {
+    if (!isAdmin || _token == null) return;
+    await _api.adminUpdateUser(
+      _token!,
+      userId,
+      role: role,
+      emailVerified: emailVerified,
+      username: username,
+      fullName: fullName,
+    );
+    await loadAdminOverview();
+  }
+
+  Future<void> adminDeleteUser(String userId) async {
+    if (!isAdmin || _token == null) return;
+    await _api.adminDeleteUser(_token!, userId);
+    await loadAdminOverview();
+  }
+
+  Future<void> adminSetTestScore({
+    String? userId,
+    required int score,
+  }) async {
+    if (!isAdmin || _token == null) return;
+    final targetId = (userId == null || userId.isEmpty) ? _user?.id : userId;
+    final created = await _api.adminSetTestScore(
+      _token!,
+      userId: targetId,
+      score: score,
+      today: _today,
+    );
+    if (targetId == _user?.id && created != null) {
+      _checkIns.removeWhere((c) => c.date == _today);
+      _checkIns.add(created);
+      await _persistCheckIns();
+      notifyListeners();
+    }
+    await loadAdminOverview();
+    if (_friends.isNotEmpty) {
+      await loadFriends();
+    }
+  }
+
+  Future<void> adminSeedDemoData() async {
+    if (!isAdmin || _token == null) return;
+    await _api.adminSeedDemo(_token!, today: _today);
+    await loadAdminOverview();
     await loadFriends();
   }
 }

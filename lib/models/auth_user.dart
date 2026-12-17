@@ -2,7 +2,10 @@
 class AuthUser {
   final String id;
   final String name;
+  final String username;
+  final String fullName;
   final String? firstName;
+  final String role; // 'user' | 'admin'
   final String? email;
   final String? phone;
   final bool emailVerified;
@@ -16,7 +19,10 @@ class AuthUser {
   const AuthUser({
     required this.id,
     required this.name,
+    this.username = '',
+    this.fullName = '',
     this.firstName,
+    this.role = 'user',
     this.email,
     this.phone,
     this.emailVerified = false,
@@ -27,6 +33,27 @@ class AuthUser {
     this.shareScore = true,
     this.createdAt,
   });
+
+  bool get isAdmin => role == 'admin';
+
+  /// Effective Username shown in cheers/comforts and quick mentions.
+  String get displayUsername {
+    if (username.trim().isNotEmpty) return username.trim();
+    if (firstName != null && firstName!.trim().isNotEmpty) {
+      return firstName!.trim();
+    }
+    return name.trim();
+  }
+
+  /// Effective Full name displayed on profiles and account cards.
+  String get displayFullName {
+    if (fullName.trim().isNotEmpty) return fullName.trim();
+    return name.trim();
+  }
+
+  /// Preferred name used when friends cheer or comfort this user:
+  /// ALWAYS uses Username (never exposes Full name when Username exists).
+  String get preferredCallName => displayUsername;
 
   /// Shareable friend code (EU-XXXXXX) shown on the Friends tab.
   String get shareFriendCode {
@@ -41,14 +68,6 @@ class AuthUser {
     return 'EU-${suffix.toUpperCase()}';
   }
 
-  /// Preferred name used when friends cheer or comfort this user:
-  /// uses declared [firstName] when present, otherwise the full [name].
-  String get preferredCallName {
-    final f = (firstName ?? '').trim();
-    if (f.isNotEmpty) return f;
-    return name.trim();
-  }
-
   /// Primary contact label displayed in Profile (email if set, otherwise phone).
   String get contactLabel {
     if (email != null && email!.isNotEmpty) return email!;
@@ -58,7 +77,10 @@ class AuthUser {
 
   AuthUser copyWith({
     String? name,
+    String? username,
+    String? fullName,
     String? firstName,
+    String? role,
     String? email,
     String? phone,
     bool? emailVerified,
@@ -71,7 +93,10 @@ class AuthUser {
       AuthUser(
         id: id,
         name: name ?? this.name,
+        username: username ?? this.username,
+        fullName: fullName ?? this.fullName,
         firstName: firstName ?? this.firstName,
+        role: role ?? this.role,
         email: email ?? this.email,
         phone: phone ?? this.phone,
         emailVerified: emailVerified ?? this.emailVerified,
@@ -85,9 +110,12 @@ class AuthUser {
 
   Map<String, dynamic> toJson() => {
         'id': id,
-        'name': name,
+        'name': displayFullName,
+        'fullName': displayFullName,
+        'username': displayUsername,
         if (firstName != null && firstName!.trim().isNotEmpty)
           'firstName': firstName!.trim(),
+        'role': role,
         'email': email,
         'phone': phone,
         'emailVerified': emailVerified,
@@ -100,20 +128,31 @@ class AuthUser {
         'createdAt': createdAt?.toIso8601String(),
       };
 
-  factory AuthUser.fromJson(Map<String, dynamic> json) => AuthUser(
-        id: json['id'] as String,
-        name: json['name'] as String,
-        firstName: (json['firstName'] as String?)?.trim(),
-        email: json['email'] as String?,
-        phone: json['phone'] as String?,
-        emailVerified: (json['emailVerified'] as bool?) ?? false,
-        phoneVerified: (json['phoneVerified'] as bool?) ?? false,
-        lang: (json['lang'] as String?) ?? 'vi',
-        avatar: json['avatar'] as String?,
-        friendCode: json['friendCode'] as String?,
-        shareScore: (json['shareScore'] as bool?) ?? true,
-        createdAt: json['createdAt'] != null
-            ? DateTime.tryParse(json['createdAt'] as String)
-            : null,
-      );
+  factory AuthUser.fromJson(Map<String, dynamic> json) {
+    final rawName = ((json['name'] as String?) ?? '').trim();
+    final rawFull = ((json['fullName'] as String?) ?? rawName).trim();
+    final rawFirst = (json['firstName'] as String?)?.trim();
+    final rawUser = ((json['username'] as String?) ??
+            ((rawFirst != null && rawFirst.isNotEmpty) ? rawFirst : rawName))
+        .trim();
+    return AuthUser(
+      id: json['id'] as String,
+      name: rawFull.isNotEmpty ? rawFull : rawName,
+      fullName: rawFull.isNotEmpty ? rawFull : rawName,
+      username: rawUser,
+      firstName: rawFirst,
+      role: (json['role'] as String?) == 'admin' ? 'admin' : 'user',
+      email: json['email'] as String?,
+      phone: json['phone'] as String?,
+      emailVerified: (json['emailVerified'] as bool?) ?? false,
+      phoneVerified: (json['phoneVerified'] as bool?) ?? false,
+      lang: (json['lang'] as String?) ?? 'vi',
+      avatar: json['avatar'] as String?,
+      friendCode: json['friendCode'] as String?,
+      shareScore: (json['shareScore'] as bool?) ?? true,
+      createdAt: json['createdAt'] != null
+          ? DateTime.tryParse(json['createdAt'] as String)
+          : null,
+    );
+  }
 }
