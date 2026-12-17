@@ -25,8 +25,9 @@ class _BottomNavState extends State<BottomNav> {
   Timer? _holdTimer;
   bool _pointerDown = false;
   bool _scrubbing = false;
+  bool _mouseHovering = false;
   Offset _downLocal = Offset.zero;
-  double _scrubX = 0;
+  Offset _pointerPos = Offset.zero;
   int _hoveredIndex = 0;
 
   @override
@@ -35,18 +36,82 @@ class _BottomNavState extends State<BottomNav> {
     super.dispose();
   }
 
-  int _indexForX(double x, double dockWidth, int count) {
-    if (dockWidth <= 0 || count <= 0) return widget.activeIndex;
-    final slotW = dockWidth / count;
-    return (x / slotW).floor().clamp(0, count - 1);
+  /// Resolves a 2D pointer offset inside the dock to the exact tab index,
+  /// supporting both spacious 2-row mobile mode and 1-row tablet mode.
+  int _indexForOffset(
+    Offset local,
+    double dockWidth,
+    double dockHeight,
+    bool twoRows,
+    int row1Count,
+    int totalCount,
+  ) {
+    if (dockWidth <= 0 || totalCount <= 0) return widget.activeIndex;
+    final clampedX = local.dx.clamp(0.0, math.max(0.0, dockWidth - 0.1));
+    if (!twoRows) {
+      final slotW = dockWidth / totalCount;
+      return (clampedX / slotW).floor().clamp(0, totalCount - 1);
+    }
+    final isSecondRow = local.dy >= dockHeight / 2;
+    if (!isSecondRow) {
+      final slotW = dockWidth / row1Count;
+      return (clampedX / slotW).floor().clamp(0, row1Count - 1);
+    } else {
+      final row2Count = math.max(1, totalCount - row1Count);
+      final slotW = dockWidth / row2Count;
+      final col = (clampedX / slotW).floor().clamp(0, row2Count - 1);
+      return (row1Count + col).clamp(0, totalCount - 1);
+    }
   }
 
-  void _onPointerDown(PointerDownEvent event, double dockWidth, int count) {
+  /// Computes the bounding box of a given tab index inside the dock.
+  Rect _rectForIndex(
+    int index,
+    double dockWidth,
+    double dockHeight,
+    bool twoRows,
+    int row1Count,
+    int totalCount,
+  ) {
+    if (!twoRows) {
+      final slotW = dockWidth / math.max(1, totalCount);
+      return Rect.fromLTWH(index * slotW, 0, slotW, dockHeight);
+    }
+    final rowH = dockHeight / 2;
+    if (index < row1Count) {
+      final slotW = dockWidth / row1Count;
+      return Rect.fromLTWH(index * slotW, 0, slotW, rowH);
+    } else {
+      final row2Count = math.max(1, totalCount - row1Count);
+      final col = (index - row1Count).clamp(0, row2Count - 1);
+      final slotW = dockWidth / row2Count;
+      return Rect.fromLTWH(col * slotW, rowH, slotW, rowH);
+    }
+  }
+
+  void _onPointerDown(
+    PointerDownEvent event,
+    double dockWidth,
+    double dockHeight,
+    bool twoRows,
+    int row1Count,
+    int count,
+  ) {
     _holdTimer?.cancel();
     _pointerDown = true;
     _downLocal = event.localPosition;
-    _scrubX = event.localPosition.dx.clamp(0.0, dockWidth).toDouble();
-    _hoveredIndex = _indexForX(_scrubX, dockWidth, count);
+    _pointerPos = Offset(
+      event.localPosition.dx.clamp(0.0, dockWidth).toDouble(),
+      event.localPosition.dy.clamp(0.0, dockHeight).toDouble(),
+    );
+    _hoveredIndex = _indexForOffset(
+      _pointerPos,
+      dockWidth,
+      dockHeight,
+      twoRows,
+      row1Count,
+      count,
+    );
 
     _holdTimer = Timer(const Duration(milliseconds: 110), () {
       if (!mounted || !_pointerDown) return;
@@ -57,9 +122,19 @@ class _BottomNavState extends State<BottomNav> {
     });
   }
 
-  void _onPointerMove(PointerMoveEvent event, double dockWidth, int count) {
+  void _onPointerMove(
+    PointerMoveEvent event,
+    double dockWidth,
+    double dockHeight,
+    bool twoRows,
+    int row1Count,
+    int count,
+  ) {
     if (!_pointerDown) return;
-    final nextX = event.localPosition.dx.clamp(0.0, dockWidth).toDouble();
+    final nextPos = Offset(
+      event.localPosition.dx.clamp(0.0, dockWidth).toDouble(),
+      event.localPosition.dy.clamp(0.0, dockHeight).toDouble(),
+    );
     final movedEnough = (event.localPosition - _downLocal).distance > 5.0;
 
     if (!_scrubbing && movedEnough) {
@@ -69,31 +144,59 @@ class _BottomNavState extends State<BottomNav> {
       }
       setState(() {
         _scrubbing = true;
-        _scrubX = nextX;
-        _hoveredIndex = _indexForX(nextX, dockWidth, count);
+        _pointerPos = nextPos;
+        _hoveredIndex = _indexForOffset(
+          nextPos,
+          dockWidth,
+          dockHeight,
+          twoRows,
+          row1Count,
+          count,
+        );
       });
       return;
     }
 
     if (_scrubbing) {
-      final nextIdx = _indexForX(nextX, dockWidth, count);
+      final nextIdx = _indexForOffset(
+        nextPos,
+        dockWidth,
+        dockHeight,
+        twoRows,
+        row1Count,
+        count,
+      );
       if (nextIdx != _hoveredIndex && context.read<AppState>().hapticsEnabled) {
         HapticFeedback.selectionClick();
       }
       setState(() {
-        _scrubX = nextX;
+        _pointerPos = nextPos;
         _hoveredIndex = nextIdx;
       });
     }
   }
 
-  void _onPointerUp(PointerUpEvent event, double dockWidth, int count) {
+  void _onPointerUp(
+    PointerUpEvent event,
+    double dockWidth,
+    double dockHeight,
+    bool twoRows,
+    int row1Count,
+    int count,
+  ) {
     _holdTimer?.cancel();
     if (!_pointerDown) return;
     _pointerDown = false;
     final target = _scrubbing
         ? _hoveredIndex
-        : _indexForX(event.localPosition.dx, dockWidth, count);
+        : _indexForOffset(
+            event.localPosition,
+            dockWidth,
+            dockHeight,
+            twoRows,
+            row1Count,
+            count,
+          );
     if (_scrubbing) {
       if (context.read<AppState>().hapticsEnabled) {
         HapticFeedback.lightImpact();
@@ -115,8 +218,10 @@ class _BottomNavState extends State<BottomNav> {
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final s = app.s;
-    final vi = app.lang == Lang.vi;
     final pendingFriends = app.incomingFriendRequests.length;
+    final lowEnergyFriends = app.friends.where((f) => f.isLowEnergy).length;
+    final friendBadge = pendingFriends + lowEnergyFriends;
+
     final tabs = [
       _Tab(s.navToday, Icons.wb_sunny_outlined, AppColors.lavender,
           const Color(0xFFF4E6D2)),
@@ -130,12 +235,15 @@ class _BottomNavState extends State<BottomNav> {
           const Color(0xFFF4E6D2)),
       _Tab(
         s.navHealthAi,
-        app.isGuest ? Icons.lock_outline_rounded : Icons.medical_services_outlined,
+        app.isGuest
+            ? Icons.lock_outline_rounded
+            : Icons.medical_services_outlined,
         AppColors.teal,
         const Color(0xFFE5F0E7),
       ),
       _Tab(s.navFriends, Icons.group_outlined, AppColors.teal,
-          const Color(0xFFE5F0E7), badgeCount: pendingFriends),
+          const Color(0xFFE5F0E7),
+          badgeCount: friendBadge),
       _Tab(s.navProfile, Icons.person_outline, AppColors.lavender,
           const Color(0xFFF4E6D2)),
       _Tab(s.navSettings, Icons.settings_outlined, AppColors.gold,
@@ -151,356 +259,512 @@ class _BottomNavState extends State<BottomNav> {
 
     final media = MediaQuery.of(context);
     final width = media.size.width;
-    final isCompact = width < 430;
-    final isVeryNarrow = width < 365;
+    final twoRows = width < 600;
+    final isVeryNarrow = width < 375;
     final clampedScale =
-        media.textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.12);
-    final barHeight = isCompact ? 56.0 : 60.0;
+        media.textScaler.clamp(minScaleFactor: 0.90, maxScaleFactor: 1.10);
+
+    // 2 spacious rows of 5 tabs on mobile -> every tab gets ~72–84px width & crisp 11px text!
+    final int row1Count = twoRows ? 5 : tabs.length;
+    final double dockHeight =
+        twoRows ? (isVeryNarrow ? 102.0 : 108.0) : 64.0;
     final effectiveCount = tabs.length;
 
     return MediaQuery(
       data: media.copyWith(textScaler: clampedScale),
       child: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              AppColors.canvas.withOpacity(0.0),
-              AppColors.lavenderLight.withOpacity(0.16),
-              AppColors.tealSoft.withOpacity(0.22),
-            ],
-          ),
-        ),
+        color: Colors.transparent,
         padding: EdgeInsets.only(
           top: 4,
-          bottom: (isCompact ? 6 : 8) + media.padding.bottom,
-          left: isCompact ? 8 : 14,
-          right: isCompact ? 8 : 14,
+          bottom: (twoRows ? 8 : 10) + media.padding.bottom,
+          left: twoRows ? 10 : 14,
+          right: twoRows ? 10 : 14,
         ),
         child: Center(
           heightFactor: 1.0,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+            constraints: const BoxConstraints(maxWidth: 740),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final dockWidth = constraints.maxWidth;
-                final slotW = dockWidth / effectiveCount;
                 final safeActive =
                     widget.activeIndex.clamp(0, effectiveCount - 1);
-                final highlightIndex = _scrubbing ? _hoveredIndex : safeActive;
+                final glassActive = _scrubbing || _mouseHovering;
+                final highlightIndex = glassActive ? _hoveredIndex : safeActive;
                 final activeTab = tabs[highlightIndex];
 
-                final double lensW = math.max(slotW + (isCompact ? 10 : 14), 48.0);
-                final double lensLeft = _scrubbing
-                    ? (_scrubX - lensW / 2)
-                        .clamp(0.0, math.max(0.0, dockWidth - lensW))
-                        .toDouble()
-                    : (safeActive * slotW + 2.0);
+                final activeRect = _rectForIndex(
+                  safeActive,
+                  dockWidth,
+                  dockHeight,
+                  twoRows,
+                  row1Count,
+                  effectiveCount,
+                );
+                final hoverRect = _rectForIndex(
+                  highlightIndex,
+                  dockWidth,
+                  dockHeight,
+                  twoRows,
+                  row1Count,
+                  effectiveCount,
+                );
 
-                final double tooltipWidth = math.min(148.0, dockWidth * 0.45);
-                final double tooltipLeft = (_scrubX - tooltipWidth / 2)
+                // Crystal-clear Liquid Glass magnifying droplet geometry
+                final double lensW = math.max(hoverRect.width + 6, 56.0);
+                final double lensH = hoverRect.height + (twoRows ? 2.0 : 8.0);
+                final double lensLeft = _scrubbing
+                    ? (_pointerPos.dx - lensW / 2)
+                        .clamp(-2.0, math.max(0.0, dockWidth - lensW + 2.0))
+                        .toDouble()
+                    : (hoverRect.left + (hoverRect.width - lensW) / 2)
+                        .clamp(-2.0, math.max(0.0, dockWidth - lensW + 2.0))
+                        .toDouble();
+                final double lensTop = _scrubbing
+                    ? (hoverRect.top + (hoverRect.height - lensH) / 2)
+                    : (hoverRect.top + (hoverRect.height - lensH) / 2);
+
+                final double tooltipWidth = math.min(160.0, dockWidth * 0.48);
+                final double tooltipLeft = (_pointerPos.dx - tooltipWidth / 2)
                     .clamp(0.0, math.max(0.0, dockWidth - tooltipWidth))
                     .toDouble();
 
-                return Listener(
-                  behavior: HitTestBehavior.opaque,
-                  onPointerDown: (e) =>
-                      _onPointerDown(e, dockWidth, effectiveCount),
-                  onPointerMove: (e) =>
-                      _onPointerMove(e, dockWidth, effectiveCount),
-                  onPointerUp: (e) =>
-                      _onPointerUp(e, dockWidth, effectiveCount),
-                  onPointerCancel: _onPointerCancel,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      // Outer floating Liquid Glass capsule
-                      Container(
-                        height: barHeight,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(28),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF4A3C2C).withOpacity(0.11),
-                              blurRadius: 22,
-                              offset: const Offset(0, 8),
+                Widget buildTabTile(int i) {
+                  final tab = tabs[i];
+                  final isHighlighted = highlightIndex == i;
+                  final iconSize = twoRows
+                      ? (isVeryNarrow ? 20.5 : 22.0)
+                      : 20.5;
+                  final labelSize = twoRows
+                      ? (isVeryNarrow ? 10.6 : 11.4)
+                      : 10.6;
+
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 3.0,
+                        vertical: 4.0,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          AnimatedScale(
+                            scale: glassActive && isHighlighted
+                                ? 1.18
+                                : (isHighlighted ? 1.06 : 1.0),
+                            duration: const Duration(milliseconds: 140),
+                            curve: Curves.easeOutBack,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Icon(
+                                  tab.icon,
+                                  size: iconSize,
+                                  color: isHighlighted
+                                      ? tab.activeColor
+                                      : AppColors.textSoft.withOpacity(0.76),
+                                ),
+                                if (tab.badgeCount > 0)
+                                  Positioned(
+                                    right: -5,
+                                    top: -2,
+                                    child: Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.pink,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Colors.white,
+                                          width: 1.2,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
-                            BoxShadow(
-                              color: Colors.white.withOpacity(0.65),
-                              blurRadius: 6,
-                              offset: const Offset(0, -1),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            tab.label,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: AppText.sans(
+                              size: labelSize,
+                              weight: isHighlighted
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                              color: isHighlighted
+                                  ? tab.activeColor
+                                  : AppColors.textSoft.withOpacity(0.84),
                             ),
-                          ],
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(28),
-                          child: BackdropFilter(
-                            filter: ui.ImageFilter.blur(
-                                sigmaX: 22, sigmaY: 22),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(28),
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Colors.white.withOpacity(0.68),
-                                    Colors.white.withOpacity(0.42),
-                                    activeTab.activeBg.withOpacity(0.32),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                return MouseRegion(
+                  onHover: (e) {
+                    if (_scrubbing) return;
+                    final idx = _indexForOffset(
+                      e.localPosition,
+                      dockWidth,
+                      dockHeight,
+                      twoRows,
+                      row1Count,
+                      effectiveCount,
+                    );
+                    setState(() {
+                      _mouseHovering = true;
+                      _pointerPos = e.localPosition;
+                      _hoveredIndex = idx;
+                    });
+                  },
+                  onExit: (_) {
+                    if (_mouseHovering) {
+                      setState(() => _mouseHovering = false);
+                    }
+                  },
+                  child: Listener(
+                    behavior: HitTestBehavior.opaque,
+                    onPointerDown: (e) => _onPointerDown(
+                      e,
+                      dockWidth,
+                      dockHeight,
+                      twoRows,
+                      row1Count,
+                      effectiveCount,
+                    ),
+                    onPointerMove: (e) => _onPointerMove(
+                      e,
+                      dockWidth,
+                      dockHeight,
+                      twoRows,
+                      row1Count,
+                      effectiveCount,
+                    ),
+                    onPointerUp: (e) => _onPointerUp(
+                      e,
+                      dockWidth,
+                      dockHeight,
+                      twoRows,
+                      row1Count,
+                      effectiveCount,
+                    ),
+                    onPointerCancel: _onPointerCancel,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        // Outer floating Crystal-Clear Liquid Glass dock (truly translucent, not milky)
+                        Container(
+                          height: dockHeight,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(twoRows ? 26 : 30),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF4A3C2C).withOpacity(0.10),
+                                blurRadius: 24,
+                                offset: const Offset(0, 8),
+                              ),
+                              BoxShadow(
+                                color: Colors.white.withOpacity(0.35),
+                                blurRadius: 4,
+                                offset: const Offset(0, -1),
+                              ),
+                            ],
+                          ),
+                          child: ClipRRect(
+                            borderRadius:
+                                BorderRadius.circular(twoRows ? 26 : 30),
+                            child: BackdropFilter(
+                              filter: ui.ImageFilter.blur(
+                                sigmaX: 10,
+                                sigmaY: 10,
+                              ),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  borderRadius:
+                                      BorderRadius.circular(twoRows ? 26 : 30),
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Colors.white.withOpacity(0.28),
+                                      Colors.white.withOpacity(0.12),
+                                      activeTab.activeColor.withOpacity(0.06),
+                                    ],
+                                  ),
+                                  border: Border.all(
+                                    color: Colors.white.withOpacity(0.78),
+                                    width: 1.25,
+                                  ),
+                                ),
+                                child: Stack(
+                                  children: [
+                                    // Delicate top glass specular sheen
+                                    Positioned(
+                                      left: 16,
+                                      right: 16,
+                                      top: 1,
+                                      height: 1.5,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            colors: [
+                                              Colors.white.withOpacity(0.0),
+                                              Colors.white.withOpacity(0.85),
+                                              Colors.white.withOpacity(0.0),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+
+                                    // Subtle clear glass hairline divider between Row 1 and Row 2 on mobile
+                                    if (twoRows)
+                                      Positioned(
+                                        left: 14,
+                                        right: 14,
+                                        top: dockHeight / 2 - 0.5,
+                                        height: 1,
+                                        child: DecoratedBox(
+                                          decoration: BoxDecoration(
+                                            gradient: LinearGradient(
+                                              colors: [
+                                                Colors.white.withOpacity(0.05),
+                                                Colors.white.withOpacity(0.45),
+                                                Colors.white.withOpacity(0.05),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+
+                                    // Idle active-tab clear glass capsule (transparent, crisp rim)
+                                    if (!glassActive)
+                                      AnimatedPositioned(
+                                        duration:
+                                            const Duration(milliseconds: 220),
+                                        curve: Curves.easeOutCubic,
+                                        left: activeRect.left + 4,
+                                        top: activeRect.top + 4,
+                                        width: math.max(16.0, activeRect.width - 8),
+                                        height: math.max(16.0, activeRect.height - 8),
+                                        child: Container(
+                                          decoration: BoxDecoration(
+                                            borderRadius:
+                                                BorderRadius.circular(18),
+                                            gradient: LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              colors: [
+                                                Colors.white.withOpacity(0.32),
+                                                activeTab.activeColor
+                                                    .withOpacity(0.11),
+                                              ],
+                                            ),
+                                            border: Border.all(
+                                              color:
+                                                  Colors.white.withOpacity(0.82),
+                                              width: 1.1,
+                                            ),
+                                            boxShadow: [
+                                              BoxShadow(
+                                                color: activeTab.activeColor
+                                                    .withOpacity(0.14),
+                                                blurRadius: 10,
+                                                offset: const Offset(0, 2),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+
+                                    // Tab items: 2 roomy rows on mobile, 1 row on tablet
+                                    if (twoRows)
+                                      Column(
+                                        children: [
+                                          Expanded(
+                                            child: Row(
+                                              children: List.generate(
+                                                row1Count,
+                                                (i) => buildTabTile(i),
+                                              ),
+                                            ),
+                                          ),
+                                          Expanded(
+                                            child: Row(
+                                              children: List.generate(
+                                                effectiveCount - row1Count,
+                                                (j) =>
+                                                    buildTabTile(row1Count + j),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      )
+                                    else
+                                      Row(
+                                        children: List.generate(
+                                          effectiveCount,
+                                          (i) => buildTabTile(i),
+                                        ),
+                                      ),
                                   ],
                                 ),
-                                border: Border.all(
-                                  color: Colors.white.withOpacity(0.88),
-                                  width: 1.25,
-                                ),
-                              ),
-                              child: Stack(
-                                children: [
-                                  // Idle active-tab glass droplet
-                                  if (!_scrubbing)
-                                    AnimatedPositioned(
-                                      duration:
-                                          const Duration(milliseconds: 240),
-                                      curve: Curves.easeOutCubic,
-                                      left: safeActive * slotW + 3,
-                                      top: 4,
-                                      bottom: 4,
-                                      width: math.max(12.0, slotW - 6),
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(22),
-                                          gradient: LinearGradient(
-                                            begin: Alignment.topCenter,
-                                            end: Alignment.bottomCenter,
-                                            colors: [
-                                              Colors.white.withOpacity(0.92),
-                                              activeTab.activeBg
-                                                  .withOpacity(0.85),
-                                            ],
-                                          ),
-                                          border: Border.all(
-                                            color:
-                                                Colors.white.withOpacity(0.95),
-                                            width: 1.0,
-                                          ),
-                                          boxShadow: [
-                                            BoxShadow(
-                                              color: activeTab.activeColor
-                                                  .withOpacity(0.18),
-                                              blurRadius: 8,
-                                              offset: const Offset(0, 2),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  // Icons + labels row
-                                  Row(
-                                    children: List.generate(tabs.length, (i) {
-                                      final tab = tabs[i];
-                                      final isHighlighted = highlightIndex == i;
-                                      return Expanded(
-                                        child: Padding(
-                                          padding: EdgeInsets.symmetric(
-                                            horizontal: isCompact ? 1.0 : 2.5,
-                                            vertical: isCompact ? 5 : 6,
-                                          ),
-                                          child: Column(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              AnimatedScale(
-                                                scale: _scrubbing &&
-                                                        isHighlighted
-                                                    ? 1.26
-                                                    : (isHighlighted
-                                                        ? 1.06
-                                                        : 1.0),
-                                                duration: const Duration(
-                                                    milliseconds: 140),
-                                                curve: Curves.easeOutBack,
-                                                child: Stack(
-                                                  clipBehavior: Clip.none,
-                                                  children: [
-                                                    Icon(
-                                                      tab.icon,
-                                                      size: isVeryNarrow
-                                                          ? 16
-                                                          : (isCompact
-                                                              ? 17.5
-                                                              : 20),
-                                                      color: isHighlighted
-                                                          ? tab.activeColor
-                                                          : AppColors.muted2,
-                                                    ),
-                                                    if (tab.badgeCount > 0)
-                                                      Positioned(
-                                                        right: -4,
-                                                        top: -2,
-                                                        child: Container(
-                                                          width: 7,
-                                                          height: 7,
-                                                          decoration:
-                                                              const BoxDecoration(
-                                                            color:
-                                                                AppColors.pink,
-                                                            shape:
-                                                                BoxShape.circle,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                  ],
-                                                ),
-                                              ),
-                                              const SizedBox(height: 2),
-                                              SizedBox(
-                                                height: 13,
-                                                child: Center(
-                                                  child: FittedBox(
-                                                    fit: BoxFit.scaleDown,
-                                                    child: Text(
-                                                      tab.label,
-                                                      maxLines: 1,
-                                                      softWrap: false,
-                                                      textAlign:
-                                                          TextAlign.center,
-                                                      style: AppText.sans(
-                                                        size: isVeryNarrow
-                                                            ? 8.0
-                                                            : 9.0,
-                                                        weight: isHighlighted
-                                                            ? FontWeight.w700
-                                                            : FontWeight.w500,
-                                                        color: isHighlighted
-                                                            ? tab.activeColor
-                                                            : AppColors.muted2,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    }),
-                                  ),
-                                ],
                               ),
                             ),
                           ),
                         ),
-                      ),
 
-                      // Elevated translucent Liquid Glass magnifying lens on press-and-hold / drag
-                      if (_scrubbing)
-                        Positioned(
-                          left: lensLeft,
-                          top: -5,
-                          bottom: -5,
-                          width: lensW,
-                          child: IgnorePointer(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(26),
-                              child: BackdropFilter(
-                                filter: ui.ImageFilter.blur(
-                                    sigmaX: 12, sigmaY: 12),
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(26),
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        Colors.white.withOpacity(0.55),
-                                        activeTab.activeBg.withOpacity(0.32),
-                                        Colors.white.withOpacity(0.28),
+                        // Crystal-clear transparent Hover / Liquid Glass water-droplet lens
+                        // (ultra-low opacity interior so icons & text stay crystal sharp!)
+                        if (glassActive)
+                          AnimatedPositioned(
+                            duration: Duration(
+                                milliseconds: _scrubbing ? 45 : 140),
+                            curve: Curves.easeOutCubic,
+                            left: lensLeft,
+                            top: lensTop,
+                            width: lensW,
+                            height: lensH,
+                            child: IgnorePointer(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(22),
+                                child: BackdropFilter(
+                                  filter: ui.ImageFilter.blur(
+                                    sigmaX: 2.2,
+                                    sigmaY: 2.2,
+                                  ),
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(22),
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          Colors.white.withOpacity(0.22),
+                                          Colors.transparent,
+                                          activeTab.activeColor
+                                              .withOpacity(0.09),
+                                        ],
+                                      ),
+                                      border: Border.all(
+                                        color: Colors.white.withOpacity(0.95),
+                                        width: 1.5,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: activeTab.activeColor
+                                              .withOpacity(0.20),
+                                          blurRadius: 14,
+                                          spreadRadius: 0.5,
+                                          offset: const Offset(0, 3),
+                                        ),
                                       ],
                                     ),
-                                    border: Border.all(
-                                      color: Colors.white.withOpacity(0.95),
-                                      width: 1.6,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: activeTab.activeColor
-                                            .withOpacity(0.28),
-                                        blurRadius: 16,
-                                        spreadRadius: 1,
-                                        offset: const Offset(0, 4),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-
-                      // Floating Liquid Glass label bubble above thumb while scrubbing
-                      if (_scrubbing)
-                        Positioned(
-                          left: tooltipLeft,
-                          top: -42,
-                          width: tooltipWidth,
-                          child: IgnorePointer(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(999),
-                              child: BackdropFilter(
-                                filter: ui.ImageFilter.blur(
-                                    sigmaX: 18, sigmaY: 18),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(999),
-                                    color: Colors.white.withOpacity(0.84),
-                                    border: Border.all(
-                                      color: Colors.white.withOpacity(0.96),
-                                      width: 1.2,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: activeTab.activeColor
-                                            .withOpacity(0.22),
-                                        blurRadius: 12,
-                                        offset: const Offset(0, 4),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        activeTab.icon,
-                                        size: 14,
-                                        color: activeTab.activeColor,
-                                      ),
-                                      const SizedBox(width: 5),
-                                      Flexible(
-                                        child: Text(
-                                          activeTab.label,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: AppText.sans(
-                                            size: 12,
-                                            weight: FontWeight.w700,
-                                            color: AppColors.text,
+                                    child: Align(
+                                      alignment: Alignment.topCenter,
+                                      child: Container(
+                                        margin: const EdgeInsets.only(
+                                            top: 2, left: 10, right: 10),
+                                        height: 3.5,
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(99),
+                                          gradient: LinearGradient(
+                                            colors: [
+                                              Colors.white.withOpacity(0.0),
+                                              Colors.white.withOpacity(0.75),
+                                              Colors.white.withOpacity(0.0),
+                                            ],
                                           ),
                                         ),
                                       ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+
+                        // Floating crystal-clear glass label bubble above thumb during touch scrubbing
+                        if (_scrubbing)
+                          Positioned(
+                            left: tooltipLeft,
+                            top: -42,
+                            width: tooltipWidth,
+                            child: IgnorePointer(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: BackdropFilter(
+                                  filter: ui.ImageFilter.blur(
+                                    sigmaX: 8,
+                                    sigmaY: 8,
+                                  ),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(999),
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: [
+                                          Colors.white.withOpacity(0.42),
+                                          Colors.white.withOpacity(0.22),
+                                        ],
+                                      ),
+                                      border: Border.all(
+                                        color: Colors.white.withOpacity(0.92),
+                                        width: 1.2,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: activeTab.activeColor
+                                              .withOpacity(0.22),
+                                          blurRadius: 12,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          activeTab.icon,
+                                          size: 15,
+                                          color: activeTab.activeColor,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            activeTab.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: AppText.sans(
+                                              size: 12.5,
+                                              weight: FontWeight.w700,
+                                              color: AppColors.text,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 );
               },
@@ -532,6 +796,8 @@ class DesktopNavSidebar extends StatelessWidget {
     final s = app.s;
     final vi = app.lang == Lang.vi;
     final pendingFriends = app.incomingFriendRequests.length;
+    final lowEnergyFriends = app.friends.where((f) => f.isLowEnergy).length;
+    final friendBadge = pendingFriends + lowEnergyFriends;
     final todayCheckIns = app.todayCheckIns;
     final todayAvg = getDailyEnergy(todayCheckIns);
     final myScore = todayCheckIns.isNotEmpty
@@ -550,12 +816,15 @@ class DesktopNavSidebar extends StatelessWidget {
           const Color(0xFFF4E6D2)),
       _Tab(
         s.navHealthAi,
-        app.isGuest ? Icons.lock_outline_rounded : Icons.medical_services_outlined,
+        app.isGuest
+            ? Icons.lock_outline_rounded
+            : Icons.medical_services_outlined,
         AppColors.teal,
         const Color(0xFFE5F0E7),
       ),
       _Tab(s.navFriends, Icons.group_outlined, AppColors.teal,
-          const Color(0xFFE5F0E7), badgeCount: pendingFriends),
+          const Color(0xFFE5F0E7),
+          badgeCount: friendBadge),
       _Tab(s.navProfile, Icons.person_outline, AppColors.lavender,
           const Color(0xFFF4E6D2)),
       _Tab(s.navSettings, Icons.settings_outlined, AppColors.gold,

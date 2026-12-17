@@ -523,16 +523,17 @@ class _EmotionStepState extends State<_EmotionStep> {
       );
 
   Widget _grid(List<Emotion> list, Strings s, Color activeColor, Color bg) {
+    final screenW = MediaQuery.sizeOf(context).width;
+    final cols = screenW >= 720 ? 4 : 3;
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       itemCount: list.length,
       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
+        crossAxisCount: cols,
         mainAxisSpacing: 8,
         crossAxisSpacing: 8,
-        childAspectRatio:
-            MediaQuery.sizeOf(context).width < 390 ? 1.24 : 1.5,
+        mainAxisExtent: screenW < 400 ? 74 : 78,
       ),
       itemBuilder: (context, i) {
         final e = list[i];
@@ -545,6 +546,7 @@ class _EmotionStepState extends State<_EmotionStep> {
           }),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
             decoration: BoxDecoration(
               color: selected ? activeColor : bg,
               borderRadius: BorderRadius.circular(18),
@@ -558,16 +560,27 @@ class _EmotionStepState extends State<_EmotionStep> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(AppIcons.emotion(e.label),
-                    size: 24,
+                    size: 22,
                     color: selected ? AppColors.text : AppColors.muted),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
                   s.emotionLabel(e.label),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: AppText.sans(
-                    size: 11,
+                    size: screenW < 390 ? 11.2 : 11.8,
                     weight: selected ? FontWeight.w700 : FontWeight.w500,
                     color: selected ? AppColors.text : AppColors.muted,
+                  ),
+                ),
+                Text(
+                  '${e.baseScore}',
+                  style: AppText.sans(
+                    size: 9.5,
+                    weight: FontWeight.w600,
+                    color: (selected ? AppColors.text : AppColors.muted)
+                        .withOpacity(0.72),
                   ),
                 ),
               ],
@@ -1060,11 +1073,11 @@ class _TriggerStepState extends State<_TriggerStep> {
                   physics: const NeverScrollableScrollPhysics(),
                   itemCount: triggers.length,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                    childAspectRatio:
-                        MediaQuery.sizeOf(context).width < 390 ? 2.15 : 2.6,
+                    crossAxisCount:
+                        MediaQuery.sizeOf(context).width >= 720 ? 3 : 2,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    mainAxisExtent: 64,
                   ),
                   itemBuilder: (context, i) {
                     final tr = triggers[i];
@@ -1075,32 +1088,35 @@ class _TriggerStepState extends State<_TriggerStep> {
                       }),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 150),
-                        padding: const EdgeInsets.all(14),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 10),
                         decoration: BoxDecoration(
                           color: selected
-                              ? const Color(0xFFF5C4A0).withOpacity(0.3)
-                              : AppColors.paper.withOpacity(0.8),
-                          borderRadius: BorderRadius.circular(18),
+                              ? const Color(0xFFF5C4A0).withOpacity(0.32)
+                              : AppColors.paper.withOpacity(0.86),
+                          borderRadius: BorderRadius.circular(16),
                           border: Border.all(
                             color: selected
-                                ? AppColors.goldLight
-                                : AppColors.goldLight.withOpacity(0.2),
+                                ? AppColors.gold
+                                : AppColors.goldLight.withOpacity(0.25),
                             width: 1.5,
                           ),
                         ),
                         child: Row(
                           children: [
                             Icon(AppIcons.trigger(tr.label),
-                                size: 22,
+                                size: 20,
                                 color: selected ? AppColors.gold : AppColors.muted),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: 9),
                             Expanded(
                               child: Text(
                                 s.triggerLabel(tr.label),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: AppText.sans(
-                                  size: 14,
+                                  size: 13,
                                   weight:
-                                      selected ? FontWeight.w600 : FontWeight.w400,
+                                      selected ? FontWeight.w600 : FontWeight.w500,
                                   color: selected
                                       ? AppColors.text
                                       : AppColors.textSoft,

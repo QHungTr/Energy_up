@@ -106,7 +106,8 @@ class _InsightsScreenState extends State<InsightsScreen> {
       child: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 24),
+          padding: EdgeInsets.only(
+              bottom: 24 + MediaQuery.paddingOf(context).bottom),
           children: [
             // Header
             Padding(

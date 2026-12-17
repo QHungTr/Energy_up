@@ -17,6 +17,7 @@ class TodayScreen extends StatelessWidget {
   final VoidCallback onCloseTheDay;
   final VoidCallback onOpenProfile;
   final VoidCallback? onOpenSettings;
+  final VoidCallback? onOpenFriends;
   final void Function(CheckIn)? onEditCheckIn;
   final void Function(String timeOfDay)? onStartMomentCheckIn;
 
@@ -26,6 +27,7 @@ class TodayScreen extends StatelessWidget {
     required this.onCloseTheDay,
     required this.onOpenProfile,
     this.onOpenSettings,
+    this.onOpenFriends,
     this.onEditCheckIn,
     this.onStartMomentCheckIn,
   });
@@ -234,17 +236,27 @@ class TodayScreen extends StatelessWidget {
         .length;
     final canSummarizeDay = tickedMoments >= 3;
 
+    final isMobile = MediaQuery.sizeOf(context).width < 600;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final lowFriendsCount = app.friends.where((f) => f.isLowEnergy).length;
+    final bellBadge = app.unreadNotificationCount + lowFriendsCount;
+
     return PaperBackground(
       tint: const Color(0xFFF7ECDB),
       blob: AppColors.tealSoft,
       child: SafeArea(
         bottom: false,
         child: ListView(
-          padding: EdgeInsets.zero,
+          padding: EdgeInsets.only(bottom: bottomInset + 24),
           children: [
             // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+              padding: EdgeInsets.fromLTRB(
+                isMobile ? 16 : 24,
+                isMobile ? 12 : 16,
+                isMobile ? 16 : 24,
+                isMobile ? 14 : 16,
+              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -254,18 +266,81 @@ class TodayScreen extends StatelessWidget {
                       children: [
                         Text(dateStr,
                             style: AppText.sans(
-                                size: 12, color: AppColors.muted, letterSpacing: 0.7)),
+                                size: isMobile ? 12.5 : 12,
+                                color: AppColors.muted,
+                                letterSpacing: 0.7)),
+                        const SizedBox(height: 2),
                         Text('${_greeting(s)}, $displayName',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: AppText.serif(size: 24, color: AppColors.text, height: 1.2)),
+                            style: AppText.serif(
+                                size: isMobile ? 23 : 25,
+                                color: AppColors.text,
+                                height: 1.2)),
                         if (hasCheckIns)
                           Padding(
-                            padding: const EdgeInsets.only(top: 2),
+                            padding: const EdgeInsets.only(top: 3),
                             child: Text(s.greetingSub,
-                                style: AppText.sans(size: 13, color: AppColors.muted)),
+                                style: AppText.sans(
+                                    size: isMobile ? 13.5 : 13,
+                                    color: AppColors.muted)),
                           ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // Notification Center Bell (greetings + low-energy friend alerts)
+                  GestureDetector(
+                    onTap: () => _openNotificationSheet(context, app, isVi),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: AppColors.paper.withOpacity(0.88),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppColors.lavender.withOpacity(0.24),
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.lavender.withOpacity(0.10),
+                            blurRadius: 10,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        alignment: Alignment.center,
+                        children: [
+                          Icon(
+                            bellBadge > 0
+                                ? Icons.notifications_active_rounded
+                                : Icons.notifications_none_rounded,
+                            size: 20,
+                            color: bellBadge > 0
+                                ? AppColors.pink
+                                : AppColors.textSoft,
+                          ),
+                          if (bellBadge > 0)
+                            Positioned(
+                              right: 6,
+                              top: 6,
+                              child: Container(
+                                width: 9,
+                                height: 9,
+                                decoration: BoxDecoration(
+                                  color: AppColors.pink,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 1.4,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1130,6 +1205,314 @@ class TodayScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _openNotificationSheet(
+    BuildContext context,
+    AppState app,
+    bool isVi,
+  ) async {
+    app.markAllNotificationsRead();
+    final lowFriends = app.friends.where((f) => f.isLowEnergy).toList();
+    final perm = app.browserNotificationPermission;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.paper,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (ctx) {
+        final items = app.notifications;
+        return SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.72,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: AppColors.muted.withOpacity(0.28),
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      const Icon(Icons.notifications_active_rounded,
+                          size: 20, color: AppColors.teal),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          isVi ? 'Thông báo & Nhắc nhở' : 'Notifications',
+                          style: AppText.serif(
+                              size: 20,
+                              weight: FontWeight.w700,
+                              color: AppColors.text),
+                        ),
+                      ),
+                      if (onOpenSettings != null)
+                        TextButton(
+                          onPressed: () {
+                            Navigator.of(ctx).pop();
+                            onOpenSettings!();
+                          },
+                          child: Text(
+                            isVi ? 'Cài đặt' : 'Settings',
+                            style: AppText.sans(
+                                size: 12.5,
+                                weight: FontWeight.w700,
+                                color: AppColors.lavender),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  if (perm != 'granted')
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.teal.withOpacity(0.10),
+                        borderRadius: BorderRadius.circular(14),
+                        border:
+                            Border.all(color: AppColors.teal.withOpacity(0.32)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.phonelink_ring_rounded,
+                              size: 20, color: AppColors.teal),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              isVi
+                                  ? 'Bật thông báo trên điện thoại & máy tính để nhận lời chào nhắc ghi nhận và báo khi bạn bè tụt năng lượng.'
+                                  : 'Enable mobile & desktop notifications for check-in greetings and low-energy friend alerts.',
+                              style: AppText.sans(
+                                  size: 12,
+                                  color: AppColors.textSoft,
+                                  height: 1.38),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.teal,
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            onPressed: () async {
+                              await app.requestDeviceNotificationPermission();
+                              if (ctx.mounted) Navigator.of(ctx).pop();
+                            },
+                            child: Text(
+                              isVi ? 'Bật' : 'Enable',
+                              style: AppText.sans(
+                                  size: 12,
+                                  weight: FontWeight.w700,
+                                  color: Colors.white),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (lowFriends.isNotEmpty) ...[
+                    Text(
+                      isVi
+                          ? 'BẠN BÈ CẦN AN ỦI HÔM NAY'
+                          : 'FRIENDS NEEDING COMFORT TODAY',
+                      style: AppText.sans(
+                        size: 10.5,
+                        weight: FontWeight.w700,
+                        color: AppColors.pink,
+                        letterSpacing: 0.9,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    ...lowFriends.map(
+                      (f) => Container(
+                        margin: const EdgeInsets.only(bottom: 8),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.pink.withOpacity(0.09),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                              color: AppColors.pink.withOpacity(0.3)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.volunteer_activism_rounded,
+                                size: 20, color: AppColors.pink),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    isVi
+                                        ? '${f.callName} đang có năng lượng thấp (${f.displayScore})'
+                                        : '${f.callName} has low energy (${f.displayScore})',
+                                    style: AppText.sans(
+                                        size: 13,
+                                        weight: FontWeight.w700,
+                                        color: AppColors.text),
+                                  ),
+                                  Text(
+                                    isVi
+                                        ? 'Ghé gửi một câu an ủi, cổ vũ cho bạn ấy nhé!'
+                                        : 'Send a warm comforting note to lift them up!',
+                                    style: AppText.sans(
+                                        size: 11.5, color: AppColors.muted),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppColors.pink,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              onPressed: () {
+                                Navigator.of(ctx).pop();
+                                onOpenFriends?.call();
+                              },
+                              child: Text(
+                                isVi ? 'An ủi' : 'Comfort',
+                                style: AppText.sans(
+                                    size: 12,
+                                    weight: FontWeight.w700,
+                                    color: Colors.white),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                  Flexible(
+                    child: items.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            child: Center(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    isVi
+                                        ? 'Hôm nay bạn cảm thấy thế nào? Chạm nút bên dưới để ghi nhận trạng thái ngay nhé!'
+                                        : 'How are you feeling today? Tap below to check in anytime!',
+                                    textAlign: TextAlign.center,
+                                    style: AppText.sans(
+                                        size: 13,
+                                        color: AppColors.muted,
+                                        height: 1.45),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                        backgroundColor: AppColors.lavender),
+                                    onPressed: () {
+                                      Navigator.of(ctx).pop();
+                                      onStartCheckIn();
+                                    },
+                                    icon: const Icon(Icons.add_rounded,
+                                        size: 18),
+                                    label: Text(
+                                      isVi ? 'Ghi nhận ngay' : 'Check in now',
+                                      style: AppText.sans(
+                                          size: 13,
+                                          weight: FontWeight.w700,
+                                          color: Colors.white),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          )
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            itemCount: items.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (_, i) {
+                              final n = items[i];
+                              final color = n.isFriendLowEnergy
+                                  ? AppColors.pink
+                                  : AppColors.teal;
+                              return InkWell(
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () {
+                                  Navigator.of(ctx).pop();
+                                  if (n.isFriendLowEnergy) {
+                                    onOpenFriends?.call();
+                                  } else {
+                                    onStartCheckIn();
+                                  }
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: color.withOpacity(0.08),
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                        color: color.withOpacity(0.24)),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Icon(
+                                        n.isFriendLowEnergy
+                                            ? Icons.favorite_rounded
+                                            : Icons.wb_sunny_rounded,
+                                        size: 18,
+                                        color: color,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(n.title,
+                                                style: AppText.sans(
+                                                    size: 12.8,
+                                                    weight: FontWeight.w700,
+                                                    color: AppColors.text)),
+                                            const SizedBox(height: 2),
+                                            Text(n.body,
+                                                style: AppText.sans(
+                                                    size: 11.8,
+                                                    color: AppColors.textSoft,
+                                                    height: 1.38)),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

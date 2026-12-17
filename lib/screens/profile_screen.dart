@@ -59,7 +59,12 @@ class ProfileScreen extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+          padding: EdgeInsets.fromLTRB(
+            MediaQuery.sizeOf(context).width < 600 ? 16 : 20,
+            16,
+            MediaQuery.sizeOf(context).width < 600 ? 16 : 20,
+            28 + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,

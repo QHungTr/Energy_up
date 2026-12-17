@@ -6,11 +6,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config/api_config.dart';
 import '../i18n/strings.dart';
 import '../models/admin_models.dart';
+import '../models/app_notification.dart';
 import '../models/auth_user.dart';
 import '../models/chat_conversation.dart';
 import '../models/check_in.dart';
 import '../models/friend_profile.dart';
 import '../services/api_service.dart';
+import '../services/browser_notification.dart';
 import '../services/emotion_analyzer.dart';
 import '../services/web_speech.dart';
 
@@ -42,6 +44,9 @@ class AppState extends ChangeNotifier {
   static const _kShowAuraFrame = 'angel.showAuraFrame';
   static const _kShareScoreLocal = 'angel.shareScoreLocal';
   static const _kAutoEncourageLowFriends = 'angel.autoEncourageLowFriends';
+  static const _kDeviceNotificationsEnabled = 'angel.deviceNotificationsEnabled';
+  static const _kFriendLowEnergyAlertsEnabled = 'angel.friendLowEnergyAlertsEnabled';
+  static const _kLastGreetingSlotKey = 'angel.lastGreetingSlotKey';
 
   SharedPreferences? _prefs;
   late final ApiService _api;
@@ -64,6 +69,12 @@ class AppState extends ChangeNotifier {
   bool _showAuraFrame = true;
   bool _shareScoreLocal = true;
   bool _autoEncourageLowFriends = true;
+  bool _deviceNotificationsEnabled = true;
+  bool _friendLowEnergyAlertsEnabled = true;
+  String _lastGreetingSlotKey = '';
+  final List<AppNotificationItem> _notifications = [];
+  AppNotificationItem? _activeBannerNotification;
+  final Set<String> _notifiedLowFriendKeys = {};
   String _dismissedDailyReminderDate = '';
   String _dismissedEveningReminderDate = '';
   final List<CheckIn> _checkIns = [];
@@ -119,6 +130,16 @@ class AppState extends ChangeNotifier {
   String? get adminError => _adminError;
   bool get shareScoreWithFriends =>
       isAuthenticated ? (_user?.shareScore ?? _shareScoreLocal) : _shareScoreLocal;
+  bool get deviceNotificationsEnabled => _deviceNotificationsEnabled;
+  bool get friendLowEnergyAlertsEnabled => _friendLowEnergyAlertsEnabled;
+  String get browserNotificationPermission =>
+      BrowserNotificationService.permissionStatus;
+  List<AppNotificationItem> get notifications =>
+      List.unmodifiable(_notifications);
+  int get unreadNotificationCount =>
+      _notifications.where((n) => !n.read).length;
+  AppNotificationItem? get activeBannerNotification =>
+      _activeBannerNotification;
 
   String formatClock12h(int hour, int minute) {
     final suffix = hour >= 12 ? 'PM' : 'AM';
@@ -303,6 +324,11 @@ class AppState extends ChangeNotifier {
     _showAuraFrame = prefs.getBool(_kShowAuraFrame) ?? true;
     _shareScoreLocal = prefs.getBool(_kShareScoreLocal) ?? true;
     _autoEncourageLowFriends = prefs.getBool(_kAutoEncourageLowFriends) ?? true;
+    _deviceNotificationsEnabled =
+        prefs.getBool(_kDeviceNotificationsEnabled) ?? true;
+    _friendLowEnergyAlertsEnabled =
+        prefs.getBool(_kFriendLowEnergyAlertsEnabled) ?? true;
+    _lastGreetingSlotKey = prefs.getString(_kLastGreetingSlotKey) ?? '';
 
     _token = prefs.getString(_kAuthToken);
     final rawUser = prefs.getString(_kAuthUser);
@@ -1186,6 +1212,9 @@ class AppState extends ChangeNotifier {
       _friendsLoading = false;
       notifyListeners();
 
+      if (_friendLowEnergyAlertsEnabled) {
+        _checkLowEnergyFriendNotifications();
+      }
       if (_autoEncourageLowFriends) {
         await _autoSendComfortForLowEnergyFriends();
       }
@@ -1528,5 +1557,248 @@ class AppState extends ChangeNotifier {
     await _api.adminSeedDemo(_token!, today: _today);
     await loadAdminOverview();
     await loadFriends();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mobile & Desktop Notifications (Warm Check-In Greetings + Low-Energy Friends)
+  // ---------------------------------------------------------------------------
+
+  Future<void> setDeviceNotificationsEnabled(bool enabled) async {
+    _deviceNotificationsEnabled = enabled;
+    await _prefs?.setBool(_kDeviceNotificationsEnabled, enabled);
+    if (enabled && BrowserNotificationService.permissionStatus == 'default') {
+      await BrowserNotificationService.requestPermission();
+    }
+    notifyListeners();
+  }
+
+  Future<void> setFriendLowEnergyAlertsEnabled(bool enabled) async {
+    _friendLowEnergyAlertsEnabled = enabled;
+    await _prefs?.setBool(_kFriendLowEnergyAlertsEnabled, enabled);
+    notifyListeners();
+  }
+
+  Future<String> requestDeviceNotificationPermission() async {
+    final status = await BrowserNotificationService.requestPermission();
+    notifyListeners();
+    return status;
+  }
+
+  void dismissBannerNotification() {
+    if (_activeBannerNotification == null) return;
+    final currentId = _activeBannerNotification!.id;
+    _activeBannerNotification = null;
+    for (var i = 0; i < _notifications.length; i++) {
+      if (_notifications[i].id == currentId) {
+        _notifications[i] = _notifications[i].copyWith(read: true);
+        break;
+      }
+    }
+    notifyListeners();
+  }
+
+  void markAllNotificationsRead() {
+    for (var i = 0; i < _notifications.length; i++) {
+      if (!_notifications[i].read) {
+        _notifications[i] = _notifications[i].copyWith(read: true);
+      }
+    }
+    notifyListeners();
+  }
+
+  String _timeSlotForHour(int hour) {
+    if (hour >= 5 && hour < 12) return 'Morning';
+    if (hour >= 12 && hour < 18) return 'Afternoon';
+    if (hour >= 18 && hour < 22) return 'Evening';
+    return 'Night';
+  }
+
+  AppNotificationItem? triggerGreetingCheckInNotification({
+    bool force = false,
+    DateTime? nowOverride,
+    VoidCallback? onBrowserClick,
+  }) {
+    if (!force && (!_deviceNotificationsEnabled || !_dailyReminderEnabled)) {
+      return null;
+    }
+    final now = nowOverride ?? DateTime.now();
+    final slot = _timeSlotForHour(now.hour);
+    final slotKey = '${_today}_$slot';
+    if (!force && _lastGreetingSlotKey == slotKey) return null;
+
+    // If user already checked in for this exact slot today, no need to nag unless forced
+    final alreadyLoggedSlot = todayCheckIns.any((c) => c.timeOfDay == slot);
+    if (!force && alreadyLoggedSlot) return null;
+
+    _lastGreetingSlotKey = slotKey;
+    unawaited(_prefs?.setString(_kLastGreetingSlotKey, slotKey));
+
+    final vi = _lang == Lang.vi;
+    final callName = (_user?.displayUsername.isNotEmpty == true)
+        ? _user!.displayUsername
+        : (vi ? 'bạn' : 'friend');
+
+    late final String title;
+    late final String body;
+    if (vi) {
+      switch (slot) {
+        case 'Morning':
+          title = 'Chào buổi sáng, $callName ☀️';
+          body =
+              'Sáng nay bạn thức dậy thấy trong người thế nào? Dành 30 giây ghi nhận năng lượng đầu ngày nhé!';
+          break;
+        case 'Afternoon':
+          title = 'Chào buổi chiều, $callName 🌿';
+          body =
+              'Ngày hôm nay của bạn đang thế nào rồi? Ghé EnergyUp ghi lại cảm xúc hiện tại một chút nha!';
+          break;
+        case 'Evening':
+          title = 'Chào buổi tối, $callName 🌇';
+          body =
+              'Hôm nay bạn thấy ra sao? Ghi nhận trạng thái buổi tối để lắng nghe cơ thể và cảm xúc của mình nhé.';
+          break;
+        default:
+          title = 'Trước khi nghỉ ngơi, $callName 🌙';
+          body =
+              'Một ngày vừa qua với bạn thế nào? Ghi lại cảm xúc cuối ngày để thả lỏng và ngủ thật ngon nha!';
+      }
+    } else {
+      switch (slot) {
+        case 'Morning':
+          title = 'Good morning, $callName ☀️';
+          body =
+              'How are you feeling as today begins? Take 30 seconds to check in with your energy.';
+          break;
+        case 'Afternoon':
+          title = 'Good afternoon, $callName 🌿';
+          body =
+              'How is your day unfolding so far? Pause for a breath and log how you feel.';
+          break;
+        case 'Evening':
+          title = 'Good evening, $callName 🌇';
+          body =
+              'How are you feeling this evening? Check in with your mood to reflect on today.';
+          break;
+        default:
+          title = 'Winding down, $callName 🌙';
+          body =
+              'How did today feel for you? Record one gentle check-in before getting a restful sleep.';
+      }
+    }
+
+    final item = AppNotificationItem(
+      id: 'greet-${now.millisecondsSinceEpoch}',
+      type: 'checkin_greeting',
+      title: title,
+      body: body,
+      createdAt: now,
+    );
+    _notifications.insert(0, item);
+    if (_notifications.length > 25) _notifications.removeLast();
+    _activeBannerNotification = item;
+
+    if (_deviceNotificationsEnabled) {
+      BrowserNotificationService.showNotification(
+        title: title,
+        body: body,
+        tag: 'energyup-greeting-$slotKey',
+        onClick: onBrowserClick,
+      );
+    }
+    notifyListeners();
+    return item;
+  }
+
+  void _checkLowEnergyFriendNotifications({VoidCallback? onBrowserClick}) {
+    if (!_friendLowEnergyAlertsEnabled) return;
+    final vi = _lang == Lang.vi;
+    AppNotificationItem? latestAlert;
+
+    for (final friend in _friends) {
+      if (!friend.isLowEnergy) continue;
+      final key = '${friend.id}_$_today';
+      if (_notifiedLowFriendKeys.contains(key)) continue;
+      _notifiedLowFriendKeys.add(key);
+
+      final handle = friend.callName;
+      final score = friend.displayScore;
+      final title = vi
+          ? '💛 $handle đang có năng lượng thấp ($score)'
+          : '💛 $handle has low energy ($score)';
+      final body = vi
+          ? 'Hôm nay $handle có vẻ hơi mệt hoặc trầm lắng. Ghé gửi một lời an ủi, cổ vũ giúp bạn ấy vui hơn nhé!'
+          : '$handle seems to be having a heavy day. Tap to send a warm comforting message!';
+
+      final item = AppNotificationItem(
+        id: 'friend-low-${friend.id}-${DateTime.now().millisecondsSinceEpoch}',
+        type: 'friend_low_energy',
+        title: title,
+        body: body,
+        createdAt: DateTime.now(),
+        friendUserId: friend.id,
+        friendUsername: handle,
+        friendScore: score,
+      );
+      _notifications.insert(0, item);
+      if (_notifications.length > 25) _notifications.removeLast();
+      latestAlert = item;
+
+      if (_deviceNotificationsEnabled) {
+        BrowserNotificationService.showNotification(
+          title: title,
+          body: body,
+          tag: 'energyup-friend-$key',
+          onClick: onBrowserClick,
+        );
+      }
+    }
+
+    if (latestAlert != null) {
+      _activeBannerNotification = latestAlert;
+      notifyListeners();
+    }
+  }
+
+  AppNotificationItem triggerTestFriendLowNotification({
+    VoidCallback? onBrowserClick,
+  }) {
+    final vi = _lang == Lang.vi;
+    final lowFriend = _friends.cast<FriendProfile?>().firstWhere(
+          (f) => f != null && f.isLowEnergy,
+          orElse: () => null,
+        );
+    final handle = lowFriend?.callName ?? (vi ? 'minh_an' : 'alex_care');
+    final score = lowFriend?.displayScore ?? 100;
+    final title = vi
+        ? '💛 $handle đang có năng lượng thấp ($score)'
+        : '💛 $handle has low energy ($score)';
+    final body = vi
+        ? 'Hôm nay $handle có vẻ hơi mệt hoặc trầm lắng. Ghé gửi một lời an ủi, cổ vũ giúp bạn ấy vui hơn nhé!'
+        : '$handle seems to be having a heavy day. Tap to send a warm comforting message!';
+
+    final item = AppNotificationItem(
+      id: 'friend-test-${DateTime.now().millisecondsSinceEpoch}',
+      type: 'friend_low_energy',
+      title: title,
+      body: body,
+      createdAt: DateTime.now(),
+      friendUserId: lowFriend?.id,
+      friendUsername: handle,
+      friendScore: score,
+    );
+    _notifications.insert(0, item);
+    if (_notifications.length > 25) _notifications.removeLast();
+    _activeBannerNotification = item;
+
+    if (_deviceNotificationsEnabled) {
+      BrowserNotificationService.showNotification(
+        title: title,
+        body: body,
+        tag: 'energyup-friend-test',
+        onClick: onBrowserClick,
+      );
+    }
+    notifyListeners();
+    return item;
   }
 }

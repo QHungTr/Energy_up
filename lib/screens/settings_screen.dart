@@ -31,7 +31,12 @@ class SettingsScreen extends StatelessWidget {
         child: SafeArea(
           bottom: canPop,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
+            padding: EdgeInsets.fromLTRB(
+              MediaQuery.sizeOf(context).width < 600 ? 16 : 20,
+              14,
+              MediaQuery.sizeOf(context).width < 600 ? 16 : 20,
+              28 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               Row(
                 children: [
@@ -227,6 +232,91 @@ class SettingsScreen extends StatelessWidget {
               ],
 
               // Notifications & Practice
+              _section(
+                vi
+                    ? 'Thông báo Điện thoại & Máy tính'
+                    : 'Mobile & Desktop Notifications',
+                [
+                  _SettingsSwitchRow(
+                    icon: Icons.notifications_active_outlined,
+                    label: vi
+                        ? 'Nhắc chào hỏi & ghi nhận trạng thái'
+                        : 'Check-in greeting reminders',
+                    subtitle: vi
+                        ? 'Hỏi thăm "Hôm nay bạn thế nào?" trên điện thoại & máy tính'
+                        : 'Friendly check-in prompts on mobile & desktop',
+                    color: AppColors.teal,
+                    value: app.deviceNotificationsEnabled,
+                    onChanged: (v) => app.setDeviceNotificationsEnabled(v),
+                  ),
+                  _SettingsSwitchRow(
+                    icon: Icons.volunteer_activism_outlined,
+                    label: vi
+                        ? 'Thông báo bạn bè năng lượng thấp'
+                        : 'Low-energy friend comfort alerts',
+                    subtitle: vi
+                        ? 'Báo ngay khi bạn bè dưới ngưỡng 200 để kịp gửi lời an ủi'
+                        : 'Alert when a friend drops below 200 so you can cheer them up',
+                    color: AppColors.pink,
+                    value: app.friendLowEnergyAlertsEnabled,
+                    onChanged: (v) => app.setFriendLowEnergyAlertsEnabled(v),
+                  ),
+                  _SettingsRow(
+                    Icons.phonelink_ring_rounded,
+                    vi
+                        ? 'Quyền thông báo thiết bị (OS/Trình duyệt)'
+                        : 'Device / Browser notification permission',
+                    app.browserNotificationPermission == 'granted'
+                        ? (vi ? 'Đã bật' : 'Granted')
+                        : app.browserNotificationPermission == 'denied'
+                            ? (vi ? 'Đang chặn' : 'Blocked')
+                            : (vi ? 'Chạm để bật' : 'Tap to enable'),
+                    AppColors.lavender,
+                    onTap: () async {
+                      final status =
+                          await app.requestDeviceNotificationPermission();
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            status == 'granted'
+                                ? (vi
+                                    ? 'Đã bật thông báo trên thiết bị thành công!'
+                                    : 'Device notifications enabled!')
+                                : (vi
+                                    ? 'Trình duyệt chưa cấp quyền OS — thông báo nổi trong ứng dụng vẫn hoạt động đầy đủ.'
+                                    : 'OS permission not granted — in-app floating notifications remain active.'),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  _SettingsRow(
+                    Icons.waving_hand_outlined,
+                    vi
+                        ? 'Gửi thử thông báo chào hỏi'
+                        : 'Preview check-in greeting notification',
+                    vi ? 'Thử ngay' : 'Test',
+                    AppColors.teal,
+                    onTap: () {
+                      app.triggerGreetingCheckInNotification(force: true);
+                    },
+                  ),
+                  _SettingsRow(
+                    Icons.favorite_outline_rounded,
+                    vi
+                        ? 'Gửi thử thông báo bạn bè năng lượng thấp'
+                        : 'Preview low-energy friend alert',
+                    vi ? 'Thử ngay' : 'Test',
+                    AppColors.pink,
+                    onTap: () {
+                      app.triggerTestFriendLowNotification();
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+
               _section(s.profilePracticeSection, [
                 _SettingsRow(
                   Icons.notifications_outlined,

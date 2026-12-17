@@ -2862,6 +2862,80 @@ void main() {
     expect(find.text('Cười rạng rỡ · Niềm vui · Mức Cao (540 · 88%)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'Expanded 40 emotions & 22 life areas, greeting & low-energy friend notifications, and spacious 2-row clear-glass mobile BottomNav work cleanly',
+      (tester) async {
+    expect(emotions.length, greaterThanOrEqualTo(40));
+    expect(triggers.length, greaterThanOrEqualTo(22));
+    expect(viStrings.emotionLabel('Fatigue'), 'Mệt mỏi');
+    expect(viStrings.emotionLabel('Stressed'), 'Căng thẳng');
+    expect(viStrings.emotionLabel('Motivated'), 'Có động lực');
+    expect(viStrings.triggerLabel('Study'), 'Học tập & Thi cử');
+    expect(viStrings.triggerLabel('Sleep'), 'Giấc ngủ');
+    expect(viStrings.triggerLabel('Love & Dating'), 'Tình yêu & Hẹn hò');
+
+    SharedPreferences.setMockInitialValues(_mockMemberPrefs());
+    final state = AppState(
+      apiService: ApiService(baseUrl: 'https://example.com', client: _noopApiClient()),
+    );
+    await state.load();
+
+    // Test at realistic mobile viewport (390x844)
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: HomeShell()),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 160));
+
+    // Verify mobile 2-row BottomNav renders readable tabs with no overflow
+    expect(find.byType(BottomNav), findsOneWidget);
+    expect(find.text(viStrings.navToday), findsOneWidget);
+    expect(find.text(viStrings.navSettings), findsOneWidget);
+
+    // Trigger warm greeting notification -> banner appears with Ghi nhận ngay CTA
+    state.triggerGreetingCheckInNotification(force: true);
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('Ghi nhận ngay'), findsAtLeastNWidgets(2));
+
+    // Dismiss greeting and trigger low-energy friend comfort alert -> banner shows An ủi ngay -> navigates to Friends
+    state.dismissBannerNotification();
+    await tester.pump(const Duration(milliseconds: 100));
+    state.triggerTestFriendLowNotification();
+    await tester.pump(const Duration(milliseconds: 180));
+    expect(find.text('An ủi ngay'), findsOneWidget);
+    await tester.tap(find.text('An ủi ngay'));
+    await tester.pump(const Duration(milliseconds: 280));
+    expect(find.byType(FriendsScreen), findsOneWidget);
+
+    // Open Settings tab and verify new Mobile & Desktop Notifications section
+    await tester.tap(
+      find.descendant(of: find.byType(BottomNav), matching: find.text(viStrings.navSettings)),
+    );
+    await tester.pump(const Duration(milliseconds: 280));
+    final settingsScroll = find
+        .descendant(
+          of: find.byType(SettingsScreen),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Gửi thử thông báo bạn bè năng lượng thấp'),
+      200,
+      scrollable: settingsScroll,
+    );
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.text('THÔNG BÁO ĐIỆN THOẠI & MÁY TÍNH'), findsOneWidget);
+    expect(find.text('Gửi thử thông báo chào hỏi'), findsOneWidget);
+    expect(find.text('Gửi thử thông báo bạn bè năng lượng thấp'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Map<String, Object> _mockMemberPrefs() => {

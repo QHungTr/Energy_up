@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +10,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/bottom_nav.dart';
 import '../widgets/chibi_messenger_bubble.dart';
+import '../widgets/notification_banner.dart';
 import 'admin_dashboard_screen.dart';
 import 'check_in_flow.dart';
 import 'close_the_day.dart';
@@ -36,6 +39,8 @@ class _HomeShellState extends State<HomeShell>
   late final AnimationController _transitionController;
   late final Animation<double> _fade;
   late final Animation<Offset> _slide;
+  Timer? _startupGreetingTimer;
+  Timer? _periodicReminderTimer;
 
   @override
   void initState() {
@@ -49,10 +54,42 @@ class _HomeShellState extends State<HomeShell>
     _fade = curved;
     _slide = Tween<Offset>(begin: const Offset(0, 0.02), end: Offset.zero)
         .animate(curved);
+
+    // Warm check-in greeting & low-energy friend check after initial render
+    _startupGreetingTimer = Timer(const Duration(seconds: 4), () {
+      if (!mounted) return;
+      final app = context.read<AppState>();
+      app.triggerGreetingCheckInNotification(
+        onBrowserClick: () {
+          if (mounted) _startCheckIn();
+        },
+      );
+      if (app.isAuthenticated && app.friendLowEnergyAlertsEnabled) {
+        unawaited(app.loadFriends());
+      }
+    });
+
+    _periodicReminderTimer = Timer.periodic(
+      const Duration(minutes: 15),
+      (_) {
+        if (!mounted) return;
+        final app = context.read<AppState>();
+        app.triggerGreetingCheckInNotification(
+          onBrowserClick: () {
+            if (mounted) _startCheckIn();
+          },
+        );
+        if (app.isAuthenticated && app.friendLowEnergyAlertsEnabled) {
+          unawaited(app.loadFriends());
+        }
+      },
+    );
   }
 
   @override
   void dispose() {
+    _startupGreetingTimer?.cancel();
+    _periodicReminderTimer?.cancel();
     _transitionController.dispose();
     super.dispose();
   }
@@ -112,6 +149,7 @@ class _HomeShellState extends State<HomeShell>
         onCloseTheDay: _closeTheDay,
         onOpenProfile: () => _goToTab(7),
         onOpenSettings: () => _goToTab(8),
+        onOpenFriends: () => _goToTab(6),
         onEditCheckIn: (c) => _startCheckIn(edit: c),
         onStartMomentCheckIn: (slot) => _startCheckIn(timeOfDay: slot),
       ),
@@ -142,27 +180,50 @@ class _HomeShellState extends State<HomeShell>
       ),
     );
 
-    Widget wrapWithMessengerBubble(Widget shell) {
-      if (!showMessengerBubble) return shell;
+    final activeBanner = app.activeBannerNotification;
+
+    Widget wrapOverlays(Widget shell) {
+      if (!showMessengerBubble && activeBanner == null) return shell;
       return Stack(
         children: [
           shell,
-          ChibiMessengerBubble(
-            energyScore: effectiveTodayScore,
-            latestCheckIn: todayLogs.last,
-            doctorName: app.doctorDisplayName(isVi: vi),
-            vi: vi,
-            onOpenCompanion: () => _goToTab(5),
-            onDismiss: () => setState(() => _dismissedBubbleKey = bubbleKey),
-          ),
+          if (showMessengerBubble)
+            ChibiMessengerBubble(
+              energyScore: effectiveTodayScore,
+              latestCheckIn: todayLogs.last,
+              doctorName: app.doctorDisplayName(isVi: vi),
+              vi: vi,
+              onOpenCompanion: () => _goToTab(5),
+              onDismiss: () => setState(() => _dismissedBubbleKey = bubbleKey),
+            ),
+          if (activeBanner != null)
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              child: AppNotificationBanner(
+                item: activeBanner,
+                vi: vi,
+                onPrimaryAction: () {
+                  app.dismissBannerNotification();
+                  if (activeBanner.isFriendLowEnergy) {
+                    _goToTab(6);
+                  } else {
+                    _startCheckIn();
+                  }
+                },
+                onDismiss: () => app.dismissBannerNotification(),
+              ),
+            ),
         ],
       );
     }
 
     if (!isDesktop) {
-      return wrapWithMessengerBubble(
+      return wrapOverlays(
         Scaffold(
           backgroundColor: AppColors.canvas,
+          extendBody: true,
           body: content,
           bottomNavigationBar: BottomNav(
             activeIndex: safeIndex,
@@ -176,7 +237,7 @@ class _HomeShellState extends State<HomeShell>
         ? app.user!.displayUsername
         : (vi ? 'Bạn đồng hành' : 'Companion');
 
-    return wrapWithMessengerBubble(
+    return wrapOverlays(
       Scaffold(
       backgroundColor: const Color(0xFFF3EBDD),
       body: Container(
