@@ -545,45 +545,92 @@ class _BottomNavState extends State<BottomNav> {
                                         ),
                                       ),
 
-                                    // Idle active-tab clear glass capsule (transparent, crisp rim)
-                                    if (!glassActive)
-                                      AnimatedPositioned(
-                                        duration:
-                                            const Duration(milliseconds: 220),
-                                        curve: Curves.easeOutCubic,
-                                        left: activeRect.left + 4,
-                                        top: activeRect.top + 4,
-                                        width: math.max(16.0, activeRect.width - 8),
-                                        height: math.max(16.0, activeRect.height - 8),
-                                        child: Container(
-                                          decoration: BoxDecoration(
-                                            borderRadius:
-                                                BorderRadius.circular(18),
-                                            gradient: LinearGradient(
-                                              begin: Alignment.topCenter,
-                                              end: Alignment.bottomCenter,
-                                              colors: [
-                                                Colors.white.withOpacity(0.32),
-                                                activeTab.activeColor
-                                                    .withOpacity(0.11),
-                                              ],
+                                    // Crystal-clear transparent Active / Hover / Scrubbing Liquid Glass droplet
+                                    // Rendered BEHIND icons & text so they stay 100% razor-sharp!
+                                    AnimatedPositioned(
+                                      duration: Duration(
+                                          milliseconds: _scrubbing ? 45 : 190),
+                                      curve: Curves.easeOutCubic,
+                                      left: glassActive
+                                          ? lensLeft.clamp(
+                                              2.0,
+                                              math.max(
+                                                  2.0, dockWidth - lensW - 2.0))
+                                          : (activeRect.left + 4),
+                                      top: glassActive
+                                          ? (hoverRect.top + 3)
+                                          : (activeRect.top + 4),
+                                      width: glassActive
+                                          ? math.min(
+                                              lensW,
+                                              math.max(16.0, dockWidth - 4.0))
+                                          : math.max(16.0, activeRect.width - 8),
+                                      height: glassActive
+                                          ? math.max(18.0, hoverRect.height - 6)
+                                          : math.max(16.0, activeRect.height - 8),
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: glassActive
+                                                ? [
+                                                    Colors.white
+                                                        .withOpacity(0.24),
+                                                    Colors.transparent,
+                                                    activeTab.activeColor
+                                                        .withOpacity(0.10),
+                                                  ]
+                                                : [
+                                                    Colors.white
+                                                        .withOpacity(0.26),
+                                                    activeTab.activeColor
+                                                        .withOpacity(0.09),
+                                                  ],
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.white.withOpacity(
+                                                glassActive ? 0.96 : 0.80),
+                                            width: glassActive ? 1.5 : 1.1,
+                                          ),
+                                          boxShadow: [
+                                            BoxShadow(
+                                              color: activeTab.activeColor
+                                                  .withOpacity(
+                                                      glassActive ? 0.24 : 0.13),
+                                              blurRadius: glassActive ? 14 : 9,
+                                              spreadRadius:
+                                                  glassActive ? 0.5 : 0,
+                                              offset: const Offset(0, 2),
                                             ),
-                                            border: Border.all(
-                                              color:
-                                                  Colors.white.withOpacity(0.82),
-                                              width: 1.1,
-                                            ),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: activeTab.activeColor
-                                                    .withOpacity(0.14),
-                                                blurRadius: 10,
-                                                offset: const Offset(0, 2),
+                                          ],
+                                        ),
+                                        child: Align(
+                                          alignment: Alignment.topCenter,
+                                          child: Container(
+                                            margin: const EdgeInsets.only(
+                                                top: 2, left: 10, right: 10),
+                                            height: 3.0,
+                                            decoration: BoxDecoration(
+                                              borderRadius:
+                                                  BorderRadius.circular(99),
+                                              gradient: LinearGradient(
+                                                colors: [
+                                                  Colors.white
+                                                      .withOpacity(0.0),
+                                                  Colors.white.withOpacity(
+                                                      glassActive ? 0.85 : 0.5),
+                                                  Colors.white
+                                                      .withOpacity(0.0),
+                                                ],
                                               ),
-                                            ],
+                                            ),
                                           ),
                                         ),
                                       ),
+                                    ),
 
                                     // Tab items: 2 roomy rows on mobile, 1 row on tablet
                                     if (twoRows)
@@ -622,8 +669,8 @@ class _BottomNavState extends State<BottomNav> {
                           ),
                         ),
 
-                        // Crystal-clear transparent Hover / Liquid Glass water-droplet lens
-                        // (ultra-low opacity interior so icons & text stay crystal sharp!)
+                        // Zero-blur optical specular glass rim overlay during hover/scrubbing
+                        // (never blurs icons or labels — pure crystal glass rim!)
                         if (glassActive)
                           AnimatedPositioned(
                             duration: Duration(
@@ -634,59 +681,13 @@ class _BottomNavState extends State<BottomNav> {
                             width: lensW,
                             height: lensH,
                             child: IgnorePointer(
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(22),
-                                child: BackdropFilter(
-                                  filter: ui.ImageFilter.blur(
-                                    sigmaX: 2.2,
-                                    sigmaY: 2.2,
-                                  ),
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(22),
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: [
-                                          Colors.white.withOpacity(0.22),
-                                          Colors.transparent,
-                                          activeTab.activeColor
-                                              .withOpacity(0.09),
-                                        ],
-                                      ),
-                                      border: Border.all(
-                                        color: Colors.white.withOpacity(0.95),
-                                        width: 1.5,
-                                      ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: activeTab.activeColor
-                                              .withOpacity(0.20),
-                                          blurRadius: 14,
-                                          spreadRadius: 0.5,
-                                          offset: const Offset(0, 3),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Align(
-                                      alignment: Alignment.topCenter,
-                                      child: Container(
-                                        margin: const EdgeInsets.only(
-                                            top: 2, left: 10, right: 10),
-                                        height: 3.5,
-                                        decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(99),
-                                          gradient: LinearGradient(
-                                            colors: [
-                                              Colors.white.withOpacity(0.0),
-                                              Colors.white.withOpacity(0.75),
-                                              Colors.white.withOpacity(0.0),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ),
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(22),
+                                  color: Colors.transparent,
+                                  border: Border.all(
+                                    color: Colors.white.withOpacity(0.88),
+                                    width: 1.4,
                                   ),
                                 ),
                               ),

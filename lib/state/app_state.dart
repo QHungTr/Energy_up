@@ -1763,10 +1763,13 @@ class AppState extends ChangeNotifier {
     VoidCallback? onBrowserClick,
   }) {
     final vi = _lang == Lang.vi;
-    final lowFriend = _friends.cast<FriendProfile?>().firstWhere(
-          (f) => f != null && f.isLowEnergy,
-          orElse: () => null,
-        );
+    FriendProfile? lowFriend;
+    for (final f in _friends) {
+      if (f.isLowEnergy) {
+        lowFriend = f;
+        break;
+      }
+    }
     final handle = lowFriend?.callName ?? (vi ? 'minh_an' : 'alex_care');
     final score = lowFriend?.displayScore ?? 100;
     final title = vi

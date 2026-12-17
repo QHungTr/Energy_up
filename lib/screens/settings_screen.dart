@@ -581,17 +581,21 @@ class _SettingsRow extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(label,
-                  style: AppText.sans(size: 15, color: AppColors.text)),
+                  style: AppText.sans(size: 14.5, color: AppColors.text)),
             ),
-            if (detail.isNotEmpty)
-              Flexible(
+            if (detail.isNotEmpty) ...[
+              const SizedBox(width: 10),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 120),
                 child: Text(
                   detail,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppText.sans(size: 13, color: AppColors.muted2),
+                  textAlign: TextAlign.right,
+                  style: AppText.sans(size: 12.8, color: AppColors.muted2),
                 ),
               ),
+            ],
             const SizedBox(width: 6),
             const Icon(Icons.chevron_right, size: 16, color: AppColors.muted3),
           ],
