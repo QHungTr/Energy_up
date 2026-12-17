@@ -1,7 +1,8 @@
 import '../models/hawkins.dart';
+import 'affective_lexicon_data.dart';
 
-/// Structured evaluation of a user's free-text emotional state against
-/// the Hawkins Consciousness / Energy scale (20–1000).
+/// Structured evaluation of a user's free-text emotional or bodily state against
+/// Dr. David Hawkins' Map of Consciousness / Energy scale (20–1000).
 class CustomEmotionAssessment {
   final String customLabel;
   final int score;
@@ -11,6 +12,7 @@ class CustomEmotionAssessment {
   final String reasonVi;
   final String reasonEn;
   final List<String> matchedCues;
+  final bool hasDirectMatch;
 
   const CustomEmotionAssessment({
     required this.customLabel,
@@ -21,6 +23,7 @@ class CustomEmotionAssessment {
     required this.reasonVi,
     required this.reasonEn,
     this.matchedCues = const [],
+    this.hasDirectMatch = true,
   });
 
   /// Converts into an [Emotion] instance preserving the user's exact text
@@ -34,179 +37,257 @@ class CustomEmotionAssessment {
       );
 }
 
-class _CueRule {
-  final List<String> terms;
-  final int score;
-  final String emoji;
-  final String cueVi;
-  final String cueEn;
-  const _CueRule(this.terms, this.score, this.emoji, this.cueVi, this.cueEn);
+class _CompiledCandidate {
+  final String needle;
+  final bool isAsciiFallback;
+  final bool isEmoji;
+  final AffectiveCueRule rule;
+
+  const _CompiledCandidate({
+    required this.needle,
+    required this.isAsciiFallback,
+    required this.isEmoji,
+    required this.rule,
+  });
 }
 
-/// Evaluates arbitrary Vietnamese or English emotional descriptions entered by
-/// the user and classifies them as High (>= 200) or Low (< 200) on the Hawkins scale.
+class _SpanMatch {
+  final int start;
+  final int end;
+  final _CompiledCandidate candidate;
+
+  const _SpanMatch(this.start, this.end, this.candidate);
+
+  bool overlaps(_SpanMatch other) => start < other.end && other.start < end;
+}
+
+/// Multi-layer Bilingual (Vietnamese + English + Emoji) Affective & Somatic NLP Evaluator.
+///
+/// Combines:
+/// 1. Vietnamese tone-mark orthography normalization & expressive elongation collapsing
+///    (e.g. "mệtttt quááá" -> "mệt quá", "khoẻ" -> "khỏe", colloquial abbreviations).
+/// 2. Longest-phrase-first non-overlapping span matching across 1,000+ affective,
+///    psychological, and bodily/somatic expressions (`kAffectiveLexiconRules`), preventing
+///    compound collisions (e.g. "buồn cười" = Joy 540 vs "buồn ngủ" = Fatigue 75 vs "buồn" = Grief 75).
+/// 3. Contextual negation, double-negation ("chưa đỡ mệt", "chưa hết buồn"), alleviation
+///    ("đỡ mệt", "bớt lo"), prefix/suffix intensifiers ("mệt quá", "rất mệt"), diminishers
+///    ("hơi mệt"), and contrastive discourse clauses ("tuy... nhưng...", "nhưng vẫn").
 class CustomEmotionEvaluator {
-  static const List<_CueRule> _rules = [
-    // Low energy (< 200)
-    _CueRule(
-      ['nhục', 'xấu hổ', 'hổ thẹn', 'tự ti', 'vô dụng', 'thảm hại', 'ghét bản thân', 'shame', 'ashamed', 'worthless', 'humiliated'],
-      20,
-      '😔',
-      'tự ti / hổ thẹn',
-      'shame / self-doubt',
-    ),
-    _CueRule(
-      ['tội lỗi', 'hối hận', 'ân hận', 'day dứt', 'lỗi của mình', 'cắn rứt', 'guilt', 'guilty', 'regret', 'remorse'],
-      30,
-      '😞',
-      'day dứt / tội lỗi',
-      'guilt / regret',
-    ),
-    _CueRule(
-      ['kiệt sức', 'cạn năng lượng', 'chán nản', 'vô cảm', 'thờ ơ', 'bất lực', 'tuyệt vọng', 'trống rỗng', 'buông xuôi', 'mệt rã rời', 'uể oải', 'burnout', 'exhausted', 'numb', 'apathy', 'hopeless', 'empty', 'drained'],
-      50,
-      '😶',
-      'kiệt sức / trống rỗng',
-      'exhaustion / apathy',
-    ),
-    _CueRule(
-      ['buồn', 'đau buồn', 'khóc', 'tổn thương', 'cô đơn', 'lẻ loi', 'mất mát', 'nhớ nhà', 'chạnh lòng', 'tủi thân', 'thất vọng', 'sad', 'grief', 'lonely', 'heartbroken', 'crying', 'hurt', 'disappointed', 'down'],
-      75,
-      '😢',
-      'buồn bã / chạnh lòng',
-      'sadness / grief',
-    ),
-    _CueRule(
-      ['lo lắng', 'lo âu', 'sợ', 'sợ hãi', 'hoang mang', 'bất an', 'hồi hộp', 'run', 'áp lực', 'căng thẳng', 'stress', 'overthinking', 'ngộp', 'panic', 'fear', 'anxious', 'anxiety', 'worried', 'stressed', 'nervous', 'overwhelmed', 'scared'],
-      100,
-      '😰',
-      'lo âu / áp lực',
-      'anxiety / stress',
-    ),
-    _CueRule(
-      ['thèm', 'ham muốn', 'ghen tị', 'đố kỵ', 'sốt ruột', 'nôn nóng', 'tham vọng quá', 'bồn chồn', 'craving', 'desire', 'jealous', 'envious', 'restless', 'impatient'],
-      125,
-      '🌊',
-      'bồn chồn / ham muốn',
-      'restlessness / craving',
-    ),
-    _CueRule(
-      ['tức giận', 'giận', 'bực', 'bực tức', 'bực bội', 'cáu', 'cáu gắt', 'khó chịu', 'ức chế', 'phẫn nộ', 'quá tải', 'mệt mỏi', 'điên tiết', 'angry', 'anger', 'furious', 'frustrated', 'irritated', 'annoyed', 'mad', 'tired', 'fatigued'],
-      150,
-      '😤',
-      'bực bội / căng mệt',
-      'anger / frustration',
-    ),
-    _CueRule(
-      ['tự cao', 'kiêu ngạo', 'tự ái', 'hiếu thắng', 'cố chấp', 'bảo thủ', 'pride', 'ego', 'defensive', 'arrogant'],
-      175,
-      '⚡',
-      'căng cứng / tự ái',
-      'defensiveness / pride',
-    ),
+  static final List<_CompiledCandidate> _sortedCandidates = _compileCandidates();
 
-    // High energy (>= 200)
-    _CueRule(
-      ['can đảm', 'cố gắng', 'vượt qua', 'mạnh mẽ', 'kiên cường', 'quyết tâm', 'dũng cảm', 'tự tin hơn', 'bắt đầu lại', 'courage', 'brave', 'determined', 'resilient', 'trying', 'strong'],
-      200,
-      '🌱',
-      'can đảm / cố gắng',
-      'courage / determination',
-    ),
-    _CueRule(
-      ['hy vọng', 'lạc quan', 'mong chờ', 'khởi sắc', 'tích cực hơn', 'hope', 'hopeful', 'optimistic', 'encouraged'],
-      220,
-      '🌤',
-      'hy vọng / lạc quan',
-      'hope / optimism',
-    ),
-    _CueRule(
-      ['bình thường', 'ổn', 'tạm ổn', 'bình thản', 'nhẹ nhàng', 'thư giãn', 'thoải mái', 'không sao', 'chill', 'okay', 'ok', 'fine', 'neutral', 'calm', 'relaxed', 'steady'],
-      250,
-      '😌',
-      'bình thản / ổn định',
-      'calm / steady',
-    ),
-    _CueRule(
-      ['sẵn lòng', 'hào hứng', 'nhiệt huyết', 'có động lực', 'muốn làm', 'hăng hái', 'sẵn sàng', 'năng suất', 'willing', 'motivated', 'eager', 'ready', 'productive', 'energized'],
-      310,
-      '🌿',
-      'động lực / sẵn sàng',
-      'motivated / willing',
-    ),
-    _CueRule(
-      ['chấp nhận', 'nhẹ lòng', 'thanh thản', 'hài lòng', 'cân bằng', 'buông bỏ', 'an tâm', 'yên tâm', 'dễ chịu', 'accepting', 'acceptance', 'content', 'balanced', 'at ease', 'relieved'],
-      350,
-      '🌸',
-      'nhẹ lòng / hài lòng',
-      'acceptance / content',
-    ),
-    _CueRule(
-      ['biết ơn', 'trân trọng', 'cảm kích', 'cảm ơn', 'may mắn', 'grateful', 'gratitude', 'thankful', 'blessed', 'appreciative'],
-      375,
-      '🙏',
-      'biết ơn / trân trọng',
-      'gratitude / appreciation',
-    ),
-    _CueRule(
-      ['tỉnh táo', 'sáng suốt', 'tập trung', 'minh mẫn', 'rõ ràng', 'hiểu ra', 'thông suốt', 'lý trí', 'clarity', 'clear', 'focused', 'sharp', 'insightful', 'rational'],
-      400,
-      '✨',
-      'sáng suốt / tập trung',
-      'clarity / focus',
-    ),
-    _CueRule(
-      ['yêu thương', 'ấm áp', 'hạnh phúc ấm áp', 'tràn đầy tình yêu', 'thương yêu', 'đồng cảm', 'từ bi', 'gắn kết', 'love', 'loving', 'warm', 'affectionate', 'compassionate', 'caring'],
-      500,
-      '💗',
-      'ấm áp / yêu thương',
-      'love / warmth',
-    ),
-    _CueRule(
-      ['vui', 'vui vẻ', 'hạnh phúc', 'phấn khởi', 'rạng rỡ', 'tuyệt vời', 'yêu đời', 'sướng', 'cười', 'hân hoan', 'đỉnh', 'hứng khởi', 'joy', 'joyful', 'happy', 'delighted', 'excited', 'wonderful', 'amazing', 'thrilled', 'cheerful'],
-      540,
-      '☀️',
-      'vui vẻ / hạnh phúc',
-      'joy / happiness',
-    ),
-    _CueRule(
-      ['bình yên', 'an yên', 'an lạc', 'tĩnh lặng', 'thư thái sâu', 'yên bình', 'bình an', 'peace', 'peaceful', 'serene', 'tranquil', 'stillness'],
-      600,
-      '🕊',
-      'bình yên / an lạc',
-      'peace / serenity',
-    ),
-    _CueRule(
-      ['giác ngộ', 'thăng hoa', 'khai sáng', 'tràn ngập ánh sáng', 'cảm hứng sâu sắc', 'enlightened', 'enlightenment', 'transcendent', 'radiant'],
-      700,
-      '🌟',
-      'thăng hoa / giác ngộ',
-      'enlightenment / radiant',
-    ),
-    _CueRule(
-      ['thuần thức', 'viên mãn tuyệt đối', 'đỉnh cao năng lượng', 'tuyệt đối trọn vẹn', 'pure consciousness', 'peak bliss', 'supreme'],
-      1000,
-      '👑',
-      'đỉnh cao thuần thức',
-      'pure consciousness',
-    ),
-  ];
+  static List<_CompiledCandidate> _compileCandidates() {
+    final out = <_CompiledCandidate>[];
+    final emojiCheck = RegExp(
+      r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]',
+      unicode: true,
+    );
 
-  static const _negations = [
+    for (final rule in kAffectiveLexiconRules) {
+      for (final raw in rule.terms) {
+        final norm = _normalizeText(raw);
+        if (norm.isEmpty) continue;
+        out.add(_CompiledCandidate(
+          needle: norm,
+          isAsciiFallback: false,
+          isEmoji: emojiCheck.hasMatch(norm),
+          rule: rule,
+        ));
+      }
+      for (final rawAscii in rule.safeAsciiTerms) {
+        final normAscii = _stripDiacritics(_normalizeText(rawAscii));
+        if (normAscii.isEmpty) continue;
+        out.add(_CompiledCandidate(
+          needle: normAscii,
+          isAsciiFallback: true,
+          isEmoji: false,
+          rule: rule,
+        ));
+      }
+    }
+
+    // Sort longest phrases first; prefer exact accented terms over ASCII fallbacks on ties.
+    out.sort((a, b) {
+      final lenCmp = b.needle.length.compareTo(a.needle.length);
+      if (lenCmp != 0) return lenCmp;
+      if (a.isAsciiFallback != b.isAsciiFallback) {
+        return a.isAsciiFallback ? 1 : -1;
+      }
+      return 0;
+    });
+    return out;
+  }
+
+  // Negation tokens that invert polarity
+  static const List<String> _pureNegations = [
+    'không phải ',
+    'không hề ',
+    'không còn ',
+    'không có ',
+    'không thấy ',
+    'chẳng thấy ',
+    'chẳng hề ',
+    'chưa thấy ',
+    'đâu có ',
     'không ',
     'ko ',
     'k ',
+    'kh ',
     'chẳng ',
     'chả ',
     'chưa ',
-    'hết ',
-    'bớt ',
+    'hông ',
+    'hong ',
+    'hem ',
+    'thiếu ',
+    'mất ',
     'not ',
+    'never ',
     "don't ",
+    'dont ',
+    "doesn't ",
     "isn't ",
+    'isnt ',
+    "aren't ",
+    "can't ",
+    'cannot ',
+    'without ',
+    'lack of ',
+    'lacking ',
+    'no ',
+  ];
+
+  // Alleviation tokens ("less tired", "no longer sad", "đỡ mệt", "hết buồn")
+  static const List<String> _fullReliefMarkers = [
+    'hết ',
+    'qua cơn ',
+    'khỏi ',
     'no longer ',
+    'free from ',
+  ];
+
+  static const List<String> _partialReliefMarkers = [
+    'đỡ ',
+    'bớt ',
+    'vơi ',
+    'giảm ',
     'less ',
   ];
+
+  // Double-negation blockers before relief markers ("chưa hết mệt", "không đỡ buồn")
+  static const List<String> _reliefBlockers = [
+    'chưa ',
+    'chua ',
+    'không ',
+    'khong ',
+    'ko ',
+    'chẳng ',
+    'chang ',
+    'not ',
+  ];
+
+  static const List<String> _strongIntensifiers = [
+    'rất',
+    'cực kỳ',
+    'cực kì',
+    'cực',
+    'siêu',
+    'vô cùng',
+    'quá trời',
+    'quá sức',
+    'quá đỗi',
+    'quá',
+    'lắm',
+    'ghê',
+    'kinh khủng',
+    'dã man',
+    'thật sự',
+    'thực sự',
+    'hết sức',
+    'vãi',
+    'muốn xỉu',
+    'muốn chết',
+    'very',
+    'extremely',
+    'super',
+    'so',
+    'deeply',
+    'terribly',
+    'awfully',
+    'really',
+    'totally',
+    'completely',
+  ];
+
+  static const List<String> _diminishers = [
+    'hơi hơi',
+    'hơi',
+    'một chút',
+    'một tí',
+    'chút xíu',
+    'chút',
+    'tí',
+    'nhẹ',
+    'sương sương',
+    'slightly',
+    'a little',
+    'a bit',
+    'somewhat',
+    'kinda',
+    'mildly',
+  ];
+
+  /// Normalizes Vietnamese tone placement, collapses expressive character elongation
+  /// ("mệtttt" -> "mệt", "buồnnn" -> "buồn"), and expands common chat shorthands.
+  static String _normalizeText(String input) {
+    var s = input.toLowerCase().trim();
+    if (s.isEmpty) return s;
+
+    // Normalize Vietnamese old/new tone placement variants
+    const toneFixes = <String, String>{
+      'oà': 'òa',
+      'oá': 'óa',
+      'oả': 'ỏa',
+      'oã': 'õa',
+      'oạ': 'ọa',
+      'oè': 'òe',
+      'oé': 'óe',
+      'oẻ': 'ỏe',
+      'oẽ': 'õe',
+      'oẹ': 'ọe',
+      'uỳ': 'ùy',
+      'uý': 'úy',
+      'uỷ': 'ủy',
+      'uỹ': 'ũy',
+      'uỵ': 'ụy',
+    };
+    toneFixes.forEach((k, v) {
+      if (s.contains(k)) s = s.replaceAll(k, v);
+    });
+
+    // Collapse 3+ repeated characters ("mệtttt" -> "mệt", "quááá" -> "quá", "sooo" -> "so")
+    s = s.replaceAllMapped(RegExp(r'(.)\1{2,}', unicode: true), (m) => m.group(1)!);
+
+    // Collapse 2 repeated Vietnamese accented vowels or word-final consonants in Vietnamese words
+    // (e.g. "mệtt" -> "mệt", "buồnn" -> "buồn", "chánn" -> "chán", "vuii" -> "vui")
+    s = s.replaceAllMapped(
+      RegExp(
+        r'([àáảãạăằắẳẵặâầấẩẫậèéẻẽẹêềếểễệìíỉĩịòóỏõọôồốổỗộơờớởỡợùúủũụưừứửữựỳýỷỹỵ])\1+',
+      ),
+      (m) => m.group(1)!,
+    );
+    s = s.replaceAllMapped(
+      RegExp(r'([a-zà-ỹ])([tnmchp])\2(?=$|[\s,.;:!?])'),
+      (m) => '${m.group(1)}${m.group(2)}',
+    );
+
+    // Expand common Vietnamese chat shorthands at token boundaries
+    s = s.replaceAllMapped(
+      RegExp(r'(^|\s)(bt|bth|bthg)(?=$|\s|[,.!?])'),
+      (m) => '${m.group(1)}bình thường',
+    );
+
+    return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+  }
 
   static String _stripDiacritics(String input) {
     const map = {
@@ -225,34 +306,76 @@ class CustomEmotionEvaluator {
       'ỳ': 'y', 'ý': 'y', 'ỷ': 'y', 'ỹ': 'y', 'ỵ': 'y',
     };
     final sb = StringBuffer();
-    for (final ch in input.toLowerCase().split('')) {
+    for (final rune in input.toLowerCase().runes) {
+      final ch = String.fromCharCode(rune);
       sb.write(map[ch] ?? ch);
     }
     return sb.toString();
   }
 
-  static int _indexOfWholePhrase(String haystack, String needle) {
+  static Iterable<({int start, int end})> _findAllPhraseSpans(
+    String haystack,
+    String needle, {
+    required bool isEmoji,
+  }) sync* {
+    if (needle.isEmpty || haystack.isEmpty) return;
+    if (isEmoji) {
+      var idx = haystack.indexOf(needle);
+      while (idx >= 0) {
+        yield (start: idx, end: idx + needle.length);
+        idx = haystack.indexOf(needle, idx + needle.length);
+      }
+      return;
+    }
+
     final escaped = RegExp.escape(needle);
     final re = RegExp(
-      '(^|[\\s,.;:!?()\\-/"\'])$escaped(?=\$|[\\s,.;:!?()\\-/"\'])',
+      '(^|[\\s,.;:!?()\\-/"\'~…])($escaped)(?=\$|[\\s,.;:!?()\\-/"\'~…])',
+      unicode: true,
     );
-    final m = re.firstMatch(haystack);
-    if (m == null) return -1;
-    return m.start + (m.group(1)?.length ?? 0);
+    for (final m in re.allMatches(haystack)) {
+      final start = m.start + (m.group(1)?.length ?? 0);
+      final end = start + (m.group(2)?.length ?? needle.length);
+      yield (start: start, end: end);
+    }
+  }
+
+  static bool _containsWord(String segment, List<String> words) {
+    final segAscii = _stripDiacritics(segment);
+    for (final w in words) {
+      final escaped = RegExp.escape(w);
+      final re = RegExp('(^|[\\s,.;:!?])$escaped(?=\$|[\\s,.;:!?])');
+      if (re.hasMatch(segment)) return true;
+      final wAscii = _stripDiacritics(w);
+      if (wAscii.length >= 3) {
+        final reA = RegExp('(^|[\\s,.;:!?])${RegExp.escape(wAscii)}(?=\$|[\\s,.;:!?])');
+        if (reA.hasMatch(segAscii)) return true;
+      }
+    }
+    return false;
   }
 
   /// Evaluates a free-text state description and returns a calibrated
   /// Hawkins assessment (`High >= 200` vs `Low < 200`).
   static CustomEmotionAssessment evaluate(String rawInput) {
-    final cleaned = rawInput.trim().replaceAll(RegExp(r'\s+'), ' ');
-    final label = cleaned.length > 60 ? '${cleaned.substring(0, 57)}...' : cleaned;
-    final lower = cleaned.toLowerCase();
-    final ascii = _stripDiacritics(lower);
+    final cleanedDisplay = rawInput.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final label = cleanedDisplay.length > 60
+        ? '${cleanedDisplay.substring(0, 57)}...'
+        : cleanedDisplay;
 
-    // Split on contrast words ("nhưng", "tuy nhiên", "nhưng mà", "but", "yet")
-    // so the second clause carries slightly more weight (e.g. "hơi mệt nhưng vẫn vui").
-    final contrastRe = RegExp(r'\b(nhưng mà|nhưng|tuy nhiên|mà vẫn|but|yet|however)\b');
-    final parts = lower.split(contrastRe);
+    final normalized = _normalizeText(cleanedDisplay);
+    final asciiFull = _stripDiacritics(normalized);
+
+    // Detect concessive prefix ("tuy...", "mặc dù...", "dù...", "although...")
+    final startsConcessive = RegExp(
+      r'^(tuy |mặc dù |dù |cho dù |although |though |even though )',
+    ).hasMatch(normalized);
+
+    // Split on contrast markers so the post-contrast clause carries dominant weight
+    final contrastRe = RegExp(
+      r'\b(nhưng mà|nhưng vẫn|nhưng|tuy nhiên|mà vẫn|dù vậy|có điều|chỉ là|but|yet|however|still)\b',
+    );
+    final parts = normalized.split(contrastRe);
     final hasContrast = parts.length > 1;
 
     double weightedSum = 0;
@@ -266,80 +389,151 @@ class CustomEmotionEvaluator {
       final part = parts[pIdx].trim();
       if (part.isEmpty) continue;
       final partAscii = _stripDiacritics(part);
-      final clauseWeight = hasContrast && pIdx == parts.length - 1 ? 1.65 : 1.0;
 
-      for (final rule in _rules) {
-        String? hit;
-        int hitPos = -1;
-        for (final term in rule.terms) {
-          final tLower = term.toLowerCase();
-          final idx1 = _indexOfWholePhrase(part, tLower);
-          if (idx1 >= 0) {
-            hit = term;
-            hitPos = idx1;
-            break;
-          }
-          // Only use diacritic-stripped match for multi-word or >= 4-char terms
-          // so short Vietnamese words like "ổn" never collide with "on"/"công".
-          final tAscii = _stripDiacritics(tLower);
-          if (tAscii.length >= 4 || tAscii.contains(' ')) {
-            final idx2 = _indexOfWholePhrase(partAscii, tAscii);
-            if (idx2 >= 0) {
-              hit = term;
-              hitPos = idx2;
-              break;
-            }
+      double clauseWeight = 1.0;
+      if (hasContrast) {
+        if (pIdx == parts.length - 1) {
+          clauseWeight = 2.25;
+        } else if (pIdx == 0 && startsConcessive) {
+          clauseWeight = 0.65;
+        } else {
+          clauseWeight = 0.90;
+        }
+      }
+
+      // Collect non-overlapping longest-phrase matches in this clause
+      // Note: part and partAscii share identical character indexing because
+      // _stripDiacritics maps each single Vietnamese code unit 1-to-1.
+      final accepted = <_SpanMatch>[];
+      final sameLengthIndex = part.length == partAscii.length;
+
+      for (final cand in _sortedCandidates) {
+        if (cand.isAsciiFallback && !sameLengthIndex) continue;
+        final target = cand.isAsciiFallback ? partAscii : part;
+        if (!target.contains(cand.needle)) continue;
+
+        for (final sp in _findAllPhraseSpans(
+          target,
+          cand.needle,
+          isEmoji: cand.isEmoji,
+        )) {
+          final proposed = _SpanMatch(sp.start, sp.end, cand);
+          final collides = accepted.any((existing) => existing.overlaps(proposed));
+          if (!collides) {
+            accepted.add(proposed);
           }
         }
-        if (hit == null) continue;
+      }
 
-        // Check immediate negation before the matched term
-        final prefixStart = (hitPos - 14).clamp(0, part.length);
-        final prefix = part.substring(prefixStart, hitPos.clamp(0, part.length));
+      accepted.sort((a, b) => a.start.compareTo(b.start));
+
+      for (final match in accepted) {
+        final rule = match.candidate.rule;
+        final hitStart = match.start;
+        final hitEnd = match.end;
+
+        // Inspect immediate prefix window (up to 22 chars before match)
+        final prefixStart = (hitStart - 22).clamp(0, part.length);
+        final prefix = part.substring(prefixStart, hitStart);
         final prefixAscii = _stripDiacritics(prefix);
-        final negated = _negations.any(
-          (n) => prefix.contains(n) || prefixAscii.contains(_stripDiacritics(n)),
-        );
+
+        // Inspect immediate suffix window (up to 18 chars after match) for Vietnamese
+        // post-modifiers like "mệt quá", "buồn lắm", "vui ghê"
+        final suffixEnd = (hitEnd + 18).clamp(0, part.length);
+        final suffix = part.substring(hitEnd, suffixEnd);
 
         int effectiveScore = rule.score;
         String effectiveEmoji = rule.emoji;
-        if (negated) {
-          if (rule.score >= 250) {
-            // Negated positive ("không vui", "not happy") -> drops below 200
-            effectiveScore = 100;
+        String cueVi = rule.cueVi;
+        String cueEn = rule.cueEn;
+
+        // 1. Check relief/alleviation markers ("hết mệt", "đỡ mệt", "bớt buồn")
+        // while guarding against double negation ("chưa hết mệt", "không đỡ mệt")!
+        final blockedRelief = _reliefBlockers.any(
+          (b) => prefix.contains(b) || prefixAscii.contains(b),
+        );
+        final hasFullRelief = !blockedRelief &&
+            _fullReliefMarkers.any(
+              (m) =>
+                  prefix.endsWith(m) ||
+                  prefix.contains(m) ||
+                  prefixAscii.contains(_stripDiacritics(m)),
+            );
+        final hasPartialRelief = !blockedRelief &&
+            !hasFullRelief &&
+            _partialReliefMarkers.any(
+              (m) =>
+                  prefix.endsWith(m) ||
+                  prefix.contains(m) ||
+                  prefixAscii.contains(_stripDiacritics(m)),
+            );
+
+        // 2. Check pure negation ("không vui", "ko ổn", "chưa khỏe", "không mệt")
+        final hasPureNegation = !hasFullRelief &&
+            !hasPartialRelief &&
+            _pureNegations.any(
+              (n) =>
+                  prefix.endsWith(n) ||
+                  prefix.contains(n) ||
+                  prefixAscii.contains(_stripDiacritics(n)),
+            );
+
+        if (hasFullRelief && rule.score < 200) {
+          effectiveScore = 250;
+          effectiveEmoji = '😌';
+          cueVi = 'đã hết ${rule.cueVi}';
+          cueEn = 'relieved from ${rule.cueEn}';
+        } else if (hasPartialRelief && rule.score < 200) {
+          effectiveScore = 220;
+          effectiveEmoji = '🌤';
+          cueVi = 'đỡ ${rule.cueVi}';
+          cueEn = 'easing ${rule.cueEn}';
+        } else if (hasPureNegation || (blockedRelief && rule.score < 200)) {
+          if (blockedRelief && rule.score < 200) {
+            // "chưa hết mệt" / "không đỡ buồn" -> remains firmly Low!
+            effectiveScore = rule.score;
+          } else if (rule.score >= 200) {
+            // Negated ANY constructive state ("không vui", "ko ổn", "không khỏe", "mất động lực") -> Low!
+            effectiveScore = rule.score >= 500 ? 75 : 100;
             effectiveEmoji = '😔';
-          } else if (rule.score < 200) {
-            // Negated negative ("hết buồn", "bớt lo", "no longer stressed") -> lifts above 200
+            cueVi = 'thiếu / không ${rule.cueVi}';
+            cueEn = 'lacking ${rule.cueEn}';
+          } else {
+            // Negated Low state ("không mệt", "không buồn", "chẳng lo") -> Steady Neutral High
             effectiveScore = 250;
             effectiveEmoji = '😌';
+            cueVi = 'không ${rule.cueVi}';
+            cueEn = 'free of ${rule.cueEn}';
           }
         }
 
-        // Intensity modifiers
-        double mult = clauseWeight;
-        if (part.contains('rất ') ||
-            part.contains('cực ') ||
-            part.contains('quá ') ||
-            part.contains('vô cùng') ||
-            part.contains('very ') ||
-            part.contains('extremely ') ||
-            part.contains('so ')) {
-          mult *= 1.3;
-        } else if (part.contains('hơi ') ||
-            part.contains('một chút') ||
-            part.contains('chút ') ||
-            part.contains('slightly ') ||
-            part.contains('a bit ')) {
-          // Mild intensity pulls slightly closer to 200
-          effectiveScore = ((effectiveScore * 0.75) + (200 * 0.25)).round();
-          mult *= 0.85;
+        // 3. Apply prefix/suffix intensifiers or diminishers
+        double mult = clauseWeight * rule.baseWeight;
+        final nearContext = '$prefix $suffix';
+        if (_containsWord(nearContext, _strongIntensifiers)) {
+          mult *= 1.35;
+          if (effectiveScore < 200) {
+            effectiveScore = (effectiveScore - 20).clamp(20, 175);
+          } else if (effectiveScore >= 250) {
+            effectiveScore = (effectiveScore + 35).clamp(250, 1000);
+          }
+        } else if (_containsWord(nearContext, _diminishers)) {
+          mult *= 0.88;
+          if (effectiveScore < 200) {
+            // Keep strictly < 200 so "hơi mệt", "hơi buồn", "hơi bực" NEVER flips to High!
+            effectiveScore =
+                ((effectiveScore * 0.78) + (175 * 0.22)).round().clamp(20, 175);
+          } else {
+            effectiveScore =
+                ((effectiveScore * 0.80) + (200 * 0.20)).round().clamp(200, 1000);
+          }
         }
 
         weightedSum += effectiveScore * mult;
         totalWeight += mult;
 
-        if (!cuesVi.contains(rule.cueVi)) cuesVi.add(rule.cueVi);
-        if (!cuesEn.contains(rule.cueEn)) cuesEn.add(rule.cueEn);
+        if (!cuesVi.contains(cueVi)) cuesVi.add(cueVi);
+        if (!cuesEn.contains(cueEn)) cuesEn.add(cueEn);
 
         if (mult >= strongestWeight) {
           strongestWeight = mult;
@@ -351,29 +545,49 @@ class CustomEmotionEvaluator {
     int finalScore;
     String reasonVi;
     String reasonEn;
+    final hasMatch = totalWeight > 0;
 
-    if (totalWeight > 0) {
+    if (hasMatch) {
       final rawAvg = (weightedSum / totalWeight).round().clamp(20, 1000);
       finalScore = snapToScale(rawAvg);
+      // Guard polarity boundary: if weighted rawAvg is strictly < 195, never snap upward to 200!
+      if (rawAvg < 195 && finalScore >= 200) {
+        finalScore = 175;
+      } else if (rawAvg >= 200 && finalScore < 200) {
+        finalScore = 200;
+      }
+
       final isHigh = finalScore >= 200;
       final lvl = getLevelForScore(finalScore);
       final cueStrVi = cuesVi.take(3).join(', ');
       final cueStrEn = cuesEn.take(3).join(', ');
       reasonVi = isHigh
           ? 'Đánh giá MỨC CAO ($finalScore · ${lvl.name}): Nhận diện tín hiệu tích cực ($cueStrVi), nằm từ ngưỡng Can đảm (200+) trở lên.'
-          : 'Đánh giá MỨC THẤP ($finalScore · ${lvl.name}): Nhận diện tín hiệu căng/trầm ($cueStrVi), dưới ngưỡng 200 — hãy chăm sóc bản thân nhẹ nhàng nhé.';
+          : 'Đánh giá MỨC THẤP ($finalScore · ${lvl.name}): Nhận diện tín hiệu căng/trầm hoặc hao hụt năng lượng ($cueStrVi), dưới ngưỡng 200 — hãy nghỉ ngơi & chăm sóc bản thân nhẹ nhàng nhé.';
       reasonEn = isHigh
           ? 'Rated HIGH ($finalScore · ${lvl.name}): Detected constructive signals ($cueStrEn) at or above the Courage threshold (200+).'
-          : 'Rated LOW ($finalScore · ${lvl.name}): Detected heavy/contracting signals ($cueStrEn) below 200 — a gentle moment for self-care.';
+          : 'Rated LOW ($finalScore · ${lvl.name}): Detected heavy/draining signals ($cueStrEn) below 200 — take a gentle moment for rest and self-care.';
     } else {
-      // Fallback neutral assessment when text has no clear emotional cue yet
-      final looksPositive = ascii.contains('!') || ascii.contains(':)') || ascii.contains('^^');
-      finalScore = looksPositive ? 310 : 250;
-      bestEmoji = looksPositive ? '🌿' : '😌';
-      reasonVi =
-          'Đánh giá MỨC CAO ổn định ($finalScore): Trạng thái trung tính/cân bằng trên thang Hawkins. Bạn có thể kéo thanh điểm bên dưới nếu cảm thấy cao hơn hoặc thấp hơn.';
-      reasonEn =
-          'Rated STEADY HIGH ($finalScore): Balanced neutral state on the Hawkins scale. You can adjust the score slider below if it feels higher or lower.';
+      // Emoticon / punctuation micro-signals when text has no lexical emotion word
+      final sadEmoticon = RegExp(r"(:\(|:'\(|t_t|-_-|;\(|=/|:\\)").hasMatch(asciiFull);
+      final happyEmoticon = RegExp(r'(:\)|:d|\^\^|<3|:3)').hasMatch(asciiFull);
+      if (sadEmoticon) {
+        finalScore = 100;
+        bestEmoji = '😔';
+        reasonVi =
+            'Đánh giá MỨC THẤP ($finalScore): Nhận diện ký hiệu tâm trạng trầm. Bạn có thể chọn mức điểm sát nhất ở thanh bên dưới.';
+        reasonEn =
+            'Rated LOW ($finalScore): Detected low-mood emoticon signal. Feel free to fine-tune on the scale below.';
+      } else {
+        finalScore = happyEmoticon ? 310 : 250;
+        bestEmoji = happyEmoticon ? '🌿' : '😐';
+        reasonVi = happyEmoticon
+            ? 'Đánh giá MỨC CAO ($finalScore): Nhận diện sắc thái tươi tắn. Bạn có thể tinh chỉnh điểm ở bên dưới.'
+            : 'Tạm xếp Trung tính ($finalScore): Chưa phát hiện từ khóa cảm xúc rõ rệt trong câu — hãy mô tả rõ hơn cảm giác (VD: mệt, lo, vui...) hoặc chạm chọn mức điểm bên dưới.';
+        reasonEn = happyEmoticon
+            ? 'Rated HIGH ($finalScore): Detected upbeat tone. You can fine-tune on the scale below.'
+            : 'Estimated Neutral ($finalScore): No distinct emotion keyword detected yet — add more feeling words or tap a score below.';
+      }
     }
 
     final level = getLevelForScore(finalScore);
@@ -386,6 +600,7 @@ class CustomEmotionEvaluator {
       reasonVi: reasonVi,
       reasonEn: reasonEn,
       matchedCues: cuesVi,
+      hasDirectMatch: hasMatch,
     );
   }
 }

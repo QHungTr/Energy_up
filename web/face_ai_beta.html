@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EnergyUp AI Face Recognition (Beta)</title>
+  <title>EnergyUp Multi-Model AI Face Expression Recognition (Beta)</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -22,16 +22,16 @@
       width: 100%;
       height: 100%;
       padding: 10px;
-      gap: 10px;
+      gap: 8px;
     }
     .stage {
       position: relative;
       flex: 1;
-      min-height: 220px;
+      min-height: 230px;
       border-radius: 18px;
       overflow: hidden;
-      background: radial-gradient(circle at 50% 35%, #2D3532 0%, #1C201F 100%);
-      border: 1.5px solid rgba(94, 158, 114, 0.35);
+      background: radial-gradient(circle at 50% 35%, #2A3330 0%, #171B1A 100%);
+      border: 1.5px solid rgba(94, 158, 114, 0.38);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -48,20 +48,24 @@
     }
     canvas.overlay {
       pointer-events: none;
+      z-index: 3;
     }
     img.photoPreview {
       display: none;
+      object-fit: contain;
+      background: #141817;
+      z-index: 2;
     }
     .hudTop {
       position: absolute;
-      top: 10px;
+      top: 9px;
       left: 10px;
       right: 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      z-index: 4;
+      z-index: 6;
       pointer-events: none;
     }
     .pill {
@@ -70,15 +74,15 @@
       gap: 5px;
       padding: 4px 10px;
       border-radius: 999px;
-      font-size: 11px;
+      font-size: 10.5px;
       font-weight: 700;
       backdrop-filter: blur(8px);
-      background: rgba(24, 29, 27, 0.68);
+      background: rgba(20, 25, 23, 0.74);
       color: #FFFBF4;
       border: 1px solid rgba(255, 255, 255, 0.22);
     }
     .pill.beta {
-      background: rgba(197, 126, 99, 0.90);
+      background: rgba(197, 126, 99, 0.92);
       border-color: rgba(255, 241, 224, 0.55);
     }
     .dot {
@@ -88,59 +92,107 @@
       background: #6BE097;
       box-shadow: 0 0 8px #6BE097;
     }
+    .dot.loading {
+      background: #FFD54F;
+      box-shadow: 0 0 8px #FFD54F;
+    }
     .placeholder {
       position: relative;
-      z-index: 3;
+      z-index: 4;
       text-align: center;
-      padding: 18px;
+      padding: 16px;
       color: #F6EFE2;
-      max-width: 310px;
+      max-width: 330px;
     }
     .placeholder h3 {
-      margin: 8px 0 6px;
+      margin: 6px 0 5px;
       font-size: 15px;
       font-weight: 700;
     }
     .placeholder p {
       margin: 0;
-      font-size: 12px;
-      line-height: 1.5;
-      color: rgba(255, 251, 244, 0.8);
+      font-size: 11.8px;
+      line-height: 1.48;
+      color: rgba(255, 251, 244, 0.82);
     }
     .scanLine {
       display: none;
       position: absolute;
-      left: 10%;
-      right: 10%;
+      left: 8%;
+      right: 8%;
       height: 2.5px;
       background: linear-gradient(90deg, transparent, #7EF0A9, #FFD54F, transparent);
       box-shadow: 0 0 14px #7EF0A9;
-      z-index: 5;
-      animation: scanMove 1.4s ease-in-out infinite;
+      z-index: 6;
+      animation: scanMove 1.25s ease-in-out infinite;
     }
     .scanLine.active { display: block; }
     @keyframes scanMove {
-      0% { top: 18%; opacity: 0.4; }
-      50% { top: 80%; opacity: 1; }
-      100% { top: 18%; opacity: 0.4; }
+      0% { top: 15%; opacity: 0.45; }
+      50% { top: 82%; opacity: 1; }
+      100% { top: 15%; opacity: 0.45; }
     }
-    .liveTag {
+    .hudBottom {
       position: absolute;
-      bottom: 10px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 5;
-      padding: 5px 12px;
-      border-radius: 999px;
-      background: rgba(24, 29, 27, 0.76);
+      bottom: 8px;
+      left: 10px;
+      right: 10px;
+      z-index: 6;
+      display: none;
+      flex-direction: column;
+      gap: 5px;
+      padding: 7px 10px;
+      border-radius: 12px;
+      background: rgba(18, 23, 21, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       color: #FFFBF4;
-      font-size: 11.5px;
+      pointer-events: none;
+    }
+    .livePrimary {
+      font-size: 11.8px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .spectrumRow {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: nowrap;
+      overflow: hidden;
+    }
+    .specChip {
+      flex: 1;
+      min-width: 0;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 6px;
+      padding: 3px 6px;
+      font-size: 10px;
+    }
+    .specTop {
+      display: flex;
+      justify-content: space-between;
       font-weight: 600;
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      margin-bottom: 2px;
       white-space: nowrap;
-      max-width: 92%;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    .specBarBg {
+      width: 100%;
+      height: 3.5px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .specBarFill {
+      height: 100%;
+      border-radius: 99px;
+      background: #7EF0A9;
+      transition: width 0.18s ease;
     }
     .controls {
       display: flex;
@@ -153,8 +205,8 @@
       appearance: none;
       border: none;
       border-radius: 12px;
-      padding: 10px 14px;
-      font-size: 12.5px;
+      padding: 9.5px 13px;
+      font-size: 12.3px;
       font-weight: 700;
       cursor: pointer;
       display: inline-flex;
@@ -164,17 +216,17 @@
       transition: transform 0.12s ease, opacity 0.15s ease;
     }
     button:active { transform: scale(0.97); }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button:disabled { opacity: 0.52; cursor: not-allowed; }
     .btnPrimary {
       flex: 1;
-      min-width: 170px;
+      min-width: 165px;
       background: linear-gradient(135deg, #5E9E72, #46835B);
       color: #fff;
       box-shadow: 0 4px 12px rgba(94, 158, 114, 0.3);
     }
     .btnScan {
       flex: 1;
-      min-width: 170px;
+      min-width: 165px;
       background: linear-gradient(135deg, #C57E63, #D89478);
       color: #fff;
       box-shadow: 0 4px 12px rgba(197, 126, 99, 0.32);
@@ -186,13 +238,13 @@
     }
     .errBox {
       display: none;
-      padding: 8px 10px;
+      padding: 7px 10px;
       border-radius: 10px;
       background: rgba(197, 126, 99, 0.14);
       border: 1px solid rgba(197, 126, 99, 0.35);
       color: #9A4D35;
-      font-size: 11.5px;
-      line-height: 1.45;
+      font-size: 11.3px;
+      line-height: 1.42;
       text-align: center;
     }
     input[type="file"] { display: none; }
@@ -208,29 +260,40 @@
 
       <div class="hudTop">
         <span class="pill beta">AI FACE RECOGNITION · BETA</span>
-        <span class="pill" id="enginePill"><span class="dot"></span><span id="engineText">Sẵn sàng</span></span>
+        <span class="pill" id="enginePill">
+          <span class="dot loading" id="engineDot"></span>
+          <span id="engineText">Đang nạp Multi-AI...</span>
+        </span>
       </div>
 
       <div class="placeholder" id="placeholder">
-        <div style="font-size:34px;">📷</div>
-        <h3 id="phTitle">Quét biểu cảm khuôn mặt (Beta)</h3>
-        <p id="phDesc">Bật camera để AI phân tích biểu cảm khuôn mặt và đánh giá mức năng lượng của bạn. Mọi hình ảnh chỉ xử lý cục bộ trên thiết bị.</p>
+        <div style="font-size:32px;">📷</div>
+        <h3 id="phTitle">Quét biểu cảm khuôn mặt đa mô hình (Beta)</h3>
+        <p id="phDesc">Kết hợp mạng nơ-ron CNN (FaceExpressionNet + Mini-Xception) và 52 cơ mặt FACS + 68 điểm sinh trắc học ngay trên thiết bị.</p>
       </div>
 
-      <div class="liveTag" id="liveTag" style="display:none;">Đang căn chỉnh khuôn mặt...</div>
+      <div class="hudBottom" id="hudBottom">
+        <div class="livePrimary">
+          <span id="liveMainText">Đang căn chỉnh khuôn mặt...</span>
+          <span id="liveSubScore" style="font-size:10.5px; opacity:0.86;"></span>
+        </div>
+        <div class="spectrumRow" id="spectrumRow"></div>
+      </div>
     </div>
 
     <div class="errBox" id="errBox"></div>
 
     <div class="controls">
       <button class="btnPrimary" id="btnStart">📷 Bật Camera</button>
-      <button class="btnScan" id="btnScan" style="display:none;">✨ Quét &amp; Đánh giá (Beta)</button>
+      <button class="btnScan" id="btnScan" style="display:none;">✨ Quét &amp; Đánh giá chuẩn (Beta)</button>
       <button class="btnGhost" id="btnUpload">🖼 Tải ảnh mặt</button>
       <input type="file" id="fileInput" accept="image/*" />
     </div>
   </div>
 
-  <canvas id="workCanvas" width="160" height="120" style="display:none;"></canvas>
+  <!-- Offscreen normalized canvas for lighting/gamma stabilization -->
+  <canvas id="normCanvas" width="480" height="360" style="display:none;"></canvas>
+  <canvas id="cropCanvas" width="64" height="64" style="display:none;"></canvas>
 
   <script type="module">
     const params = new URLSearchParams(window.location.search);
@@ -240,10 +303,15 @@
     const video = document.getElementById('video');
     const photoPreview = document.getElementById('photoPreview');
     const overlay = document.getElementById('overlay');
-    const workCanvas = document.getElementById('workCanvas');
+    const normCanvas = document.getElementById('normCanvas');
+    const cropCanvas = document.getElementById('cropCanvas');
     const placeholder = document.getElementById('placeholder');
     const scanLine = document.getElementById('scanLine');
-    const liveTag = document.getElementById('liveTag');
+    const hudBottom = document.getElementById('hudBottom');
+    const liveMainText = document.getElementById('liveMainText');
+    const liveSubScore = document.getElementById('liveSubScore');
+    const spectrumRow = document.getElementById('spectrumRow');
+    const engineDot = document.getElementById('engineDot');
     const engineText = document.getElementById('engineText');
     const errBox = document.getElementById('errBox');
     const btnStart = document.getElementById('btnStart');
@@ -252,22 +320,117 @@
     const fileInput = document.getElementById('fileInput');
 
     if (!vi) {
-      document.getElementById('phTitle').textContent = 'Face Expression Scan (Beta)';
-      document.getElementById('phDesc').textContent = 'Turn on your camera so Beta AI Face Recognition can read your expression and estimate your energy state locally on-device.';
-      engineText.textContent = 'Ready';
+      document.getElementById('phTitle').textContent = 'Multi-Model Face Expression AI (Beta)';
+      document.getElementById('phDesc').textContent = 'Fuses Deep CNNs (FaceExpressionNet + Mini-Xception), 68-point EAR/MAR biometrics, and 52 FACS facial muscles locally on-device.';
+      engineText.textContent = 'Loading Multi-AI...';
       btnStart.textContent = '📷 Start Camera';
       btnScan.textContent = '✨ Scan & Evaluate (Beta)';
       btnUpload.textContent = '🖼 Upload Face Photo';
     }
 
+    // Active AI Engines state
+    let faceapi = null;
+    let faceApiReady = false;
+    let ssdReady = false;
+    let xceptionModel = null; // @vladmandic/human Oarriaga mini-Xception FER2013 CNN
+    let mpVision = null;
+    let mpVideoLandmarker = null;
+    let mpImageLandmarker = null;
+    let modelsInitPromise = null;
+
     let stream = null;
-    let landmarker = null;
-    let engineMode = 'loading'; // 'mediapipe' | 'local_vision'
     let rafId = null;
+    let inferBusy = false;
     let scanning = false;
-    let liveSamples = [];
-    let latestBlendshapes = null;
-    let latestLandmarks = null;
+    let scanVectors = [];
+    let emaProbs = null;
+    let latestOverlay = null;
+
+    // 8 target human emotion/energy classes mapped to Hawkins Consciousness Scale
+    const CLASSES = ['joy', 'warm_smile', 'surprise_clarity', 'calm_neutral', 'fatigue', 'sadness', 'anxiety', 'anger'];
+
+    const CLASS_META = {
+      joy: {
+        emotionKey: 'Joy',
+        score: 540,
+        emoji: '☀️',
+        shortVi: 'Vui vẻ',
+        shortEn: 'Joy',
+        labelVi: 'Cười rạng rỡ · Niềm vui',
+        labelEn: 'Radiant Smile · Joy',
+        color: '#FFD54F',
+      },
+      warm_smile: {
+        emotionKey: 'Love',
+        score: 500,
+        emoji: '💗',
+        shortVi: 'Ấm áp',
+        shortEn: 'Warmth',
+        labelVi: 'Mỉm cười dịu dàng · Thư thái',
+        labelEn: 'Gentle Warm Smile · Content',
+        color: '#F48FB1',
+      },
+      surprise_clarity: {
+        emotionKey: 'Clarity',
+        score: 400,
+        emoji: '✨',
+        shortVi: 'Tỉnh táo',
+        shortEn: 'Alert',
+        labelVi: 'Tỉnh táo / Ngạc nhiên tích cực',
+        labelEn: 'Alert & Surprised · Clarity',
+        color: '#80DEEA',
+      },
+      calm_neutral: {
+        emotionKey: 'Neutral',
+        score: 250,
+        emoji: '😌',
+        shortVi: 'Bình thản',
+        shortEn: 'Calm',
+        labelVi: 'Nét mặt bình thản · Ổn định',
+        labelEn: 'Calm & Balanced · Neutral',
+        color: '#81C784',
+      },
+      anger: {
+        emotionKey: 'Frustration',
+        score: 150,
+        emoji: '😤',
+        shortVi: 'Căng/Bực',
+        shortEn: 'Tense/Angry',
+        labelVi: 'Cau mày căng thẳng · Bực bội',
+        labelEn: 'Furrowed Brow · Frustration',
+        color: '#EF9A9A',
+      },
+      anxiety: {
+        emotionKey: 'Anxiety',
+        score: 100,
+        emoji: '😰',
+        shortVi: 'Lo âu',
+        shortEn: 'Anxious',
+        labelVi: 'Ánh mắt lo âu · Bất an',
+        labelEn: 'Worried Gaze · Anxiety',
+        color: '#90CAF9',
+      },
+      sadness: {
+        emotionKey: 'Grief',
+        score: 75,
+        emoji: '😢',
+        shortVi: 'Trầm buồn',
+        shortEn: 'Sad',
+        labelVi: 'Nét mặt trầm buồn · Tụt tâm trạng',
+        labelEn: 'Downcast Expression · Sadness',
+        color: '#9FA8DA',
+      },
+      fatigue: {
+        emotionKey: 'Apathy',
+        score: 50,
+        emoji: '😮‍💨',
+        shortVi: 'Mệt mỏi',
+        shortEn: 'Fatigued',
+        labelVi: 'Ánh mắt mệt mỏi · Uể oải',
+        labelEn: 'Droopy / Tired Gaze · Fatigue',
+        color: '#BCAAA4',
+      },
+    };
 
     function showError(msg) {
       errBox.textContent = msg;
@@ -289,278 +452,568 @@
       video.srcObject = null;
     }
 
-    async function initMediaPipe() {
-      try {
-        engineText.textContent = vi ? 'Đang tải AI Beta...' : 'Loading AI Beta...';
-        const visionMod = await Promise.race([
-          import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs'),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 7000)),
-        ]);
-        const fileset = await visionMod.FilesetResolver.forVisionTasks(
-          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-        );
-        landmarker = await visionMod.FaceLandmarker.createFromOptions(fileset, {
-          baseOptions: {
-            modelAssetPath:
-              'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-            delegate: 'GPU',
-          },
-          outputFaceBlendshapes: true,
-          runningMode: 'VIDEO',
-          numFaces: 1,
-        });
-        engineMode = 'mediapipe';
-        engineText.textContent = vi ? 'AI Khuôn mặt (Beta)' : 'Face AI (Beta)';
-      } catch (_) {
-        engineMode = 'local_vision';
+    function updateEngineBadge() {
+      const active = [];
+      if (faceApiReady) active.push('FaceAPI-CNN');
+      if (xceptionModel) active.push('Xception-FER');
+      if (mpVideoLandmarker || mpImageLandmarker) active.push('FACS-52');
+      engineDot.classList.remove('loading');
+      if (active.length >= 2) {
+        engineText.textContent = vi
+          ? `${active.length} AI (${active.join(' + ')})`
+          : `${active.length} AI (${active.join(' + ')})`;
+      } else if (active.length === 1) {
+        engineText.textContent = active[0];
+      } else {
         engineText.textContent = vi ? 'Local Vision (Beta)' : 'Local Vision (Beta)';
       }
     }
 
-    function mapBlendshapesToEmotion(categories) {
+    // Load all 3 AI expression libraries concurrently on startup so models are warm!
+    function ensureModelsLoaded() {
+      if (modelsInitPromise) return modelsInitPromise;
+      modelsInitPromise = (async () => {
+        const FACEAPI_JS = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/dist/face-api.esm.js';
+        const FACEAPI_MODELS = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/model';
+        const XCEPTION_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/models/emotion.json';
+        const MP_JS = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+        const MP_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+        const MP_TASK = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
+
+        // Group A: @vladmandic/face-api (TinyFaceDetector + 68-Landmark CNN + FaceExpressionNet CNN)
+        //          + Oarriaga mini-Xception FER CNN loaded onto the shared faceapi.tf WebGL engine!
+        const loadTfModels = (async () => {
+          try {
+            faceapi = await import(FACEAPI_JS);
+            if (faceapi.tf && faceapi.tf.ready) {
+              await faceapi.tf.ready();
+            }
+            await Promise.all([
+              faceapi.nets.tinyFaceDetector.loadFromUri(FACEAPI_MODELS),
+              faceapi.nets.faceLandmark68Net.loadFromUri(FACEAPI_MODELS),
+              faceapi.nets.faceExpressionNet.loadFromUri(FACEAPI_MODELS),
+            ]);
+            faceApiReady = true;
+            updateEngineBadge();
+
+            // Load secondary high-accuracy SsdMobilenetv1 & Oarriaga mini-Xception CNN in parallel
+            await Promise.allSettled([
+              faceapi.nets.ssdMobilenetv1.loadFromUri(FACEAPI_MODELS).then(() => { ssdReady = true; }),
+              faceapi.tf.loadGraphModel(XCEPTION_URL).then((m) => {
+                xceptionModel = m;
+                updateEngineBadge();
+              }),
+            ]);
+          } catch (e) {
+            console.warn('FaceAPI/TF load fallback:', e);
+          }
+        })();
+
+        // Group B: Google MediaPipe 478-Point 3D Mesh + 52 ARKit/FACS Blendshapes
+        const loadMediaPipe = (async () => {
+          try {
+            mpVision = await import(MP_JS);
+            const fileset = await mpVision.FilesetResolver.forVisionTasks(MP_WASM);
+            mpVideoLandmarker = await mpVision.FaceLandmarker.createFromOptions(fileset, {
+              baseOptions: { modelAssetPath: MP_TASK, delegate: 'GPU' },
+              outputFaceBlendshapes: true,
+              runningMode: 'VIDEO',
+              numFaces: 1,
+            });
+            updateEngineBadge();
+          } catch (e) {
+            console.warn('MediaPipe load fallback:', e);
+          }
+        })();
+
+        await Promise.race([
+          Promise.allSettled([loadTfModels, loadMediaPipe]),
+          new Promise(r => setTimeout(r, 9500)),
+        ]);
+        updateEngineBadge();
+      })();
+      return modelsInitPromise;
+    }
+
+    // Kick off model preloading immediately when dialog opens
+    ensureModelsLoaded();
+
+    // Adaptive auto-contrast & gamma normalization for dim/backlit webcams
+    function prepareNormalizedCanvas(sourceEl) {
+      const sw = sourceEl.videoWidth || sourceEl.naturalWidth || 480;
+      const sh = sourceEl.videoHeight || sourceEl.naturalHeight || 360;
+      const targetW = 480;
+      const targetH = Math.max(240, Math.round((sh / Math.max(1, sw)) * targetW));
+      if (normCanvas.width !== targetW || normCanvas.height !== targetH) {
+        normCanvas.width = targetW;
+        normCanvas.height = targetH;
+      }
+      const ctx = normCanvas.getContext('2d', { willReadFrequently: true });
+      ctx.filter = 'none';
+      ctx.drawImage(sourceEl, 0, 0, targetW, targetH);
+
+      // Sample center region luminance to apply gentle brightness/contrast boost if dark
+      const cx = Math.floor(targetW * 0.25), cy = Math.floor(targetH * 0.2);
+      const cw = Math.floor(targetW * 0.5), ch = Math.floor(targetH * 0.6);
+      const img = ctx.getImageData(cx, cy, cw, ch).data;
+      let lumSum = 0;
+      const step = 16;
+      let cnt = 0;
+      for (let i = 0; i < img.length; i += step) {
+        lumSum += 0.299 * img[i] + 0.587 * img[i + 1] + 0.114 * img[i + 2];
+        cnt++;
+      }
+      const avgLum = lumSum / Math.max(1, cnt);
+      if (avgLum < 88) {
+        const boost = Math.min(1.48, Math.max(1.12, 108 / Math.max(35, avgLum)));
+        ctx.filter = `brightness(${boost.toFixed(2)}) contrast(1.12)`;
+        ctx.drawImage(sourceEl, 0, 0, targetW, targetH);
+        ctx.filter = 'none';
+      } else if (avgLum > 205) {
+        ctx.filter = 'brightness(0.88) contrast(1.10)';
+        ctx.drawImage(sourceEl, 0, 0, targetW, targetH);
+        ctx.filter = 'none';
+      }
+      return normCanvas;
+    }
+
+    // Run Oarriaga mini-Xception FER CNN ([1, 64, 64, 1] grayscale in [-1, +1])
+    // Labels order verified from @vladmandic/human: ['angry','disgust','fear','happy','sad','surprise','neutral']
+    async function inferXceptionOnBox(canvasEl, box) {
+      if (!xceptionModel || !faceapi || !faceapi.tf) return null;
+      const tf = faceapi.tf;
+      const cctx = cropCanvas.getContext('2d', { willReadFrequently: true });
+      const pad = Math.min(box.width, box.height) * 0.08;
+      const sx = Math.max(0, box.x - pad);
+      const sy = Math.max(0, box.y - pad);
+      const sw = Math.min(canvasEl.width - sx, box.width + pad * 2);
+      const sh = Math.min(canvasEl.height - sy, box.height + pad * 2);
+      cctx.drawImage(canvasEl, sx, sy, sw, sh, 0, 0, 64, 64);
+
+      const pixels = cctx.getImageData(0, 0, 64, 64).data;
+      const gray = new Float32Array(64 * 64);
+      for (let i = 0, j = 0; i < pixels.length; i += 4, j++) {
+        const lum01 = (0.2989 * pixels[i] + 0.5870 * pixels[i + 1] + 0.1140 * pixels[i + 2]) / 255.0;
+        gray[j] = (lum01 - 0.5) * 2.0;
+      }
+
+      let inputTensor = null;
+      let outTensor = null;
+      try {
+        inputTensor = tf.tensor4d(gray, [1, 64, 64, 1]);
+        outTensor = xceptionModel.execute(inputTensor);
+        const arr = await outTensor.data();
+        return {
+          angry: arr[0] || 0,
+          disgusted: arr[1] || 0,
+          fearful: arr[2] || 0,
+          happy: arr[3] || 0,
+          sad: arr[4] || 0,
+          surprised: arr[5] || 0,
+          neutral: arr[6] || 0,
+        };
+      } catch (_) {
+        return null;
+      } finally {
+        if (inputTensor) try { inputTensor.dispose(); } catch (_) {}
+        if (outTensor) {
+          if (Array.isArray(outTensor)) outTensor.forEach(t => { try { t.dispose(); } catch (_) {} });
+          else try { outTensor.dispose(); } catch (_) {}
+        }
+      }
+    }
+
+    function dist(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    // Extract 68-point facial biometrics: Eye Aspect Ratio (EAR), Mouth Aspect Ratio (MAR),
+    // Mouth Corner Curvature (frown vs smile), and Inner-Brow Furrow Compression.
+    function extract68Biometrics(positions) {
+      if (!positions || positions.length < 68) return null;
+      const p = positions;
+      // Left eye: 36..41, Right eye: 42..47
+      const earL = (dist(p[37], p[41]) + dist(p[38], p[40])) / Math.max(1e-4, 2 * dist(p[36], p[39]));
+      const earR = (dist(p[43], p[47]) + dist(p[44], p[46])) / Math.max(1e-4, 2 * dist(p[42], p[45]));
+      const ear = (earL + earR) / 2;
+
+      // Inner mouth: 60..67, Outer corners: 48 (left), 54 (right)
+      const mouthW = Math.max(1e-4, dist(p[48], p[54]));
+      const mar = (dist(p[61], p[67]) + dist(p[62], p[66]) + dist(p[63], p[65])) / (3 * mouthW);
+
+      // Mouth corner curvature: positive when corners lift above lip center (smile),
+      // negative when corners droop below lip center (sad/frown).
+      // Note: image Y increases downward, so centerY - cornerAvgY > 0 means corners are higher!
+      const cornerAvgY = (p[48].y + p[54].y) / 2;
+      const centerLipY = (p[51].y + p[57].y + p[62].y + p[66].y) / 4;
+      const mouthCurve = (centerLipY - cornerAvgY) / mouthW;
+
+      // Inter-ocular scale & inner-brow distance (21..22) + brow-to-eye height
+      const interEye = Math.max(1e-4, dist(p[39], p[42]));
+      const innerBrowRatio = dist(p[21], p[22]) / interEye;
+      const browEyeL = (p[37].y - p[19].y) / interEye;
+      const browEyeR = (p[44].y - p[24].y) / interEye;
+      const browHeight = (browEyeL + browEyeR) / 2;
+
+      return { ear, mar, mouthCurve, innerBrowRatio, browHeight };
+    }
+
+    // Extract 52 ARKit / FACS Action Units distribution from MediaPipe Blendshapes
+    function extractFacsSignals(categories) {
+      if (!categories || !categories.length) return null;
       const m = {};
       for (const c of categories) m[c.categoryName] = c.score || 0;
 
-      const smile = ((m.mouthSmileLeft || 0) + (m.mouthSmileRight || 0)) / 2;
-      const cheek = ((m.cheekSquintLeft || 0) + (m.cheekSquintRight || 0)) / 2;
-      const frown = ((m.mouthFrownLeft || 0) + (m.mouthFrownRight || 0)) / 2;
-      const browDown = ((m.browDownLeft || 0) + (m.browDownRight || 0)) / 2;
-      const browInner = m.browInnerUp || 0;
-      const eyeWide = ((m.eyeWideLeft || 0) + (m.eyeWideRight || 0)) / 2;
-      const eyeBlink = ((m.eyeBlinkLeft || 0) + (m.eyeBlinkRight || 0)) / 2;
-      const jawOpen = m.jawOpen || 0;
-      const mouthPress = ((m.mouthPressLeft || 0) + (m.mouthPressRight || 0)) / 2;
+      const au12Smile = ((m.mouthSmileLeft || 0) + (m.mouthSmileRight || 0)) / 2;
+      const au6Cheek = ((m.cheekSquintLeft || 0) + (m.cheekSquintRight || 0)) / 2;
+      const au15Frown = ((m.mouthFrownLeft || 0) + (m.mouthFrownRight || 0)) / 2;
+      const au17Chin = m.mouthShrugLower || 0;
+      const au4BrowDown = ((m.browDownLeft || 0) + (m.browDownRight || 0)) / 2;
+      const au1BrowInner = m.browInnerUp || 0;
+      const au2BrowOuter = ((m.browOuterUpLeft || 0) + (m.browOuterUpRight || 0)) / 2;
+      const au5EyeWide = ((m.eyeWideLeft || 0) + (m.eyeWideRight || 0)) / 2;
+      const au7EyeSquint = ((m.eyeSquintLeft || 0) + (m.eyeSquintRight || 0)) / 2;
+      const au9NoseSneer = ((m.noseSneerLeft || 0) + (m.noseSneerRight || 0)) / 2;
+      const au20MouthStretch = ((m.mouthStretchLeft || 0) + (m.mouthStretchRight || 0)) / 2;
+      const au23MouthPress = ((m.mouthPressLeft || 0) + (m.mouthPressRight || 0)) / 2;
+      const au26JawOpen = m.jawOpen || 0;
+      const au43EyeBlink = ((m.eyeBlinkLeft || 0) + (m.eyeBlinkRight || 0)) / 2;
+      const eyeLookDown = ((m.eyeLookDownLeft || 0) + (m.eyeLookDownRight || 0)) / 2;
 
-      const joyScore = smile * 1.15 + cheek * 0.55;
-      const angerScore = browDown * 1.25 + mouthPress * 0.45;
-      const anxietyScore = browInner * 0.95 + eyeWide * 0.85 + jawOpen * 0.25;
-      const sadScore = frown * 1.15 + browInner * 0.65 - smile * 0.5;
-      const fatigueScore = eyeBlink * 0.95 + (1 - smile) * 0.25 + (1 - eyeWide) * 0.15;
-
-      if (joyScore >= 0.46) {
-        return {
-          emotionKey: 'Joy',
-          labelVi: 'Cười rạng rỡ · Niềm vui',
-          labelEn: 'Radiant Smile · Joy',
-          score: 540,
-          emoji: '☀️',
-          confidence: Math.min(96, Math.round(72 + joyScore * 24)),
-          summaryVi: 'Khóe miệng nâng rõ cùng ánh mắt cười tích cực — năng lượng ở Mức Cao (540).',
-          summaryEn: 'Clear uplifted smile and eye-crinkle warmth — rated High energy (540).',
-        };
-      }
-      if (joyScore >= 0.22) {
-        return {
-          emotionKey: 'Love',
-          labelVi: 'Mỉm cười ấm áp · Yêu thương',
-          labelEn: 'Warm Smile · Love',
-          score: 500,
-          emoji: '💗',
-          confidence: Math.min(93, Math.round(70 + joyScore * 36)),
-          summaryVi: 'Nét cười dịu nhẹ, gương mặt thư giãn tích cực — năng lượng ở Mức Cao (500).',
-          summaryEn: 'Gentle warm smile with relaxed facial tone — rated High energy (500).',
-        };
-      }
-      if (angerScore >= 0.34) {
-        return {
-          emotionKey: 'Frustration',
-          labelVi: 'Cau mày căng thẳng · Bực bội',
-          labelEn: 'Furrowed Brow · Frustration',
-          score: 150,
-          emoji: '😤',
-          confidence: Math.min(92, Math.round(68 + angerScore * 30)),
-          summaryVi: 'Vùng chân mày hạ và môi mím căng — năng lượng đang ở Mức Thấp (150), nên thả lỏng vai & hít thở sâu.',
-          summaryEn: 'Lowered brows and tense mouth press — rated Low energy (150); take a deep calming breath.',
-        };
-      }
-      if (anxietyScore >= 0.38) {
-        return {
-          emotionKey: 'Anxiety',
-          labelVi: 'Ánh mắt lo âu · Căng thẳng',
-          labelEn: 'Tense Gaze · Anxiety',
-          score: 110,
-          emoji: '😰',
-          confidence: Math.min(90, Math.round(66 + anxietyScore * 28)),
-          summaryVi: 'Đầu mày nhướng nhẹ và ánh mắt mở căng — biểu hiện lo âu ở Mức Thấp (110).',
-          summaryEn: 'Raised inner brows and wide tense gaze — rated Low energy (110).',
-        };
-      }
-      if (sadScore >= 0.26) {
-        return {
-          emotionKey: 'Grief',
-          labelVi: 'Nét mặt trầm buồn · Chạnh lòng',
-          labelEn: 'Downcast Expression · Sadness',
-          score: 75,
-          emoji: '😢',
-          confidence: Math.min(89, Math.round(66 + sadScore * 32)),
-          summaryVi: 'Khóe miệng hơi hạ và nét mặt trầm lắng — năng lượng ở Mức Thấp (75), hãy nghỉ ngơi dịu dàng nhé.',
-          summaryEn: 'Down-turned mouth corners and quiet gaze — rated Low energy (75).',
-        };
-      }
-      if (fatigueScore >= 0.72) {
-        return {
-          emotionKey: 'Apathy',
-          labelVi: 'Ánh mắt mệt mỏi · Uể oải',
-          labelEn: 'Fatigued Gaze · Low Energy',
-          score: 50,
-          emoji: '😶',
-          confidence: 74,
-          summaryVi: 'Mí mắt nặng và nét mặt thiếu sức sống — năng lượng ở Mức Thấp (50), cần nghỉ ngơi nạp lại pin.',
-          summaryEn: 'Heavy eyelids and low facial tone — rated Low energy (50).',
-        };
-      }
-      if (smile >= 0.10) {
-        return {
-          emotionKey: 'Acceptance',
-          labelVi: 'Biểu cảm thư thái · Chấp nhận',
-          labelEn: 'Relaxed & Calm · Acceptance',
-          score: 350,
-          emoji: '🌸',
-          confidence: 82,
-          summaryVi: 'Cơ mặt mềm mại, hài hòa và nhẹ nhõm — năng lượng ở Mức Cao ổn định (350).',
-          summaryEn: 'Soft, balanced facial expression — rated steady High energy (350).',
-        };
-      }
       return {
-        emotionKey: 'Neutral',
-        labelVi: 'Nét mặt bình thản · Ổn định',
-        labelEn: 'Calm & Neutral · Steady',
-        score: 250,
-        emoji: '😌',
-        confidence: 79,
-        summaryVi: 'Biểu cảm cân bằng, không căng cứng — năng lượng ở Mức Cao bình thản (250).',
-        summaryEn: 'Balanced, calm expression with low tension — rated High steady energy (250).',
+        au12Smile, au6Cheek, au15Frown, au17Chin, au4BrowDown,
+        au1BrowInner, au2BrowOuter, au5EyeWide, au7EyeSquint,
+        au9NoseSneer, au20MouthStretch, au23MouthPress, au26JawOpen,
+        au43EyeBlink, eyeLookDown,
       };
     }
 
-    // Resilient local Canvas visual analysis when MediaPipe CDN isn't available
-    function analyzeCanvasFallback(sourceEl) {
-      const ctx = workCanvas.getContext('2d', { willReadFrequently: true });
-      const w = workCanvas.width;
-      const h = workCanvas.height;
-      ctx.drawImage(sourceEl, 0, 0, w, h);
-      const data = ctx.getImageData(0, 0, w, h).data;
+    // Core Multi-Model Ensemble Fusion: combines CNN #1 (FaceExpressionNet) +
+    // CNN #2 (Oarriaga Mini-Xception) + 52 FACS Action Units + 68-Landmark EAR/MAR Biometrics
+    function fuseMultiModelSignals({ cnn1, cnn2, facs, bio }) {
+      // 1. Blend 7 Ekman probabilities from the two independent Deep CNNs
+      let e = { happy: 0, sad: 0, angry: 0, fearful: 0, disgusted: 0, surprised: 0, neutral: 0 };
+      if (cnn1 && cnn2) {
+        for (const k of Object.keys(e)) {
+          e[k] = (cnn1[k] || 0) * 0.56 + (cnn2[k] || 0) * 0.44;
+        }
+      } else if (cnn1) {
+        for (const k of Object.keys(e)) e[k] = cnn1[k] || 0;
+      } else if (cnn2) {
+        for (const k of Object.keys(e)) e[k] = cnn2[k] || 0;
+      } else {
+        e.neutral = 0.45;
+      }
 
-      // Center face ROI: x in [28%..72%], y in [18%..82%]
-      const x0 = Math.floor(w * 0.28), x1 = Math.floor(w * 0.72);
-      const y0 = Math.floor(h * 0.18), y1 = Math.floor(h * 0.82);
-      const browY0 = Math.floor(h * 0.28), browY1 = Math.floor(h * 0.42);
-      const mouthY0 = Math.floor(h * 0.58), mouthY1 = Math.floor(h * 0.75);
+      const smileFacs = facs ? (facs.au12Smile * 1.15 + facs.au6Cheek * 0.50) : 0;
+      const sadFacs = facs ? (facs.au15Frown * 1.45 + facs.au1BrowInner * 0.55 + facs.au17Chin * 0.35 - facs.au12Smile * 0.6) : 0;
+      const angerFacs = facs ? (facs.au4BrowDown * 1.40 + facs.au23MouthPress * 0.55 + facs.au9NoseSneer * 0.50 + facs.au7EyeSquint * 0.25) : 0;
+      const fearFacs = facs ? (facs.au1BrowInner * 0.85 + facs.au5EyeWide * 0.95 + facs.au20MouthStretch * 0.55) : 0;
+      const surpFacs = facs ? (facs.au2BrowOuter * 0.90 + facs.au5EyeWide * 0.85 + facs.au26JawOpen * 0.70) : 0;
 
-      let skinPixels = 0, totalPixels = 0;
-      let browVariance = 0, browSum = 0, browCount = 0;
-      let mouthCornerBright = 0, mouthCenterBright = 0, mouthCount = 0;
-      let faceBright = 0;
+      // Biometric cues from 68 landmarks (EAR drowsiness/yawn & subtle mouth droop/brow furrow)
+      let droopyEyes = 0;
+      let yawnCue = 0;
+      let bioFrown = 0;
+      let bioSmile = 0;
+      let bioFurrow = 0;
 
-      for (let y = y0; y < y1; y++) {
-        for (let x = x0; x < x1; x++) {
-          const i = (y * w + x) * 4;
-          const r = data[i], g = data[i + 1], b = data[i + 2];
-          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-          totalPixels++;
-          faceBright += lum;
-          if (r > 70 && g > 40 && b > 25 && r > g && r > b && Math.abs(r - g) > 10) {
-            skinPixels++;
+      if (bio) {
+        // Alert eyes typically have EAR ~ 0.27..0.33; tired/heavy eyelids drop < 0.235
+        if (bio.ear < 0.24) {
+          droopyEyes = Math.min(1.0, (0.245 - bio.ear) / 0.085);
+        }
+        if (bio.mar > 0.46 && bio.mouthCurve < 0.04) {
+          yawnCue = Math.min(1.0, (bio.mar - 0.42) / 0.30);
+        }
+        if (bio.mouthCurve < -0.025) {
+          bioFrown = Math.min(0.8, Math.abs(bio.mouthCurve + 0.015) * 4.8);
+        } else if (bio.mouthCurve > 0.045) {
+          bioSmile = Math.min(0.85, (bio.mouthCurve - 0.03) * 4.5);
+        }
+        if (bio.innerBrowRatio < 0.56 || bio.browHeight < 0.27) {
+          bioFurrow = 0.28;
+        }
+      }
+      if (facs) {
+        const lidHeavy = facs.au43EyeBlink * 0.75 + facs.eyeLookDown * 0.45;
+        if (lidHeavy > 0.26 && facs.au12Smile < 0.14) {
+          droopyEyes = Math.max(droopyEyes, Math.min(1.0, lidHeavy * 1.15));
+        }
+        if (facs.au26JawOpen > 0.45 && facs.au12Smile < 0.12 && facs.au5EyeWide < 0.15) {
+          yawnCue = Math.max(yawnCue, 0.75);
+        }
+      }
+
+      const rawHappy = Math.max(e.happy, (e.happy * 0.65) + Math.max(smileFacs, bioSmile) * 0.45);
+      const rawSad = (e.sad * 0.72) + Math.max(0, sadFacs) * 0.35 + bioFrown * 0.28;
+      const rawAnger = ((e.angry + e.disgusted * 0.75) * 0.72) + angerFacs * 0.38 + bioFurrow * 0.22;
+      const rawAnxiety = (e.fearful * 0.78 + e.surprised * 0.18) + fearFacs * 0.34;
+      const rawSurprise = (e.surprised * 0.75) + surpFacs * 0.30 - e.fearful * 0.30;
+      const rawFatigue = (droopyEyes * 0.58 + yawnCue * 0.55 + e.sad * 0.22 + e.neutral * 0.15) *
+                         (rawHappy > 0.22 ? 0.25 : 1.0);
+
+      // Map onto our 8 nuanced affective states
+      const scores = {
+        joy: rawHappy >= 0.48 ? rawHappy * 1.18 : rawHappy * 0.45,
+        warm_smile: (rawHappy >= 0.16 && rawHappy < 0.58)
+          ? (0.34 + rawHappy * 0.85)
+          : (rawHappy >= 0.58 ? rawHappy * 0.55 : rawHappy * 0.3),
+        surprise_clarity: Math.max(0, rawSurprise),
+        anger: Math.max(0, rawAnger * 1.25),
+        anxiety: Math.max(0, rawAnxiety * 1.25),
+        sadness: Math.max(0, rawSad * 1.30),
+        fatigue: rawFatigue >= 0.34 ? rawFatigue * 1.25 : rawFatigue * 0.45,
+        calm_neutral: e.neutral,
+      };
+
+      // Calibrated Neutral Damping: prevent passive CNN neutral bias from masking real
+      // subtle expressions (sad eyes, furrowed brow, tired droop, soft smile, tense worry).
+      const strongestNonNeutral = Math.max(
+        scores.joy,
+        scores.warm_smile,
+        scores.surprise_clarity,
+        scores.anger,
+        scores.anxiety,
+        scores.sadness,
+        scores.fatigue
+      );
+      if (strongestNonNeutral >= 0.21) {
+        scores.calm_neutral *= 0.46;
+      } else {
+        scores.calm_neutral *= 0.82;
+      }
+
+      // Softmax / L1 normalization into clean probabilities summing to 1.0
+      let sum = 0;
+      for (const k of CLASSES) {
+        scores[k] = Math.max(0.005, scores[k]);
+        sum += scores[k];
+      }
+      for (const k of CLASSES) {
+        scores[k] = scores[k] / sum;
+      }
+
+      return {
+        probs: scores,
+        cues: {
+          ear: bio ? bio.ear : null,
+          mar: bio ? bio.mar : null,
+          mouthCurve: bio ? bio.mouthCurve : null,
+          droopyEyes,
+          yawnCue,
+        },
+      };
+    }
+
+    function buildAssessmentFromProbs(probs, cues = {}) {
+      const ranked = CLASSES
+        .map(k => ({ key: k, p: probs[k] || 0 }))
+        .sort((a, b) => b.p - a.p);
+
+      const top = ranked[0];
+      const second = ranked[1];
+      const meta = CLASS_META[top.key];
+
+      // Calibrated confidence % reflecting posterior dominance + ensemble agreement
+      const margin = top.p - (second ? second.p : 0);
+      const engineBonus = (faceApiReady ? 5 : 0) + (xceptionModel ? 5 : 0) + ((mpVideoLandmarker || mpImageLandmarker) ? 4 : 0);
+      const conf = Math.min(97, Math.max(66, Math.round(54 + top.p * 34 + margin * 18 + engineBonus)));
+
+      const activeNames = [];
+      if (faceApiReady) activeNames.push('FaceExpressionNet CNN');
+      if (xceptionModel) activeNames.push('Mini-Xception FER');
+      if (mpVideoLandmarker || mpImageLandmarker) activeNames.push('52-FACS');
+      if (faceApiReady) activeNames.push('68-Landmark EAR/MAR');
+      const engineDesc = activeNames.length ? activeNames.join(' + ') : 'Local Vision';
+
+      const top3Vi = ranked
+        .slice(0, 3)
+        .map(r => `${CLASS_META[r.key].shortVi} ${Math.round(r.p * 100)}%`)
+        .join(' · ');
+      const top3En = ranked
+        .slice(0, 3)
+        .map(r => `${CLASS_META[r.key].shortEn} ${Math.round(r.p * 100)}%`)
+        .join(' · ');
+
+      const detailViMap = {
+        joy: 'Khóe miệng nâng cao cùng cơ gò má cười (Duchenne AU6+AU12) rõ nét',
+        warm_smile: 'Nét cười nhẹ dịu dàng, cơ trán và ánh mắt thư thái tích cực',
+        surprise_clarity: 'Chân mày mở thoáng và ánh mắt linh hoạt, tỉnh táo',
+        calm_neutral: 'Cơ mặt cân bằng tự nhiên, mắt mở ổn định và không có nếp căng vùng mày',
+        anger: 'Phát hiện cơ mày hạ/cau lại (AU4) và vùng môi căng/mím',
+        anxiety: 'Đầu mày nhướng căng (AU1) kèm ánh mắt lo âu / căng thẳng',
+        sadness: 'Khóe miệng trễ nhẹ (AU15) và ánh mắt trầm lắng',
+        fatigue: 'Độ mở mí mắt thấp (EAR mệt mỏi / ngáp) và cơ mặt thiếu sinh khí',
+      };
+      const detailEnMap = {
+        joy: 'Clear uplifted lip corners and Duchenne cheek-raise warmth (AU6+AU12)',
+        warm_smile: 'Soft gentle smile with relaxed brow and warm eye tone',
+        surprise_clarity: 'Raised open brows and bright, alert gaze',
+        calm_neutral: 'Balanced facial muscle tone, steady eye openness, and zero brow strain',
+        anger: 'Detected brow-lowering tension (AU4) and pressed lip posture',
+        anxiety: 'Raised inner brows (AU1) with tense, worried gaze',
+        sadness: 'Subtle lip-corner depression (AU15) and downcast gaze',
+        fatigue: 'Reduced eyelid openness (low EAR / drowsiness) and low facial vitality',
+      };
+
+      const bandVi = meta.score >= 200 ? `Mức Cao (${meta.score})` : `Mức Thấp (${meta.score})`;
+      const bandEn = meta.score >= 200 ? `High (${meta.score})` : `Low (${meta.score})`;
+
+      return {
+        topKey: top.key,
+        ranked,
+        emotionKey: meta.emotionKey,
+        labelVi: meta.labelVi,
+        labelEn: meta.labelEn,
+        score: meta.score,
+        emoji: meta.emoji,
+        confidence: conf,
+        summaryVi: `${detailViMap[top.key]} — đánh giá ${bandVi}. Phổ biểu cảm (${engineDesc}): ${top3Vi}.`,
+        summaryEn: `${detailEnMap[top.key]} — rated ${bandEn}. Expression spectrum (${engineDesc}): ${top3En}.`,
+      };
+    }
+
+    // Run full multi-library inference on a single video frame or static photo
+    async function analyzeFrame(sourceEl, { isStaticPhoto = false } = {}) {
+      const prepCanvas = prepareNormalizedCanvas(sourceEl);
+      let cnn1 = null;
+      let cnn2 = null;
+      let bio = null;
+      let box = null;
+      let pts68 = null;
+
+      if (faceApiReady && faceapi) {
+        try {
+          let det = await faceapi
+            .detectSingleFace(
+              prepCanvas,
+              new faceapi.TinyFaceDetectorOptions({ inputSize: isStaticPhoto ? 416 : 320, scoreThreshold: 0.32 })
+            )
+            .withFaceLandmarks()
+            .withFaceExpressions();
+
+          // Fallback to SsdMobilenetv1 if TinyFaceDetector misses an angled/portrait photo
+          if (!det && ssdReady) {
+            det = await faceapi
+              .detectSingleFace(prepCanvas, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.30 }))
+              .withFaceLandmarks()
+              .withFaceExpressions();
           }
-          if (y >= browY0 && y <= browY1) {
-            browSum += lum;
-            browCount++;
-          }
-          if (y >= mouthY0 && y <= mouthY1) {
-            const relX = (x - x0) / Math.max(1, x1 - x0);
-            if (relX > 0.32 && relX < 0.68) {
-              mouthCenterBright += lum;
-              mouthCount++;
-            } else if ((relX > 0.18 && relX <= 0.32) || (relX >= 0.68 && relX < 0.82)) {
-              mouthCornerBright += lum;
+
+          if (det) {
+            box = det.detection.box;
+            cnn1 = det.expressions;
+            pts68 = det.landmarks.positions;
+            bio = extract68Biometrics(pts68);
+            if (xceptionModel && box) {
+              cnn2 = await inferXceptionOnBox(prepCanvas, box);
             }
           }
-        }
+        } catch (_) {}
       }
 
-      const skinRatio = skinPixels / Math.max(1, totalPixels);
-      if (skinRatio < 0.08) {
+      // MediaPipe 478-Mesh + 52 FACS Blendshapes
+      let facs = null;
+      let mpPts = null;
+      try {
+        if (!isStaticPhoto && mpVideoLandmarker && sourceEl === video) {
+          const res = mpVideoLandmarker.detectForVideo(video, performance.now());
+          if (res.faceLandmarks && res.faceLandmarks.length > 0) {
+            mpPts = res.faceLandmarks[0];
+            facs = extractFacsSignals(res.faceBlendshapes?.[0]?.categories);
+          }
+        } else if (isStaticPhoto && mpVision) {
+          if (!mpImageLandmarker) {
+            const fileset = await mpVision.FilesetResolver.forVisionTasks(
+              'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+            );
+            mpImageLandmarker = await mpVision.FaceLandmarker.createFromOptions(fileset, {
+              baseOptions: {
+                modelAssetPath:
+                  'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+                delegate: 'GPU',
+              },
+              outputFaceBlendshapes: true,
+              runningMode: 'IMAGE',
+              numFaces: 1,
+            });
+          }
+          const res = mpImageLandmarker.detect(prepCanvas);
+          if (res.faceLandmarks && res.faceLandmarks.length > 0) {
+            mpPts = res.faceLandmarks[0];
+            facs = extractFacsSignals(res.faceBlendshapes?.[0]?.categories);
+          }
+        }
+      } catch (_) {}
+
+      const hasFace = Boolean(cnn1 || facs || mpPts);
+      if (!hasFace) {
         return { noFace: true };
       }
-      const meanBrow = browSum / Math.max(1, browCount);
-      for (let y = browY0; y <= browY1; y++) {
-        for (let x = x0; x < x1; x++) {
-          const i = (y * w + x) * 4;
-          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-          browVariance += Math.abs(lum - meanBrow);
-        }
-      }
-      const browTension = browVariance / Math.max(1, browCount);
-      const avgMouthCenter = mouthCenterBright / Math.max(1, mouthCount);
-      const avgMouthCorner = mouthCornerBright / Math.max(1, mouthCount);
-      const smileDelta = avgMouthCenter - avgMouthCorner;
-      const avgBright = faceBright / Math.max(1, totalPixels);
 
-      if (smileDelta > 12 && avgBright > 95) {
-        return {
-          emotionKey: 'Joy',
-          labelVi: 'Nụ cười tươi · Niềm vui',
-          labelEn: 'Bright Smile · Joy',
-          score: 540,
-          emoji: '☀️',
-          confidence: 78,
-          summaryVi: 'Vùng miệng tươi sáng và cơ mặt mở rộng — đánh giá Mức Cao (540 · Niềm vui).',
-          summaryEn: 'Uplifted bright mouth region and open expression — rated High (540 · Joy).',
-        };
-      }
-      if (browTension > 34) {
-        return {
-          emotionKey: 'Frustration',
-          labelVi: 'Vùng mày căng · Áp lực',
-          labelEn: 'Brow Tension · Stress',
-          score: 150,
-          emoji: '😤',
-          confidence: 74,
-          summaryVi: 'Phát hiện độ căng vùng trán/chân mày — đánh giá Mức Thấp (150), nên thư giãn nhẹ.',
-          summaryEn: 'Elevated forehead/brow contrast tension — rated Low (150).',
-        };
-      }
-      if (avgBright < 75 && smileDelta < -2) {
-        return {
-          emotionKey: 'Grief',
-          labelVi: 'Nét mặt trầm lắng · Mệt mỏi',
-          labelEn: 'Quiet / Tired Expression',
-          score: 100,
-          emoji: '😰',
-          confidence: 71,
-          summaryVi: 'Biểu cảm hơi trầm và ít nét cười — đánh giá Mức Thấp (100).',
-          summaryEn: 'Subdued expression with low uplift — rated Low (100).',
-        };
-      }
+      const fused = fuseMultiModelSignals({ cnn1, cnn2, facs, bio });
       return {
-        emotionKey: 'Acceptance',
-        labelVi: 'Biểu cảm thư thái · Cân bằng',
-        labelEn: 'Calm & Balanced · Acceptance',
-        score: 350,
-        emoji: '🌸',
-        confidence: 76,
-        summaryVi: 'Nét mặt cân bằng, thư giãn tự nhiên — đánh giá Mức Cao (350 · Chấp nhận).',
-        summaryEn: 'Relaxed, balanced facial expression — rated High (350 · Acceptance).',
+        noFace: false,
+        probs: fused.probs,
+        cues: fused.cues,
+        overlayData: {
+          canvasW: prepCanvas.width,
+          canvasH: prepCanvas.height,
+          box,
+          pts68,
+          mpPts,
+          mirrored: !isStaticPhoto,
+        },
       };
     }
 
-    function drawHud(landmarks) {
-      const w = overlay.width = overlay.clientWidth || 400;
-      const h = overlay.height = overlay.clientHeight || 300;
+    function renderSpectrumHud(probs) {
+      const assessment = buildAssessmentFromProbs(probs);
+      hudBottom.style.display = 'flex';
+      liveMainText.textContent = `${assessment.emoji} ${vi ? assessment.labelVi : assessment.labelEn}`;
+      liveSubScore.textContent = `${assessment.score >= 200 ? (vi ? 'Cao' : 'High') : (vi ? 'Thấp' : 'Low')} · ${assessment.score} (${assessment.confidence}%)`;
+
+      const top3 = assessment.ranked.slice(0, 3);
+      spectrumRow.innerHTML = top3
+        .map(item => {
+          const m = CLASS_META[item.key];
+          const pct = Math.round(item.p * 100);
+          return `
+            <div class="specChip">
+              <div class="specTop">
+                <span>${m.emoji} ${vi ? m.shortVi : m.shortEn}</span>
+                <span>${pct}%</span>
+              </div>
+              <div class="specBarBg">
+                <div class="specBarFill" style="width:${Math.max(4, pct)}%; background:${m.color};"></div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function drawHud(ov) {
+      const w = (overlay.width = overlay.clientWidth || 420);
+      const h = (overlay.height = overlay.clientHeight || 300);
       const ctx = overlay.getContext('2d');
       ctx.clearRect(0, 0, w, h);
 
-      // Center face guide oval/brackets
-      const bw = w * 0.52;
-      const bh = h * 0.68;
-      const bx = (w - bw) / 2;
-      const by = (h - bh) / 2;
-      const corner = 22;
+      let bx = w * 0.25, by = h * 0.14, bw = w * 0.50, bh = h * 0.70;
+      if (ov && ov.box) {
+        const sx = w / Math.max(1, ov.canvasW);
+        const sy = h / Math.max(1, ov.canvasH);
+        bw = ov.box.width * sx;
+        bh = ov.box.height * sy;
+        bx = ov.mirrored ? w - (ov.box.x * sx + bw) : ov.box.x * sx;
+        by = ov.box.y * sy;
+      }
 
-      ctx.strokeStyle = scanning ? '#FFD54F' : 'rgba(126, 240, 169, 0.85)';
-      ctx.lineWidth = 3;
+      const corner = Math.min(24, bw * 0.18);
+      ctx.strokeStyle = scanning ? '#FFD54F' : 'rgba(126, 240, 169, 0.88)';
+      ctx.lineWidth = 2.8;
       ctx.lineCap = 'round';
-      // 4 corners
       const drawCorner = (x, y, dx, dy) => {
         ctx.beginPath();
         ctx.moveTo(x + dx * corner, y);
@@ -573,56 +1026,75 @@
       drawCorner(bx, by + bh, 1, -1);
       drawCorner(bx + bw, by + bh, -1, -1);
 
-      // Draw subtle MediaPipe landmark points (mirrored horizontally to match video)
-      if (landmarks && landmarks.length) {
+      if (ov && ov.pts68 && ov.pts68.length >= 68) {
+        const sx = w / Math.max(1, ov.canvasW);
+        const sy = h / Math.max(1, ov.canvasH);
+        ctx.fillStyle = 'rgba(126, 240, 169, 0.85)';
+        for (let i = 17; i < 68; i++) {
+          const pt = ov.pts68[i];
+          const px = ov.mirrored ? w - pt.x * sx : pt.x * sx;
+          const py = pt.y * sy;
+          ctx.beginPath();
+          ctx.arc(px, py, 1.9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (ov && ov.mpPts && ov.mpPts.length) {
         ctx.fillStyle = 'rgba(126, 240, 169, 0.72)';
-        for (let i = 0; i < landmarks.length; i += 6) {
-          const pt = landmarks[i];
-          const px = (1 - pt.x) * w;
+        for (let i = 0; i < ov.mpPts.length; i += 6) {
+          const pt = ov.mpPts[i];
+          const px = ov.mirrored ? (1 - pt.x) * w : pt.x * w;
           const py = pt.y * h;
           ctx.beginPath();
-          ctx.arc(px, py, 1.8, 0, Math.PI * 2);
+          ctx.arc(px, py, 1.7, 0, Math.PI * 2);
           ctx.fill();
         }
       }
     }
 
-    let lastVideoTime = -1;
+    let lastInferTs = 0;
     function loop() {
       if (!stream || video.readyState < 2) {
         rafId = requestAnimationFrame(loop);
         return;
       }
-      if (engineMode === 'mediapipe' && landmarker && video.currentTime !== lastVideoTime) {
-        lastVideoTime = video.currentTime;
-        try {
-          const res = landmarker.detectForVideo(video, performance.now());
-          if (res.faceLandmarks && res.faceLandmarks.length > 0) {
-            latestLandmarks = res.faceLandmarks[0];
-            latestBlendshapes = res.faceBlendshapes?.[0]?.categories || null;
-            if (latestBlendshapes) {
-              const est = mapBlendshapesToEmotion(latestBlendshapes);
-              liveTag.style.display = 'block';
-              liveTag.textContent = `${est.emoji} ${vi ? est.labelVi : est.labelEn} (${est.confidence}%)`;
-              if (scanning) liveSamples.push(est);
+
+      const now = performance.now();
+      const interval = scanning ? 95 : 170;
+      if (!inferBusy && now - lastInferTs >= interval) {
+        inferBusy = true;
+        lastInferTs = now;
+        analyzeFrame(video, { isStaticPhoto: false })
+          .then((res) => {
+            if (!res.noFace) {
+              latestOverlay = res.overlayData;
+              if (!emaProbs) {
+                emaProbs = { ...res.probs };
+              } else {
+                const alpha = scanning ? 0.48 : 0.36;
+                for (const k of CLASSES) {
+                  emaProbs[k] = emaProbs[k] * (1 - alpha) + res.probs[k] * alpha;
+                }
+              }
+              renderSpectrumHud(emaProbs);
+              if (scanning) {
+                scanVectors.push(res.probs);
+              }
+            } else {
+              latestOverlay = null;
+              hudBottom.style.display = 'flex';
+              liveMainText.textContent = vi
+                ? 'Đưa khuôn mặt vào chính giữa khung & đủ ánh sáng...'
+                : 'Center your face clearly inside the frame...';
+              liveSubScore.textContent = '';
             }
-          } else {
-            latestLandmarks = null;
-            latestBlendshapes = null;
-            liveTag.style.display = 'block';
-            liveTag.textContent = vi
-              ? 'Đưa khuôn mặt vào giữa khung hình...'
-              : 'Center your face inside the frame...';
-          }
-        } catch (_) {}
-      } else if (engineMode === 'local_vision') {
-        latestLandmarks = null;
-        if (scanning) {
-          const est = analyzeCanvasFallback(video);
-          if (!est.noFace) liveSamples.push(est);
-        }
+          })
+          .catch(() => {})
+          .finally(() => {
+            inferBusy = false;
+          });
       }
-      drawHud(latestLandmarks);
+
+      drawHud(latestOverlay);
       rafId = requestAnimationFrame(loop);
     }
 
@@ -643,30 +1115,32 @@
         placeholder.style.display = 'none';
         btnStart.style.display = 'none';
         btnScan.style.display = 'inline-flex';
-        liveTag.style.display = 'block';
-        liveTag.textContent = vi
-          ? 'Camera đã bật — giữ khuôn mặt trong khung rồi bấm Quét'
-          : 'Camera active — center your face and tap Scan';
+        hudBottom.style.display = 'flex';
+        liveMainText.textContent = vi
+          ? 'Đang phân tích biểu cảm trực tiếp — bấm Quét khi sẵn sàng'
+          : 'Analyzing live expression — tap Scan when ready';
 
-        if (!landmarker && engineMode === 'loading') {
-          initMediaPipe();
-        }
+        await ensureModelsLoaded();
         loop();
       } catch (err) {
         btnStart.disabled = false;
         showError(
           vi
-            ? 'Không mở được Camera (chưa cấp quyền hoặc thiết bị không có webcam). Bạn có thể bấm "Tải ảnh mặt" để thử AI Face Recognition (Beta).'
-            : 'Could not access camera (permission denied or no webcam). You can tap "Upload Face Photo" to try Beta AI Face Recognition.'
+            ? 'Không mở được Camera (chưa cấp quyền hoặc thiết bị không có webcam). Bạn có thể bấm "Tải ảnh mặt" để phân tích bằng tổ hợp AI.'
+            : 'Could not access camera (permission denied or no webcam). Tap "Upload Face Photo" to analyze with the Multi-Model AI.'
         );
       }
     }
 
     function emitResult(result) {
+      const engines = [];
+      if (faceApiReady) engines.push('faceapi_cnn');
+      if (xceptionModel) engines.push('xception_fer');
+      if (mpVideoLandmarker || mpImageLandmarker) engines.push('mediapipe_facs');
       window.parent.postMessage(
         {
           type: 'face_emotion_result',
-          engine: engineMode,
+          engine: engines.join('+') || 'local_vision',
           ...result,
         },
         '*'
@@ -676,50 +1150,55 @@
     async function runScan() {
       if (!stream || scanning) return;
       clearError();
-      scanning = true;
-      liveSamples = [];
       btnScan.disabled = true;
       scanLine.classList.add('active');
-      liveTag.style.display = 'block';
-      liveTag.textContent = vi
-        ? 'AI Face Recognition (Beta) đang phân tích biểu cảm...'
-        : 'AI Face Recognition (Beta) analyzing expression...';
+      await ensureModelsLoaded();
 
-      await new Promise(r => setTimeout(r, 1250));
+      scanning = true;
+      scanVectors = [];
+      liveMainText.textContent = vi
+        ? 'Đang lấy mẫu đa khung hình qua tổ hợp CNN + FACS...'
+        : 'Sampling multi-frame expression across CNN + FACS...';
+
+      // Collect ~1.75s of multi-frame probability distributions for stable, noise-free evaluation
+      await new Promise(r => setTimeout(r, 1750));
 
       scanning = false;
       scanLine.classList.remove('active');
       btnScan.disabled = false;
 
-      let chosen = null;
-      if (liveSamples.length > 0) {
-        // Majority vote by emotionKey
-        const freq = new Map();
-        for (const s of liveSamples) {
-          freq.set(s.emotionKey, (freq.get(s.emotionKey) || 0) + 1);
-        }
-        let bestKey = liveSamples[liveSamples.length - 1].emotionKey;
-        let bestCnt = 0;
-        for (const [k, v] of freq.entries()) {
-          if (v > bestCnt) { bestCnt = v; bestKey = k; }
-        }
-        chosen = liveSamples.find(s => s.emotionKey === bestKey) || liveSamples[0];
-      } else {
-        const fb = analyzeCanvasFallback(video);
-        if (!fb.noFace) chosen = fb;
+      if (scanVectors.length === 0 && emaProbs) {
+        scanVectors.push(emaProbs);
       }
 
-      if (!chosen) {
+      if (scanVectors.length === 0) {
+        const single = await analyzeFrame(video, { isStaticPhoto: false });
+        if (!single.noFace) scanVectors.push(single.probs);
+      }
+
+      if (scanVectors.length === 0) {
         showError(
           vi
-            ? 'Chưa nhận diện rõ khuôn mặt trong khung hình. Hãy điều chỉnh ánh sáng hoặc nhìn thẳng vào camera rồi thử lại.'
-            : 'Face not clearly detected in frame. Adjust lighting or face the camera and try again.'
+            ? 'Chưa nhận diện rõ khuôn mặt trong khung hình. Hãy nhìn thẳng vào camera ở nơi đủ ánh sáng rồi bấm Quét lại.'
+            : 'Face not clearly detected in frame. Face the camera in good lighting and scan again.'
         );
         return;
       }
 
-      liveTag.textContent = `${chosen.emoji} ${vi ? chosen.labelVi : chosen.labelEn} · ${chosen.score}`;
-      emitResult(chosen);
+      // Temporal consensus average (giving slightly higher weight to settled middle/late frames)
+      const avg = {};
+      for (const k of CLASSES) avg[k] = 0;
+      let wTotal = 0;
+      scanVectors.forEach((vec, idx) => {
+        const w = 0.75 + (idx / Math.max(1, scanVectors.length)) * 0.5;
+        wTotal += w;
+        for (const k of CLASSES) avg[k] += (vec[k] || 0) * w;
+      });
+      for (const k of CLASSES) avg[k] /= Math.max(1e-5, wTotal);
+
+      renderSpectrumHud(avg);
+      const finalAssessment = buildAssessmentFromProbs(avg);
+      emitResult(finalAssessment);
     }
 
     btnStart.addEventListener('click', startCamera);
@@ -736,30 +1215,33 @@
       photoPreview.style.display = 'block';
       placeholder.style.display = 'none';
       scanLine.classList.add('active');
-      liveTag.style.display = 'block';
-      liveTag.textContent = vi
-        ? 'Đang phân tích biểu cảm từ ảnh (Beta)...'
-        : 'Analyzing expression from photo (Beta)...';
+      hudBottom.style.display = 'flex';
+      liveMainText.textContent = vi
+        ? 'Đang nạp mô hình CNN + FACS và quét ảnh khuôn mặt...'
+        : 'Loading CNN + FACS models and scanning face photo...';
+      liveSubScore.textContent = '';
 
       photoPreview.onload = async () => {
-        await new Promise(r => setTimeout(r, 650));
+        await ensureModelsLoaded();
+        const res = await analyzeFrame(photoPreview, { isStaticPhoto: true });
         scanLine.classList.remove('active');
-        const est = analyzeCanvasFallback(photoPreview);
-        const finalRes = est.noFace
-          ? {
-              emotionKey: 'Neutral',
-              labelVi: 'Biểu cảm trung tính · Bình thản',
-              labelEn: 'Neutral Expression · Calm',
-              score: 250,
-              emoji: '😌',
-              confidence: 70,
-              summaryVi: 'Ảnh chưa đủ sáng để đọc chi tiết, tạm đánh giá Mức Cao bình thản (250).',
-              summaryEn: 'Lighting was low for fine facial details; estimated Calm (250).',
-            }
-          : est;
-        liveTag.textContent = `${finalRes.emoji} ${vi ? finalRes.labelVi : finalRes.labelEn} · ${finalRes.score}`;
-        emitResult(finalRes);
+
+        if (res.noFace) {
+          showError(
+            vi
+              ? 'Không tìm thấy rõ khuôn mặt trong ảnh đã chọn. Hãy chọn ảnh chụp rõ chính diện khuôn mặt nhé.'
+              : 'Could not detect a clear face in the uploaded photo. Please choose a clear front-facing portrait.'
+          );
+          liveMainText.textContent = vi ? 'Chưa tìm thấy khuôn mặt rõ' : 'No clear face detected';
+          return;
+        }
+
+        drawHud(res.overlayData);
+        renderSpectrumHud(res.probs);
+        const finalAssessment = buildAssessmentFromProbs(res.probs, res.cues);
+        emitResult(finalAssessment);
       };
+      fileInput.value = '';
     });
 
     window.addEventListener('message', (ev) => {

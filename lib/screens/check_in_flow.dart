@@ -281,7 +281,7 @@ class _EmotionStepState extends State<_EmotionStep> {
 
   void _evaluateCustomInput(String raw) {
     final trimmed = raw.trim();
-    if (trimmed.length < 2) {
+    if (trimmed.isEmpty) {
       setState(() {
         _customAssessment = null;
         _customEmotion = null;
@@ -299,17 +299,33 @@ class _EmotionStepState extends State<_EmotionStep> {
     });
   }
 
+  static String _emojiForScore(int score, String fallback) {
+    if (score <= 50) return '😩';
+    if (score <= 75) return '😢';
+    if (score <= 125) return '😰';
+    if (score < 200) return '😤';
+    if (score < 250) return '🌱';
+    if (score < 350) return '😌';
+    if (score < 500) return '🌸';
+    if (score < 600) return '☀️';
+    if (score < 1000) return '🕊';
+    return fallback.isNotEmpty ? fallback : '👑';
+  }
+
   void _adjustCustomScore(int newScore) {
     final assessed = _customAssessment;
     if (assessed == null) return;
     final snapped = snapToScale(newScore.clamp(20, 1000));
+    final adjustedEmoji = snapped == assessed.score
+        ? assessed.emoji
+        : _emojiForScore(snapped, assessed.emoji);
     setState(() {
       _selected = null;
       _customScoreOverride = snapped;
       _customEmotion = Emotion(
         'custom_${assessed.customLabel.hashCode.abs()}',
         assessed.customLabel,
-        assessed.emoji,
+        adjustedEmoji,
         snapped,
         snapped >= 200 ? 'high' : 'low',
       );
@@ -840,7 +856,12 @@ class _EmotionStepState extends State<_EmotionStep> {
                     runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Text(assessed.emoji, style: const TextStyle(fontSize: 18)),
+                      Text(
+                        activeScore == assessed.score
+                            ? assessed.emoji
+                            : _emojiForScore(activeScore, assessed.emoji),
+                        style: const TextStyle(fontSize: 18),
+                      ),
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 3),
@@ -875,7 +896,15 @@ class _EmotionStepState extends State<_EmotionStep> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    vi ? assessed.reasonVi : assessed.reasonEn,
+                    activeScore == assessed.score
+                        ? (vi ? assessed.reasonVi : assessed.reasonEn)
+                        : (isHigh
+                            ? (vi
+                                ? 'Đã tinh chỉnh sang MỨC CAO ($activeScore · ${s.levelName(lvl.name)}).'
+                                : 'Adjusted to HIGH ($activeScore · ${s.levelName(lvl.name)}).')
+                            : (vi
+                                ? 'Đã tinh chỉnh sang MỨC THẤP ($activeScore · ${s.levelName(lvl.name)}).'
+                                : 'Adjusted to LOW ($activeScore · ${s.levelName(lvl.name)}).')),
                     style: AppText.sans(
                       size: 11.8,
                       color: AppColors.textSoft,

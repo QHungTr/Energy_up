@@ -38,7 +38,7 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
 
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) {
       final el = web.HTMLIFrameElement()
-        ..src = './face_ai_beta.html?v=1&lang=$langParam'
+        ..src = './face_ai_beta.html?v=2&lang=$langParam'
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%'
@@ -83,7 +83,7 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 330,
+      height: 365,
       width: double.infinity,
       child: HtmlElementView(viewType: _viewType),
     );

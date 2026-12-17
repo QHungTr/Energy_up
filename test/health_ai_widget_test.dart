@@ -2732,6 +2732,60 @@ void main() {
       'CheckInFlow evaluates custom free-text states (High/Low) and supports Beta AI Face Recognition camera flow',
       (tester) async {
     // 1. Unit assertions for CustomEmotionEvaluator (High >= 200 vs Low < 200)
+    // Single-word fatigue ("mệt", unaccented "met", elongated "mệtttt quááá", "hơi mệt")
+    final metEval = CustomEmotionEvaluator.evaluate('mệt');
+    expect(metEval.isHigh, isFalse);
+    expect(metEval.score, lessThan(200));
+    expect(metEval.score, equals(75));
+
+    final metAsciiEval = CustomEmotionEvaluator.evaluate('met');
+    expect(metAsciiEval.isHigh, isFalse);
+    expect(metAsciiEval.score, lessThan(200));
+
+    final metElongated = CustomEmotionEvaluator.evaluate('mệtttt quááá');
+    expect(metElongated.isHigh, isFalse);
+    expect(metElongated.score, lessThanOrEqualTo(75));
+
+    final hoiMet = CustomEmotionEvaluator.evaluate('hơi mệt');
+    expect(hoiMet.isHigh, isFalse);
+    expect(hoiMet.score, lessThan(200));
+
+    // Double negation vs true relief ("chưa hết mệt" = Low vs "đỡ mệt" / "hết mệt" = High)
+    final chuaHetMet = CustomEmotionEvaluator.evaluate('chưa hết mệt');
+    expect(chuaHetMet.isHigh, isFalse);
+    expect(chuaHetMet.score, lessThan(200));
+
+    final doMet = CustomEmotionEvaluator.evaluate('đỡ mệt rồi');
+    expect(doMet.isHigh, isTrue);
+    expect(doMet.score, greaterThanOrEqualTo(200));
+
+    // Longest-phrase-first disambiguation ("buồn cười" = Joy 540 vs "buồn ngủ" = Fatigue 75)
+    final buonCuoi = CustomEmotionEvaluator.evaluate('buồn cười');
+    expect(buonCuoi.isHigh, isTrue);
+    expect(buonCuoi.score, equals(540));
+
+    final buonNgu = CustomEmotionEvaluator.evaluate('buồn ngủ');
+    expect(buonNgu.isHigh, isFalse);
+    expect(buonNgu.score, lessThan(200));
+
+    // Negated constructive states ("không ổn", "ko ổn", "không tự tin", "mất động lực")
+    for (final s in ['không ổn', 'ko ổn', 'không tự tin', 'mất động lực', 'không vui chút nào']) {
+      final ev = CustomEmotionEvaluator.evaluate(s);
+      expect(ev.isHigh, isFalse, reason: 'Expected "$s" to be Low (<200)');
+      expect(ev.score, lessThan(200), reason: 'Expected "$s" score < 200');
+    }
+
+    // Contrastive clauses ("nhưng" both ways)
+    final contrastDown =
+        CustomEmotionEvaluator.evaluate('Ngoài mặt cười nhưng trong lòng buồn quá');
+    expect(contrastDown.isHigh, isFalse);
+    expect(contrastDown.score, lessThan(200));
+
+    final contrastUp =
+        CustomEmotionEvaluator.evaluate('Tuy hơi mệt nhưng vẫn vui và cố gắng');
+    expect(contrastUp.isHigh, isTrue);
+    expect(contrastUp.score, greaterThanOrEqualTo(200));
+
     final lowEval = CustomEmotionEvaluator.evaluate(
       'Cực kỳ mệt mỏi, kiệt sức và lo lắng deadline',
     );
@@ -2743,10 +2797,6 @@ void main() {
     );
     expect(highEval.isHigh, isTrue);
     expect(highEval.score, greaterThanOrEqualTo(350));
-
-    final negEval = CustomEmotionEvaluator.evaluate('không vui chút nào');
-    expect(negEval.isHigh, isFalse);
-    expect(negEval.score, lessThan(200));
 
     // 2. Widget test inside CheckInFlow
     SharedPreferences.setMockInitialValues(_mockMemberPrefs());
@@ -2772,6 +2822,14 @@ void main() {
     // Beta AI Face Recognition card & Custom state input card both visible
     expect(find.text('Beta · Đang thử nghiệm'), findsOneWidget);
     expect(find.text('Hoặc tự ghi trạng thái của bạn'), findsOneWidget);
+
+    // Enter single word "mệt" -> immediately rated MỨC THẤP · 75 (never 250 Bình thản!)
+    await tester.enterText(
+      find.byType(TextField).first,
+      'mệt',
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('MỨC THẤP · 75'), findsOneWidget);
 
     // Enter custom low-energy state -> immediately rated MỨC THẤP (<= 150)
     await tester.enterText(
