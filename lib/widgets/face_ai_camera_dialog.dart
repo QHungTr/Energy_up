@@ -385,24 +385,46 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
                         ),
                       ],
 
-                      // Biometric Audit Metrics (Sample Count, PERCLOS, Duchenne AU6)
-                      if (res.sampleCount > 1 || res.duchennePct >= 0) ...[
+                      // Biometric Audit Metrics (Sample Count, PERCLOS, Blinks, Duchenne AU6, Calibration)
+                      if (res.sampleCount > 1 ||
+                          res.duchennePct >= 0 ||
+                          res.normalBlinkCount > 0 ||
+                          res.isCalibrated) ...[
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 6,
                           runSpacing: 5,
                           children: [
+                            if (res.isCalibrated)
+                              _metricChip(
+                                vi
+                                    ? '✓ Đã hiệu chuẩn mặt gốc'
+                                    : '✓ Resting Face Calibrated',
+                              ),
                             if (res.sampleCount > 0)
                               _metricChip(
                                 vi
                                     ? '${res.sampleCount} khung / ${res.scanDurationSec}s'
                                     : '${res.sampleCount} frames / ${res.scanDurationSec}s',
                               ),
+                            if (res.normalBlinkCount > 0)
+                              _metricChip(
+                                vi
+                                    ? 'Chớp mắt tự nhiên: ${res.normalBlinkCount} (đã lọc)'
+                                    : 'Normal blinks: ${res.normalBlinkCount} (filtered)',
+                              ),
+                            if (res.slowBlinkCount > 0)
+                              _metricChip(
+                                vi
+                                    ? 'Nhắm mắt chậm: ${res.slowBlinkCount}'
+                                    : 'Slow blinks: ${res.slowBlinkCount}',
+                                warn: true,
+                              ),
                             _metricChip(
                               vi
                                   ? 'Mí nặng (PERCLOS): ${res.perclosPct}%'
                                   : 'Eye Fatigue (PERCLOS): ${res.perclosPct}%',
-                              warn: res.perclosPct >= 22,
+                              warn: res.perclosPct >= 18,
                             ),
                             if (res.duchennePct >= 0)
                               _metricChip(

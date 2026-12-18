@@ -29,13 +29,16 @@ class FaceTimelinePhase {
       emotionVi: raw['emotionVi']?.toString() ?? '',
       emotionEn: raw['emotionEn']?.toString() ?? '',
       emoji: raw['emoji']?.toString() ?? '😌',
-      score: (raw['score'] is num) ? (raw['score'] as num).round().clamp(20, 1000) : 250,
+      score: (raw['score'] is num)
+          ? (raw['score'] as num).round().clamp(20, 1000)
+          : 250,
     );
   }
 }
 
 /// Result returned by the Beta AI Face Recognition camera scanner
-/// with strict 5-second full-timeline authenticity & anti-masking audit.
+/// with self-calibrated resting morphology bias filtering, blink-duration
+/// discrimination, and strict 5-second full-timeline authenticity audit.
 class FaceAiScanResult {
   final String emotionKey;
   final String labelVi;
@@ -45,7 +48,7 @@ class FaceAiScanResult {
   final int confidence;
   final String summaryVi;
   final String summaryEn;
-  final String engine; // e.g. 'faceapi_cnn+xception_fer+affectnet_mobilenet+mediapipe_facs_3d'
+  final String engine;
 
   /// 0–100 score indicating how genuine and temporally consistent the 5s scan was.
   final int authenticityScore;
@@ -61,6 +64,10 @@ class FaceAiScanResult {
   final int sampleCount;
   final int perclosPct;
   final int duchennePct; // -1 when no smile was present
+  final int normalBlinkCount; // 100–390ms natural blinks filtered cleanly
+  final int slowBlinkCount; // 390–750ms fatigued heavy blinks
+  final bool isCalibrated; // true when user's personal resting baseline was applied
+  final bool morphologyGuarded; // true when static stern/wrinkled resting bias was guarded
 
   const FaceAiScanResult({
     required this.emotionKey,
@@ -83,6 +90,10 @@ class FaceAiScanResult {
     this.sampleCount = 0,
     this.perclosPct = 0,
     this.duchennePct = -1,
+    this.normalBlinkCount = 0,
+    this.slowBlinkCount = 0,
+    this.isCalibrated = false,
+    this.morphologyGuarded = false,
   });
 
   bool get isHigh => score >= 200;
@@ -97,7 +108,6 @@ class FaceAiScanResult {
   HawkinsLevel get level => getLevelForScore(score);
 
   Emotion toEmotion({required bool vi}) {
-    // Prefer matching built-in Emotion if exact key exists, otherwise wrap as custom
     for (final e in emotions) {
       if (e.label == emotionKey) {
         return Emotion(

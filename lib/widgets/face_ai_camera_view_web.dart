@@ -38,7 +38,7 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
 
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) {
       final el = web.HTMLIFrameElement()
-        ..src = './face_ai_beta.html?v=5&lang=$langParam'
+        ..src = './face_ai_beta.html?v=6&lang=$langParam'
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%'
@@ -69,6 +69,12 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
         final scanDurationSec = (raw['scanDurationSec'] is num)
             ? (raw['scanDurationSec'] as num).round().clamp(0, 30)
             : 5;
+        final normalBlinkCount = (raw['normalBlinkCount'] is num)
+            ? (raw['normalBlinkCount'] as num).round().clamp(0, 99)
+            : 0;
+        final slowBlinkCount = (raw['slowBlinkCount'] is num)
+            ? (raw['slowBlinkCount'] as num).round().clamp(0, 99)
+            : 0;
 
         final rawPhases = raw['timelinePhases'];
         final phases = <FaceTimelinePhase>[];
@@ -103,6 +109,10 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
             sampleCount: sampleCount,
             perclosPct: perclosPct,
             duchennePct: duchennePct,
+            normalBlinkCount: normalBlinkCount,
+            slowBlinkCount: slowBlinkCount,
+            isCalibrated: raw['isCalibrated'] == true,
+            morphologyGuarded: raw['morphologyGuarded'] == true,
           ),
         );
       }
@@ -122,7 +132,7 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 405,
+      height: 445,
       width: double.infinity,
       child: HtmlElementView(viewType: _viewType),
     );
