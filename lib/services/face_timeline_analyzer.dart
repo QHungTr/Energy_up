@@ -21,63 +21,80 @@ class PersonalFaceBaseline {
   });
 }
 
-/// Raw multi-model sensor frame from the 6 AI engines
-/// (HSEmotion EfficientNet-B0 MTL + HSEmotion MobileFaceNet MTL + AffectNet +
-/// FaceExpressionNet + Mini-Xception + MediaPipe 52-FACS 3D + EAR/MAR/HeadPose).
+/// Raw multi-model sensor frame from the 8 AI engines
+/// (MobileViT-MTL + HSEmotion EfficientNet-B0 MTL + HSEmotion MobileFaceNet MTL +
+/// Microsoft FER+ int8 + AffectNet + FaceExpressionNet + Mini-Xception +
+/// MediaPipe 52-FACS 3D + Gaze + HeadPose).
 class FaceRawFrame {
   final int tMs;
   final Map<String, double> cnn; // happy, sad, angry, fearful, disgusted, surprised, neutral
-  final double? aiValence; // continuous Valence (-1..+1) from HSEmotion MTL ONNX
-  final double aiContempt; // Contempt (0..1) from HSEmotion MTL ONNX
+  final double? aiValence; // continuous Valence (-1..+1) from MTL ONNX
+  final double? aiArousal; // continuous Arousal (-1..+1) from MTL ONNX
+  final double aiContempt; // Contempt (0..1) from MTL ONNX + Microsoft FER+
   final double ear;
   final double mar;
   final double mouthCurve;
   final double headPitchDeg;
+  final double headRollDeg;
   final bool hasFacs;
   final double au12Smile;
   final double smileAsymmetry;
   final double au6Cheek;
   final double au7EyeSquint;
   final double au4BrowDown;
+  final double browAsymmetry;
   final double au1BrowInner;
   final double au2BrowOuter;
   final double au5EyeWide;
   final double au9NoseSneer;
+  final double au10UpperLip;
+  final double au14Dimple;
+  final double dimpleAsymmetry;
   final double au15Frown;
   final double au17Chin;
+  final double au18Pucker;
   final double au20MouthStretch;
   final double au23MouthPress;
   final double au26JawOpen;
   final double au43EyeBlink;
   final double eyeLookDown;
+  final double gazeAversion;
   final double modelAgreement;
 
   const FaceRawFrame({
     required this.tMs,
     required this.cnn,
     this.aiValence,
+    this.aiArousal,
     this.aiContempt = 0.0,
     this.ear = 0.27,
     this.mar = 0.08,
     this.mouthCurve = 0.0,
     this.headPitchDeg = 6.0,
+    this.headRollDeg = 0.0,
     this.hasFacs = true,
     this.au12Smile = 0.0,
     this.smileAsymmetry = 0.0,
     this.au6Cheek = 0.0,
     this.au7EyeSquint = 0.0,
     this.au4BrowDown = 0.0,
+    this.browAsymmetry = 0.0,
     this.au1BrowInner = 0.0,
     this.au2BrowOuter = 0.0,
     this.au5EyeWide = 0.0,
     this.au9NoseSneer = 0.0,
+    this.au10UpperLip = 0.0,
+    this.au14Dimple = 0.0,
+    this.dimpleAsymmetry = 0.0,
     this.au15Frown = 0.0,
     this.au17Chin = 0.0,
+    this.au18Pucker = 0.0,
     this.au20MouthStretch = 0.0,
     this.au23MouthPress = 0.0,
     this.au26JawOpen = 0.0,
     this.au43EyeBlink = 0.0,
     this.eyeLookDown = 0.15,
+    this.gazeAversion = 0.08,
     this.modelAgreement = 0.86,
   });
 
@@ -90,14 +107,18 @@ class FaceRawFrame {
       case 'au6Cheek': return au6Cheek;
       case 'au7EyeSquint': return au7EyeSquint;
       case 'au9NoseSneer': return au9NoseSneer;
+      case 'au10UpperLip': return au10UpperLip;
       case 'au12Smile': return au12Smile;
+      case 'au14Dimple': return au14Dimple;
       case 'au15Frown': return au15Frown;
       case 'au17Chin': return au17Chin;
+      case 'au18Pucker': return au18Pucker;
       case 'au20MouthStretch': return au20MouthStretch;
       case 'au23MouthPress': return au23MouthPress;
       case 'au26JawOpen': return au26JawOpen;
       case 'au43EyeBlink': return au43EyeBlink;
       case 'eyeLookDown': return eyeLookDown;
+      case 'gazeAversion': return gazeAversion;
       default: return 0.0;
     }
   }
@@ -282,29 +303,51 @@ class _BlinkDynamics {
 ///    cuối cùng cười"), mask collapses, persistent non-Duchenne smiles, and volatile acting.
 class FaceTimelineAnalyzer {
   static const List<String> kClasses = [
+    'peaceful_serene',
     'joy',
-    'warm_smile',
+    'excited_laugh',
+    'awe_inspired',
+    'focused_curious',
     'surprise_clarity',
+    'warm_smile',
+    'confident_proud',
     'calm_neutral',
+    'contempt_skeptic',
+    'disgust_aversion',
     'anger',
-    'stressed',
+    'confused_puzzled',
     'anxiety',
+    'stressed',
+    'fear_startled',
     'sadness',
+    'bored_apathetic',
     'fatigue',
+    'ashamed_downcast',
   ];
 
   static const Set<String> kLowClasses = {
+    'contempt_skeptic',
+    'disgust_aversion',
     'anger',
-    'stressed',
+    'confused_puzzled',
     'anxiety',
+    'stressed',
+    'fear_startled',
     'sadness',
+    'bored_apathetic',
     'fatigue',
+    'ashamed_downcast',
   };
 
   static const Set<String> kPosClasses = {
+    'peaceful_serene',
     'joy',
-    'warm_smile',
+    'excited_laugh',
+    'awe_inspired',
+    'focused_curious',
     'surprise_clarity',
+    'warm_smile',
+    'confident_proud',
   };
 
   static const Map<String, double> kAuDeadzones = {
@@ -315,13 +358,27 @@ class FaceTimelineAnalyzer {
     'au15Frown': 0.15,
     'au17Chin': 0.16,
     'au9NoseSneer': 0.15,
+    'au10UpperLip': 0.16,
+    'au14Dimple': 0.16,
+    'au18Pucker': 0.18,
     'au20MouthStretch': 0.16,
     'au23MouthPress': 0.18,
     'au43EyeBlink': 0.22,
     'eyeLookDown': 0.34,
+    'gazeAversion': 0.24,
   };
 
   static const Map<String, _ClassSpec> _meta = {
+    'peaceful_serene': _ClassSpec(
+      emotionKey: 'Peace',
+      score: 600,
+      valence: 0.80,
+      emoji: '🕊',
+      shortVi: 'Bình an',
+      shortEn: 'Peaceful',
+      labelVi: 'Gương mặt thanh thản sâu · Bình an',
+      labelEn: 'Deeply Serene & Relaxed · Peace',
+    ),
     'joy': _ClassSpec(
       emotionKey: 'Joy',
       score: 540,
@@ -332,25 +389,65 @@ class FaceTimelineAnalyzer {
       labelVi: 'Cười rạng rỡ chân thực · Niềm vui',
       labelEn: 'Genuine Radiant Smile · Joy',
     ),
-    'warm_smile': _ClassSpec(
-      emotionKey: 'Content',
-      score: 360,
-      valence: 0.62,
-      emoji: '😊',
-      shortVi: 'Thư thái',
-      shortEn: 'Warmth',
-      labelVi: 'Mỉm cười tự nhiên · Hài lòng',
-      labelEn: 'Natural Warm Smile · Content',
+    'excited_laugh': _ClassSpec(
+      emotionKey: 'Excited',
+      score: 520,
+      valence: 0.92,
+      emoji: '🎉',
+      shortVi: 'Phấn khích',
+      shortEn: 'Excited',
+      labelVi: 'Cười lớn rạng rỡ · Hào hứng phấn khích',
+      labelEn: 'Open Laughing Joy · Excited',
+    ),
+    'awe_inspired': _ClassSpec(
+      emotionKey: 'Inspired',
+      score: 450,
+      valence: 0.72,
+      emoji: '💡',
+      shortVi: 'Ngỡ ngàng',
+      shortEn: 'Awe',
+      labelVi: 'Ngỡ ngàng hứng khởi · Tràn cảm hứng',
+      labelEn: 'Delighted Awe · Inspired',
+    ),
+    'focused_curious': _ClassSpec(
+      emotionKey: 'Focused',
+      score: 410,
+      valence: 0.36,
+      emoji: '🎯',
+      shortVi: 'Tập trung',
+      shortEn: 'Focused',
+      labelVi: 'Ánh mắt chăm chú · Tập trung cao độ',
+      labelEn: 'Attentive & Engaged · Focused',
     ),
     'surprise_clarity': _ClassSpec(
       emotionKey: 'Clarity',
       score: 400,
       valence: 0.45,
       emoji: '✨',
-      shortVi: 'Tỉnh táo',
-      shortEn: 'Alert',
-      labelVi: 'Tỉnh táo · Sáng suốt',
-      labelEn: 'Alert & Clear · Clarity',
+      shortVi: 'Ngạc nhiên',
+      shortEn: 'Surprised',
+      labelVi: 'Ngạc nhiên tỉnh táo · Sáng suốt',
+      labelEn: 'Alert Surprise · Clarity',
+    ),
+    'warm_smile': _ClassSpec(
+      emotionKey: 'Content',
+      score: 360,
+      valence: 0.62,
+      emoji: '😊',
+      shortVi: 'Hài lòng',
+      shortEn: 'Content',
+      labelVi: 'Mỉm cười tự nhiên · Hài lòng thư thái',
+      labelEn: 'Natural Warm Smile · Content',
+    ),
+    'confident_proud': _ClassSpec(
+      emotionKey: 'Confident',
+      score: 280,
+      valence: 0.54,
+      emoji: '💪',
+      shortVi: 'Tự tin',
+      shortEn: 'Confident',
+      labelVi: 'Thần thái bản lĩnh · Tự tin sẵn sàng',
+      labelEn: 'Poised & Assured · Confident',
     ),
     'calm_neutral': _ClassSpec(
       emotionKey: 'Neutral',
@@ -362,25 +459,45 @@ class FaceTimelineAnalyzer {
       labelVi: 'Nét mặt bình thản · Ổn định',
       labelEn: 'Calm & Balanced · Neutral',
     ),
+    'contempt_skeptic': _ClassSpec(
+      emotionKey: 'Pride',
+      score: 175,
+      valence: -0.44,
+      emoji: '😒',
+      shortVi: 'Hoài nghi',
+      shortEn: 'Skeptical',
+      labelVi: 'Nhếch mép / Hoài nghi · Khó chịu ngầm',
+      labelEn: 'Contempt / Skeptical Smirk',
+    ),
+    'disgust_aversion': _ClassSpec(
+      emotionKey: 'Frustration',
+      score: 155,
+      valence: -0.64,
+      emoji: '🤢',
+      shortVi: 'Chán ghét',
+      shortEn: 'Disgust',
+      labelVi: 'Nhăn mũi phản cảm · Khó chịu chán ghét',
+      labelEn: 'Nose Wrinkle · Disgust / Aversion',
+    ),
     'anger': _ClassSpec(
       emotionKey: 'Frustration',
       score: 155,
       valence: -0.68,
       emoji: '😤',
-      shortVi: 'Bực bội',
-      shortEn: 'Frustrated',
-      labelVi: 'Cau mày căng thẳng · Bực bội',
-      labelEn: 'Furrowed Brow · Frustration',
+      shortVi: 'Tức giận',
+      shortEn: 'Angry',
+      labelVi: 'Cau mày căng thẳng · Bực bội tức giận',
+      labelEn: 'Furrowed Brow · Anger / Frustration',
     ),
-    'stressed': _ClassSpec(
-      emotionKey: 'Stressed',
-      score: 105,
-      valence: -0.62,
-      emoji: '😣',
-      shortVi: 'Căng thẳng',
-      shortEn: 'Stressed',
-      labelVi: 'Cơ mặt gồng căng · Căng thẳng',
-      labelEn: 'Facial Tension · Stressed',
+    'confused_puzzled': _ClassSpec(
+      emotionKey: 'Confused',
+      score: 115,
+      valence: -0.36,
+      emoji: '😕',
+      shortVi: 'Bối rối',
+      shortEn: 'Confused',
+      labelVi: 'Nhíu mày đắn đo · Bối rối phân vân',
+      labelEn: 'Puzzled Brow · Confused',
     ),
     'anxiety': _ClassSpec(
       emotionKey: 'Anxiety',
@@ -392,6 +509,26 @@ class FaceTimelineAnalyzer {
       labelVi: 'Ánh mắt lo âu · Bất an',
       labelEn: 'Worried Gaze · Anxiety',
     ),
+    'stressed': _ClassSpec(
+      emotionKey: 'Stressed',
+      score: 105,
+      valence: -0.62,
+      emoji: '😣',
+      shortVi: 'Căng thẳng',
+      shortEn: 'Stressed',
+      labelVi: 'Cơ mặt gồng căng · Áp lực căng thẳng',
+      labelEn: 'Facial Tension · Stressed',
+    ),
+    'fear_startled': _ClassSpec(
+      emotionKey: 'Fear',
+      score: 100,
+      valence: -0.82,
+      emoji: '😨',
+      shortVi: 'Hoảng sợ',
+      shortEn: 'Fearful',
+      labelVi: 'Mở to mắt giật mình · Hoảng sợ',
+      labelEn: 'Wide-Eyed Startle · Fear',
+    ),
     'sadness': _ClassSpec(
       emotionKey: 'Grief',
       score: 75,
@@ -402,6 +539,16 @@ class FaceTimelineAnalyzer {
       labelVi: 'Nét mặt trầm buồn · Tụt tâm trạng',
       labelEn: 'Downcast Expression · Sadness',
     ),
+    'bored_apathetic': _ClassSpec(
+      emotionKey: 'Bored',
+      score: 65,
+      valence: -0.52,
+      emoji: '😑',
+      shortVi: 'Chán nản',
+      shortEn: 'Bored',
+      labelVi: 'Nét mặt trầm lắng vô cảm · Chán nản',
+      labelEn: 'Flat Disengaged · Bored / Apathetic',
+    ),
     'fatigue': _ClassSpec(
       emotionKey: 'Fatigue',
       score: 60,
@@ -409,8 +556,18 @@ class FaceTimelineAnalyzer {
       emoji: '😮‍💨',
       shortVi: 'Mệt mỏi',
       shortEn: 'Fatigued',
-      labelVi: 'Ánh mắt mệt mỏi · Uể oải',
+      labelVi: 'Ánh mắt mệt mỏi · Uể oải buồn ngủ',
       labelEn: 'Droopy / Tired Gaze · Fatigue',
+    ),
+    'ashamed_downcast': _ClassSpec(
+      emotionKey: 'Shame',
+      score: 20,
+      valence: -0.76,
+      emoji: '😔',
+      shortVi: 'Ngại ngùng',
+      shortEn: 'Downcast',
+      labelVi: 'Cúi né ánh mắt · Ngại ngùng tự ti',
+      labelEn: 'Averted Downcast Gaze · Shame / Shy',
     ),
   };
 
@@ -439,9 +596,9 @@ class FaceTimelineAnalyzer {
 
     const facsKeys = [
       'au4BrowDown', 'au1BrowInner', 'au2BrowOuter', 'au5EyeWide', 'au6Cheek',
-      'au7EyeSquint', 'au9NoseSneer', 'au12Smile', 'au15Frown', 'au17Chin',
-      'au20MouthStretch', 'au23MouthPress', 'au26JawOpen', 'au43EyeBlink',
-      'eyeLookDown',
+      'au7EyeSquint', 'au9NoseSneer', 'au10UpperLip', 'au12Smile', 'au14Dimple',
+      'au15Frown', 'au17Chin', 'au18Pucker', 'au20MouthStretch', 'au23MouthPress',
+      'au26JawOpen', 'au43EyeBlink', 'eyeLookDown', 'gazeAversion',
     ];
     final baseFacs = <String, double>{};
     for (final k in facsKeys) {
@@ -513,10 +670,16 @@ class FaceTimelineAnalyzer {
     final au15Adj = _adjAu(f, 'au15Frown', baseline);
     final au17Adj = _adjAu(f, 'au17Chin', baseline);
     final au9Adj = _adjAu(f, 'au9NoseSneer', baseline);
+    final au10Adj = _adjAu(f, 'au10UpperLip', baseline);
+    final au14Adj = _adjAu(f, 'au14Dimple', baseline);
+    final au18Adj = _adjAu(f, 'au18Pucker', baseline);
     final au20Adj = _adjAu(f, 'au20MouthStretch', baseline);
     final au23Adj = _adjAu(f, 'au23MouthPress', baseline);
     final au43Adj = _adjAu(f, 'au43EyeBlink', baseline);
     final lookDownAdj = _adjAu(f, 'eyeLookDown', baseline);
+    final gazeAversionAdj = _adjAu(f, 'gazeAversion', baseline);
+    final browAsym = f.hasFacs ? math.max(0.0, f.browAsymmetry - 0.08) : 0.0;
+    final dimpleAsym = f.hasFacs ? math.max(0.0, f.dimpleAsymmetry - 0.08) : 0.0;
 
     final au12Smile = f.hasFacs
         ? math.max(0.0, f.au12Smile - (baseline?.baseFacs['au12Smile'] ?? 0.0) * 0.6)
@@ -669,7 +832,10 @@ class FaceTimelineAnalyzer {
       (e['happy']! * 0.58 + math.max(smileFacs, bioSmile * 0.8) * 0.42) * happyAuth,
     );
     final rawSad = (e['sad']! * 0.72 * sadCnnGate) + math.max(0.0, sadFacs) * 0.40 + bioFrown * 0.28 + upperSadness * 0.15;
-    final rawAnger = ((e['angry']! + e['disgusted']! * 0.70) * 0.70 * angerCnnGate) + angerFacs * 0.44;
+    final disgustFacs = f.hasFacs ? (au9Adj * 1.45 + au10Adj * 1.25 + au15Adj * 0.30) : 0.0;
+    final disgustCnnGate = (f.hasFacs && disgustFacs < 0.12 && e['disgusted']! < 0.55) ? 0.42 : 1.0;
+    final rawDisgust = (e['disgusted']! * 0.88 * disgustCnnGate) + disgustFacs * 0.52;
+    final rawAnger = (e['angry']! * 0.76 * angerCnnGate) + (e['disgusted']! * 0.18 * angerCnnGate) + angerFacs * 0.44;
     final rawAnxiety = (e['fearful']! * 0.78 * fearCnnGate + e['surprised']! * 0.10 * fearCnnGate) + fearFacs * 0.46 + upperAnxiety * 0.16;
     final rawSurprise = math.max(0.0, (e['surprised']! * 0.74) + surpFacs * 0.28 - e['fearful']! * 0.25 - upperTension * 0.25);
     final rawStressed = (isForcedSmile ? 0.30 : 0.0) +
@@ -684,32 +850,126 @@ class FaceTimelineAnalyzer {
         (droopyEyes * 0.68 + yawnCue * 0.62 + headSlumpCue * 0.42 + e['sad']! * 0.18 * sadCnnGate) *
             (genuineBrightSmile ? 0.25 : 1.0);
 
+    // Specialized 20-expression full-FACS + Valence/Arousal scorers
+    final jawOpen = f.hasFacs ? f.au26JawOpen : 0.0;
+    final openLaughCue = (!isForcedSmile && rawHappy >= 0.48 && (jawOpen >= 0.22 || f.mar >= 0.24))
+        ? (rawHappy * 1.05 + math.min(0.45, math.max(jawOpen, f.mar) * 0.95) + ((f.aiArousal ?? 0) > 0.18 ? 0.16 : 0.0))
+        : 0.0;
+
+    final aweCue = (rawSurprise >= 0.28 && !isForcedSmile && upperTension < 0.24 && (effectiveSmile >= 0.18 || (f.aiValence ?? 0) >= 0.18))
+        ? (rawSurprise * 0.95 + effectiveSmile * 0.55 + (f.aiValence != null ? math.max(0.0, f.aiValence!) * 0.35 : 0.0))
+        : 0.0;
+
+    final peacefulCue = (f.aiValence != null &&
+            f.aiValence! >= 0.24 &&
+            f.aiArousal != null &&
+            f.aiArousal! <= 0.12 &&
+            upperTension < 0.12 &&
+            upperAnxiety < 0.12 &&
+            upperSadness < 0.12 &&
+            droopyEyes < 0.18 &&
+            effectiveSmile < 0.28 &&
+            e['neutral']! >= 0.34)
+        ? (0.42 + f.aiValence! * 0.65 + (0.12 - f.aiArousal!) * 0.35)
+        : 0.0;
+
+    final focusedCue = (gazeAversionAdj < 0.10 &&
+            droopyEyes < 0.14 &&
+            au4Adj >= 0.07 &&
+            au4Adj <= 0.22 &&
+            angerFacs < 0.30 &&
+            sadFacs < 0.14 &&
+            fearFacs < 0.14 &&
+            effectiveSmile < 0.16 &&
+            e['neutral']! >= 0.42 &&
+            (f.aiArousal == null || f.aiArousal! >= 0.10) &&
+            (f.aiValence == null || f.aiValence! >= -0.08))
+        ? (0.48 + (0.22 - (au4Adj - 0.14).abs()) * 0.9 + (f.aiArousal != null ? math.max(0.0, f.aiArousal!) * 0.30 : 0.10))
+        : 0.0;
+
+    final confidentCue = ((f.headPitchDeg - refPitch) <= -6.0 &&
+            !isForcedSmile &&
+            effectiveSmile >= 0.16 &&
+            effectiveSmile < 0.48 &&
+            upperTension < 0.14 &&
+            upperAnxiety < 0.12 &&
+            droopyEyes < 0.18 &&
+            (f.aiValence == null || f.aiValence! >= 0.12))
+        ? (0.46 + effectiveSmile * 0.72 + math.min(0.28, (refPitch - f.headPitchDeg - 5) * 0.03))
+        : 0.0;
+
+    final contemptCue = (f.aiContempt >= 0.22 ||
+            (dimpleAsym >= 0.20 && au6Cheek < 0.16) ||
+            (f.hasFacs && f.smileAsymmetry >= 0.36 && au6Cheek < 0.14 && effectiveSmile >= 0.18 && (f.aiContempt >= 0.12 || au14Adj >= 0.12)))
+        ? (f.aiContempt * 1.45 + dimpleAsym * 0.95 + au14Adj * 0.55 + (f.hasFacs && f.smileAsymmetry >= 0.34 ? 0.24 : 0.0))
+        : 0.0;
+
+    final tiltBoost = f.headRollDeg.abs() >= 7.5 ? math.min(0.28, (f.headRollDeg.abs() - 6.5) * 0.03) : 0.0;
+    final confusedCue = ((browAsym >= 0.14 && angerFacs < 0.45 && rawHappy < 0.30) ||
+            (au18Adj >= 0.18 && (au4Adj >= 0.06 || au1Adj >= 0.06 || browAsym >= 0.08) && rawHappy < 0.28) ||
+            (tiltBoost >= 0.12 && (au4Adj >= 0.08 || au1Adj >= 0.08 || au18Adj >= 0.12) && rawHappy < 0.28))
+        ? (browAsym * 1.65 + au18Adj * 1.10 + tiltBoost + math.min(0.22, (au4Adj + au1Adj) * 0.45))
+        : 0.0;
+
+    final fearStartledCue = (e['fearful']! >= 0.42 &&
+            au5Adj >= 0.20 &&
+            (jawOpen >= 0.18 || au2Adj >= 0.18) &&
+            rawHappy < 0.25)
+        ? (e['fearful']! * 0.92 + au5Adj * 0.55 + jawOpen * 0.42 + au2Adj * 0.36 + ((f.aiArousal ?? 0) > 0.20 ? 0.18 : 0.0))
+        : 0.0;
+
+    final boredCue = (f.aiValence != null &&
+            f.aiValence! <= -0.22 &&
+            f.aiArousal != null &&
+            f.aiArousal! <= -0.22 &&
+            droopyEyes < 0.26 &&
+            yawnCue < 0.30 &&
+            sadFacs < 0.22 &&
+            angerFacs < 0.20 &&
+            fearFacs < 0.18 &&
+            effectiveSmile < 0.14)
+        ? (0.48 + (f.aiValence! + 0.15).abs() * 0.55 + (f.aiArousal! + 0.15).abs() * 0.55)
+        : 0.0;
+
+    final ashamedCue = ((f.headPitchDeg - refPitch) >= 11.0 &&
+            gazeAversionAdj >= 0.22 &&
+            droopyEyes < 0.28 &&
+            (sadFacs >= 0.14 || e['sad']! >= 0.30 || (f.aiValence != null && f.aiValence! <= -0.22)) &&
+            rawHappy < 0.22)
+        ? (0.44 + gazeAversionAdj * 0.72 + math.min(0.32, (f.headPitchDeg - refPitch - 10) * 0.03) + sadFacs * 0.42)
+        : 0.0;
+
     final scores = <String, double>{
+      'peaceful_serene': peacefulCue,
       'joy': (rawHappy >= 0.44 && !isForcedSmile && (duchenne < 0 || duchenne >= 0.44))
           ? rawHappy * 1.18
           : rawHappy * 0.34,
+      'excited_laugh': openLaughCue,
+      'awe_inspired': aweCue,
+      'focused_curious': focusedCue,
+      'surprise_clarity': aweCue >= 0.42 ? rawSurprise * 0.55 : rawSurprise,
       'warm_smile': (!isForcedSmile && rawHappy >= 0.18 && rawHappy < 0.60)
           ? (0.28 + rawHappy * 0.80)
           : (rawHappy * (isForcedSmile ? 0.26 : 0.50)),
-      'surprise_clarity': rawSurprise,
-      'anger': math.max(0.0, rawAnger * 1.12),
-      'stressed': rawStressed >= 0.32 ? rawStressed * 1.14 : rawStressed * 0.36,
-      'anxiety': math.max(0.0, rawAnxiety * 1.12),
-      'sadness': math.max(0.0, rawSad * 1.15),
-      'fatigue': rawFatigue >= 0.34 ? rawFatigue * 1.24 : rawFatigue * 0.38,
+      'confident_proud': confidentCue,
       'calm_neutral': e['neutral']! * (isForcedSmile ? 0.82 : 1.08),
+      'contempt_skeptic': contemptCue >= 0.30 ? contemptCue * 1.08 : contemptCue * 0.25,
+      'disgust_aversion': rawDisgust >= 0.32 ? rawDisgust * 1.18 : rawDisgust * 0.30,
+      'anger': math.max(0.0, rawAnger * 1.12),
+      'confused_puzzled': confusedCue >= 0.30 ? confusedCue * 1.14 : confusedCue * 0.25,
+      'anxiety': fearStartledCue >= 0.55 ? rawAnxiety * 0.55 : math.max(0.0, rawAnxiety * 1.12),
+      'stressed': rawStressed >= 0.32 ? rawStressed * 1.14 : rawStressed * 0.36,
+      'fear_startled': fearStartledCue,
+      'sadness': math.max(0.0, rawSad * 1.15),
+      'bored_apathetic': boredCue,
+      'fatigue': rawFatigue >= 0.34 ? rawFatigue * 1.24 : rawFatigue * 0.38,
+      'ashamed_downcast': ashamedCue,
     };
 
-    final strongestNonNeutral = [
-      scores['joy']!,
-      scores['warm_smile']!,
-      scores['surprise_clarity']!,
-      scores['anger']!,
-      scores['stressed']!,
-      scores['anxiety']!,
-      scores['sadness']!,
-      scores['fatigue']!,
-    ].reduce(math.max);
+    final strongestNonNeutral = kClasses
+        .where((k) => k != 'calm_neutral')
+        .map((k) => scores[k]!)
+        .reduce(math.max);
 
     if (strongestNonNeutral >= 0.38) {
       scores['calm_neutral'] = scores['calm_neutral']! * 0.56;
@@ -719,7 +979,7 @@ class FaceTimelineAnalyzer {
 
     double sum = 0;
     for (final k in kClasses) {
-      scores[k] = math.max(0.004, scores[k]!);
+      scores[k] = math.max(0.002, scores[k]!);
       sum += scores[k]!;
     }
     for (final k in kClasses) {
@@ -744,7 +1004,10 @@ class FaceTimelineAnalyzer {
       duchenneScoreOverride: duchenne,
       isForcedSmileOverride: isForcedSmile,
       upperFatigue: (droopyEyes * 0.68 + yawnCue * 0.50 + headSlumpCue * 0.38).clamp(0.0, 1.0),
-      upperDistress: math.max(upperTension, math.max(upperSadness, upperAnxiety)),
+      upperDistress: math.max(
+        upperTension,
+        math.max(upperSadness, math.max(upperAnxiety, (disgustFacs * 0.75).clamp(0.0, 1.0))),
+      ),
       fearFacs: fearFacs,
       angerFacs: angerFacs,
       sadFacs: sadFacs,
@@ -1211,7 +1474,9 @@ class FaceTimelineAnalyzer {
         finalProbs[k] = fullAvg[k]!;
       }
       finalProbs['joy'] = finalProbs['joy']! * 0.14;
+      finalProbs['excited_laugh'] = finalProbs['excited_laugh']! * 0.12;
       finalProbs['warm_smile'] = finalProbs['warm_smile']! * 0.26;
+      finalProbs['confident_proud'] = finalProbs['confident_proud']! * 0.24;
       if (perclos >= 0.15 ||
           blinkStats.slowBlinkCount >= 2 ||
           peakUpperFatigue >= 0.35 ||

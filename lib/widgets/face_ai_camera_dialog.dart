@@ -454,10 +454,61 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
               ],
 
               const SizedBox(height: 10),
+              Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: Material(
+                  color: AppColors.teal.withOpacity(0.06),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: AppColors.teal.withOpacity(0.22)),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: ExpansionTile(
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+                    childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                    dense: true,
+                    visualDensity: VisualDensity.compact,
+                    title: Text(
+                      vi
+                          ? 'Thư viện 20 biểu cảm con người AI quét được (8 AI · 52 FACS)'
+                          : '20 Human Expressions Library Detected by 8 AIs · 52 FACS',
+                      style: AppText.sans(
+                        size: 11.2,
+                        weight: FontWeight.w700,
+                        color: AppColors.teal,
+                      ),
+                    ),
+                    children: [
+                      Wrap(
+                        spacing: 5,
+                        runSpacing: 5,
+                        children: (vi
+                                ? const [
+                                    '🕊 Bình an', '☀️ Vui vẻ', '🎉 Phấn khích', '💡 Ngỡ ngàng',
+                                    '🎯 Tập trung', '✨ Ngạc nhiên', '😊 Hài lòng', '💪 Tự tin',
+                                    '😌 Bình thản', '😒 Hoài nghi', '🤢 Chán ghét', '😤 Tức giận',
+                                    '😕 Bối rối', '😰 Lo âu', '😣 Căng thẳng', '😨 Hoảng sợ',
+                                    '😢 Trầm buồn', '😑 Chán nản', '😮‍💨 Mệt mỏi', '😔 Ngại ngùng',
+                                  ]
+                                : const [
+                                    '🕊 Peaceful', '☀️ Joy', '🎉 Excited', '💡 Awe',
+                                    '🎯 Focused', '✨ Surprised', '😊 Content', '💪 Confident',
+                                    '😌 Neutral', '😒 Skeptical', '🤢 Disgust', '😤 Angry',
+                                    '😕 Confused', '😰 Anxious', '😣 Stressed', '😨 Fearful',
+                                    '😢 Sad', '😑 Bored', '😮‍💨 Fatigued', '😔 Downcast',
+                                  ])
+                            .map((label) => _metricChip(label))
+                            .toList(),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
               Text(
                 vi
-                    ? 'Lưu ý (Beta): Tổ hợp 6 AI (HSEmotion EfficientNet-MTL + MobileFaceNet-MTL Valence/Arousal + AffectNet + FaceAPI + Mini-Xception + 52-FACS 3D) chạy cục bộ trên thiết bị, không lưu hình ảnh lên máy chủ.'
-                    : 'Beta notice: 6-Model AI (HSEmotion EfficientNet-MTL + MobileFaceNet-MTL Valence/Arousal + AffectNet + FaceAPI + Mini-Xception + 52-FACS 3D) runs strictly on-device without uploading frames.',
+                    ? 'Lưu ý (Beta): Hội đồng 8 AI (MobileViT-MTL + HSEmotion EfficientNet & MobileFaceNet Valence/Arousal + Microsoft FER+ 8 lớp + AffectNet + FaceAPI + Mini-Xception + 52-FACS 3D) chạy cục bộ trên thiết bị, không gửi ảnh lên máy chủ.'
+                    : 'Beta notice: 8-AI Ensemble (MobileViT-MTL + HSEmotion EfficientNet & MobileFaceNet Valence/Arousal + Microsoft FER+ 8-class + AffectNet + FaceAPI + Mini-Xception + 52-FACS 3D) runs strictly on-device without uploading frames.',
                 style: AppText.sans(
                   size: 10.8,
                   color: AppColors.muted,

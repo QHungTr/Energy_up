@@ -716,4 +716,210 @@ void main() {
       expect(res.shiftDetected, isTrue);
     });
   });
+
+  group('Face AI v8 — Complete 20 Human Expressions Library (8 AI + 52 FACS + Valence/Arousal)', () {
+    test('28. Open laughing joy (AU6+AU12+AU26 + high Arousal) reads Excited (520)', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'happy': 0.92, 'surprised': 0.05, 'neutral': 0.03},
+          aiValence: 0.80,
+          aiArousal: 0.58,
+          ear: 0.24,
+          mar: 0.34,
+          au12Smile: 0.78,
+          au6Cheek: 0.38,
+          au7EyeSquint: 0.32,
+          au26JawOpen: 0.42,
+        ),
+      );
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emotionKey, 'Excited');
+      expect(res.score, 520);
+      expect(res.authenticityStatus, 'authentic');
+    });
+
+    test('29. Deeply serene relaxed face (positive Valence + calm low Arousal, zero tension) reads Peace (600)', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'neutral': 0.74, 'happy': 0.20, 'sad': 0.03, 'angry': 0.03},
+          aiValence: 0.46,
+          aiArousal: -0.10,
+          ear: 0.27,
+          au12Smile: 0.14,
+        ),
+      );
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emotionKey, 'Peace');
+      expect(res.score, 600);
+      expect(res.authenticityStatus, 'authentic');
+    });
+
+    test('30. Delighted Awe / Happily Surprised (AU1+AU2+AU5+AU26 + smile/positive Valence) reads Inspired (450)', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'surprised': 0.68, 'happy': 0.24, 'neutral': 0.08},
+          aiValence: 0.48,
+          aiArousal: 0.45,
+          ear: 0.30,
+          au1BrowInner: 0.42,
+          au2BrowOuter: 0.50,
+          au5EyeWide: 0.48,
+          au12Smile: 0.26,
+          au6Cheek: 0.12,
+          au26JawOpen: 0.36,
+        ),
+      );
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emotionKey, 'Inspired');
+      expect(res.score, 450);
+    });
+
+    test('31. Focused attentive expression (locked gaze, steady eyes, mild brow concentration + positive Arousal) reads Focused (410)', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'neutral': 0.78, 'happy': 0.08, 'angry': 0.08, 'sad': 0.06},
+          aiValence: 0.08,
+          aiArousal: 0.28,
+          ear: 0.28,
+          au4BrowDown: 0.31, // mild active concentration above 0.18 deadzone (adj=0.13)
+          gazeAversion: 0.06,
+        ),
+      );
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emotionKey, 'Focused');
+      expect(res.score, 410);
+    });
+
+    test('32. Confident poised demeanor (chin lifted, calm half-smile) reads Confident (280)', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'neutral': 0.46, 'happy': 0.44, 'sad': 0.05, 'angry': 0.05},
+          aiValence: 0.38,
+          ear: 0.27,
+          headPitchDeg: -2.0, // chin gently lifted relative to 8 deg laptop baseline
+          au12Smile: 0.32,
+          au6Cheek: 0.12,
+          au7EyeSquint: 0.12,
+        ),
+      );
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emotionKey, 'Confident');
+      expect(res.score, 280);
+    });
+
+    test('33. Disgust / Aversion (AU9 noseSneer + AU10 upperLip + disgusted CNN) reads Disgust (Frustration 155, 🤢)', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'disgusted': 0.74, 'angry': 0.12, 'neutral': 0.10, 'sad': 0.04},
+          aiValence: -0.60,
+          ear: 0.25,
+          au9NoseSneer: 0.62,
+          au10UpperLip: 0.56,
+          au15Frown: 0.28,
+        ),
+      );
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emoji, '🤢');
+      expect(res.isHigh, isFalse);
+      expect(res.authenticityStatus, 'authentic');
+    });
+
+    test('34. Contempt / Skeptical unilateral smirk (FER+/HSEmotion Contempt + unilateral dimple) reads Skeptical (Pride 175, 😒)', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'neutral': 0.44, 'angry': 0.18, 'disgusted': 0.14, 'happy': 0.14, 'sad': 0.10},
+          aiValence: -0.35,
+          aiContempt: 0.54,
+          ear: 0.26,
+          au12Smile: 0.18,
+          au14Dimple: 0.44,
+          dimpleAsymmetry: 0.42,
+        ),
+      );
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emotionKey, 'Pride');
+      expect(res.emoji, '😒');
+      expect(res.isHigh, isFalse);
+    });
+
+    test('35. Confused / Puzzled (asymmetric brow + lip pucker + head tilt) reads Confused (115, 😕)', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'neutral': 0.48, 'fearful': 0.18, 'surprised': 0.16, 'sad': 0.10, 'angry': 0.08},
+          aiValence: -0.22,
+          ear: 0.27,
+          headRollDeg: 12.0,
+          au4BrowDown: 0.28,
+          browAsymmetry: 0.44,
+          au18Pucker: 0.46,
+        ),
+      );
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emotionKey, 'Confused');
+      expect(res.score, 115);
+      expect(res.isHigh, isFalse);
+    });
+
+    test('36. Wide-eyed startled Fear (AU1+AU2+AU5+AU26 + strong fearful CNN) reads Fear (100, 😨)', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'fearful': 0.78, 'surprised': 0.14, 'neutral': 0.08},
+          aiValence: -0.72,
+          aiArousal: 0.65,
+          ear: 0.31,
+          au1BrowInner: 0.56,
+          au2BrowOuter: 0.52,
+          au5EyeWide: 0.68,
+          au26JawOpen: 0.48,
+        ),
+      );
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emotionKey, 'Fear');
+      expect(res.score, 100);
+      expect(res.isHigh, isFalse);
+    });
+
+    test('37. Bored / Apathetic (low Arousal + negative Valence without sleepy eye droop) reads Bored (65, 😑)', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'neutral': 0.58, 'sad': 0.26, 'angry': 0.08, 'fearful': 0.08},
+          aiValence: -0.44,
+          aiArousal: -0.52,
+          ear: 0.26, // wide awake, NOT sleepy!
+        ),
+      );
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emotionKey, 'Bored');
+      expect(res.score, 65);
+      expect(res.isHigh, isFalse);
+    });
+
+    test('38. Ashamed / Downcast (head pitched down + averted eye gaze + downcast lip) reads Shame (20, 😔)', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'sad': 0.46, 'neutral': 0.34, 'fearful': 0.14, 'angry': 0.06},
+          aiValence: -0.50,
+          ear: 0.255,
+          headPitchDeg: 24.0,
+          gazeAversion: 0.62,
+          au15Frown: 0.36,
+        ),
+      );
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emotionKey, 'Shame');
+      expect(res.score, 20);
+      expect(res.isHigh, isFalse);
+    });
+  });
 }

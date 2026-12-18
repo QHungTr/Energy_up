@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EnergyUp 6-Model 5s Self-Calibrated Strict Face AI (Beta v7)</title>
+  <title>EnergyUp 8-AI 20-Expression Full FACS 5s Scanner (Beta v8)</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -364,14 +364,14 @@
         <span class="pill calib" id="calibPill">✓ Đã hiệu chuẩn mặt gốc</span>
         <span class="pill" id="enginePill">
           <span class="dot loading" id="engineDot"></span>
-          <span id="engineText">Đang nạp 6 AI...</span>
+          <span id="engineText">Đang nạp 8 AI...</span>
         </span>
       </div>
 
       <div class="placeholder" id="placeholder">
         <div style="font-size:28px;">📷</div>
-        <h3 id="phTitle">Quét biểu cảm 5s xác thực đa nguồn (6 AI · Beta)</h3>
-        <p id="phDesc">Kết hợp 6 nguồn AI (HSEmotion EfficientNet + MobileFaceNet MTL Valence/Arousal, AffectNet, FaceAPI, Mini-Xception & 52-FACS 3D). Phân biệt chính xác cười tự nhiên với cười gượng, tự lọc chớp mắt, chống sai số mặt nghiêm/hơi nhăn & đổi biểu cảm trong 5 giây.</p>
+        <h3 id="phTitle">Quét 20 biểu cảm con người · Hội đồng 8 AI (Beta)</h3>
+        <p id="phDesc">Tích hợp thư viện đầy đủ 52 cơ mặt FACS + 8 nguồn AI (MobileViT-MTL, HSEmotion EfficientNet & MobileFaceNet Valence/Arousal, Microsoft FER+ 8 lớp, AffectNet, FaceAPI, Xception, 3D Mesh) nhận diện đủ 20 biểu cảm: vui, cười lớn, bình an, ngỡ ngàng, tập trung, tự tin, chán ghét, hoài nghi, bối rối, hoảng sợ, lo âu, buồn, chán nản, ngại ngùng, mệt mỏi...</p>
       </div>
 
       <div class="hudBottom" id="hudBottom">
@@ -459,9 +459,9 @@
     const fileInput = document.getElementById('fileInput');
 
     if (!vi) {
-      document.getElementById('phTitle').textContent = 'Multi-AI 5s Self-Calibrated Strict Face Scanner (6 Models · Beta)';
-      document.getElementById('phDesc').textContent = 'Verifies expressions across 6 AIs (HSEmotion EfficientNet + MobileFaceNet MTL Valence/Arousal, AffectNet, FaceAPI, Mini-Xception & 52-FACS 3D) — accurately distinguishing natural smiles from forced smiles while filtering blinks & resting stern-face bias.';
-      engineText.textContent = 'Loading 6 AIs...';
+      document.getElementById('phTitle').textContent = '20 Human Expressions · 8-AI Full FACS Scanner (Beta)';
+      document.getElementById('phDesc').textContent = 'Full 52-FACS muscle library + 8 independent AIs (MobileViT-MTL, HSEmotion EfficientNet & MobileFaceNet Valence/Arousal, Microsoft FER+ 8-class, AffectNet, FaceAPI, Xception, 3D Mesh) detecting 20 real human expressions with strict 5s authenticity checks.';
+      engineText.textContent = 'Loading 8 AIs...';
       calibPill.textContent = '✓ Resting Face Calibrated';
       btnStart.textContent = '📷 Start Camera (5s Auto-Scan)';
       btnScan.textContent = '🔄 Rescan (5s)';
@@ -471,7 +471,7 @@
       phaseChips[2].textContent = 'Late 3.4–5.0s';
     }
 
-    // Active AI Engines state (6 independent on-device libraries/models)
+    // Active AI Engines state (8 independent on-device libraries/models)
     let faceapi = null;
     let faceApiReady = false;
     let ssdReady = false;
@@ -480,8 +480,10 @@
     let ort = null;
     let hseMbfSession = null;     // ONNX #4: HSEmotion MobileFaceNet MTL (8 emotions + Valence/Arousal, 112x112)
     let hseEnetSession = null;    // ONNX #5: HSEmotion EfficientNet-B0 MTL (8 emotions + Valence/Arousal, 224x224)
+    let ferPlusSession = null;    // ONNX #6: Microsoft FER+ int8 (10-annotator 8 emotions incl. Contempt & Disgust, 64x64)
+    let hseVitSession = null;     // ONNX #7: EmotiEffLib MobileViT MTL (Vision Transformer + Valence/Arousal, 224x224)
     let mpVision = null;
-    let mpVideoLandmarker = null; // 3D Mesh #6: MediaPipe 478-Mesh + 52 FACS + Head Pose
+    let mpVideoLandmarker = null; // 3D Mesh #8: MediaPipe 478-Mesh + ALL 52 FACS + Gaze + 3D Head Pose
     let mpImageLandmarker = null;
     let modelsInitPromise = null;
 
@@ -502,6 +504,8 @@
     let lastAffectNetDurationMs = 0;
     let cachedHseEnet = null;
     let lastHseEnetDurationMs = 0;
+    let cachedHseVit = null;
+    let lastHseVitDurationMs = 0;
 
     // Personal Resting Face Baseline persisted in localStorage
     let personalBaseline = loadPersonalBaseline();
@@ -545,21 +549,65 @@
     }
     refreshCalibUi();
 
+    // 20 Full Scientific Human Expressions (Ekman 7 + Contempt + Compound Expressions + Valence/Arousal + Gaze/Pose)
     const CLASSES = [
+      'peaceful_serene',
       'joy',
-      'warm_smile',
+      'excited_laugh',
+      'awe_inspired',
+      'focused_curious',
       'surprise_clarity',
+      'warm_smile',
+      'confident_proud',
       'calm_neutral',
+      'contempt_skeptic',
+      'disgust_aversion',
       'anger',
-      'stressed',
+      'confused_puzzled',
       'anxiety',
+      'stressed',
+      'fear_startled',
       'sadness',
+      'bored_apathetic',
       'fatigue',
+      'ashamed_downcast',
     ];
-    const LOW_CLASSES = ['anger', 'stressed', 'anxiety', 'sadness', 'fatigue'];
-    const POS_CLASSES = ['joy', 'warm_smile', 'surprise_clarity'];
+    const LOW_CLASSES = [
+      'contempt_skeptic',
+      'disgust_aversion',
+      'anger',
+      'confused_puzzled',
+      'anxiety',
+      'stressed',
+      'fear_startled',
+      'sadness',
+      'bored_apathetic',
+      'fatigue',
+      'ashamed_downcast',
+    ];
+    const POS_CLASSES = [
+      'peaceful_serene',
+      'joy',
+      'excited_laugh',
+      'awe_inspired',
+      'focused_curious',
+      'surprise_clarity',
+      'warm_smile',
+      'confident_proud',
+    ];
 
     const CLASS_META = {
+      peaceful_serene: {
+        emotionKey: 'Peace',
+        score: 600,
+        valence: 0.80,
+        emoji: '🕊',
+        shortVi: 'Bình an',
+        shortEn: 'Peaceful',
+        labelVi: 'Gương mặt thanh thản sâu · Bình an',
+        labelEn: 'Deeply Serene & Relaxed · Peace',
+        color: '#80CBC4',
+      },
       joy: {
         emotionKey: 'Joy',
         score: 540,
@@ -571,27 +619,71 @@
         labelEn: 'Genuine Radiant Smile · Joy',
         color: '#FFD54F',
       },
-      warm_smile: {
-        emotionKey: 'Content',
-        score: 360,
-        valence: 0.62,
-        emoji: '😊',
-        shortVi: 'Thư thái',
-        shortEn: 'Warmth',
-        labelVi: 'Mỉm cười tự nhiên · Hài lòng',
-        labelEn: 'Natural Warm Smile · Content',
-        color: '#F48FB1',
+      excited_laugh: {
+        emotionKey: 'Excited',
+        score: 520,
+        valence: 0.92,
+        emoji: '🎉',
+        shortVi: 'Phấn khích',
+        shortEn: 'Excited',
+        labelVi: 'Cười lớn rạng rỡ · Hào hứng phấn khích',
+        labelEn: 'Open Laughing Joy · Excited',
+        color: '#FFCA28',
+      },
+      awe_inspired: {
+        emotionKey: 'Inspired',
+        score: 450,
+        valence: 0.72,
+        emoji: '💡',
+        shortVi: 'Ngỡ ngàng',
+        shortEn: 'Awe',
+        labelVi: 'Ngỡ ngàng hứng khởi · Tràn cảm hứng',
+        labelEn: 'Delighted Awe · Inspired',
+        color: '#4DD0E1',
+      },
+      focused_curious: {
+        emotionKey: 'Focused',
+        score: 410,
+        valence: 0.36,
+        emoji: '🎯',
+        shortVi: 'Tập trung',
+        shortEn: 'Focused',
+        labelVi: 'Ánh mắt chăm chú · Tập trung cao độ',
+        labelEn: 'Attentive & Engaged · Focused',
+        color: '#7986CB',
       },
       surprise_clarity: {
         emotionKey: 'Clarity',
         score: 400,
         valence: 0.45,
         emoji: '✨',
-        shortVi: 'Tỉnh táo',
-        shortEn: 'Alert',
-        labelVi: 'Tỉnh táo · Sáng suốt',
-        labelEn: 'Alert & Clear · Clarity',
+        shortVi: 'Ngạc nhiên',
+        shortEn: 'Surprised',
+        labelVi: 'Ngạc nhiên tỉnh táo · Sáng suốt',
+        labelEn: 'Alert Surprise · Clarity',
         color: '#80DEEA',
+      },
+      warm_smile: {
+        emotionKey: 'Content',
+        score: 360,
+        valence: 0.62,
+        emoji: '😊',
+        shortVi: 'Hài lòng',
+        shortEn: 'Content',
+        labelVi: 'Mỉm cười tự nhiên · Hài lòng thư thái',
+        labelEn: 'Natural Warm Smile · Content',
+        color: '#F48FB1',
+      },
+      confident_proud: {
+        emotionKey: 'Confident',
+        score: 280,
+        valence: 0.54,
+        emoji: '💪',
+        shortVi: 'Tự tin',
+        shortEn: 'Confident',
+        labelVi: 'Thần thái bản lĩnh · Tự tin sẵn sàng',
+        labelEn: 'Poised & Assured · Confident',
+        color: '#64B5F6',
       },
       calm_neutral: {
         emotionKey: 'Neutral',
@@ -604,27 +696,49 @@
         labelEn: 'Calm & Balanced · Neutral',
         color: '#81C784',
       },
+      contempt_skeptic: {
+        emotionKey: 'Pride',
+        score: 175,
+        valence: -0.44,
+        emoji: '😒',
+        shortVi: 'Hoài nghi',
+        shortEn: 'Skeptical',
+        labelVi: 'Nhếch mép / Hoài nghi · Khó chịu ngầm',
+        labelEn: 'Contempt / Skeptical Smirk',
+        color: '#CE93D8',
+      },
+      disgust_aversion: {
+        emotionKey: 'Frustration',
+        score: 155,
+        valence: -0.64,
+        emoji: '🤢',
+        shortVi: 'Chán ghét',
+        shortEn: 'Disgust',
+        labelVi: 'Nhăn mũi phản cảm · Khó chịu chán ghét',
+        labelEn: 'Nose Wrinkle · Disgust / Aversion',
+        color: '#AED581',
+      },
       anger: {
         emotionKey: 'Frustration',
         score: 155,
         valence: -0.68,
         emoji: '😤',
-        shortVi: 'Bực bội',
-        shortEn: 'Frustrated',
-        labelVi: 'Cau mày căng thẳng · Bực bội',
-        labelEn: 'Furrowed Brow · Frustration',
+        shortVi: 'Tức giận',
+        shortEn: 'Angry',
+        labelVi: 'Cau mày căng thẳng · Bực bội tức giận',
+        labelEn: 'Furrowed Brow · Anger / Frustration',
         color: '#EF9A9A',
       },
-      stressed: {
-        emotionKey: 'Stressed',
-        score: 105,
-        valence: -0.62,
-        emoji: '😣',
-        shortVi: 'Căng thẳng',
-        shortEn: 'Stressed',
-        labelVi: 'Cơ mặt gồng căng · Căng thẳng',
-        labelEn: 'Facial Tension · Stressed',
-        color: '#FFAB91',
+      confused_puzzled: {
+        emotionKey: 'Confused',
+        score: 115,
+        valence: -0.36,
+        emoji: '😕',
+        shortVi: 'Bối rối',
+        shortEn: 'Confused',
+        labelVi: 'Nhíu mày đắn đo · Bối rối phân vân',
+        labelEn: 'Puzzled Brow · Confused',
+        color: '#FFCC80',
       },
       anxiety: {
         emotionKey: 'Anxiety',
@@ -637,6 +751,28 @@
         labelEn: 'Worried Gaze · Anxiety',
         color: '#90CAF9',
       },
+      stressed: {
+        emotionKey: 'Stressed',
+        score: 105,
+        valence: -0.62,
+        emoji: '😣',
+        shortVi: 'Căng thẳng',
+        shortEn: 'Stressed',
+        labelVi: 'Cơ mặt gồng căng · Áp lực căng thẳng',
+        labelEn: 'Facial Tension · Stressed',
+        color: '#FFAB91',
+      },
+      fear_startled: {
+        emotionKey: 'Fear',
+        score: 100,
+        valence: -0.82,
+        emoji: '😨',
+        shortVi: 'Hoảng sợ',
+        shortEn: 'Fearful',
+        labelVi: 'Mở to mắt giật mình · Hoảng sợ',
+        labelEn: 'Wide-Eyed Startle · Fear',
+        color: '#64B5F6',
+      },
       sadness: {
         emotionKey: 'Grief',
         score: 75,
@@ -648,6 +784,17 @@
         labelEn: 'Downcast Expression · Sadness',
         color: '#9FA8DA',
       },
+      bored_apathetic: {
+        emotionKey: 'Bored',
+        score: 65,
+        valence: -0.52,
+        emoji: '😑',
+        shortVi: 'Chán nản',
+        shortEn: 'Bored',
+        labelVi: 'Nét mặt trầm lắng vô cảm · Chán nản',
+        labelEn: 'Flat Disengaged · Bored / Apathetic',
+        color: '#B0BEC5',
+      },
       fatigue: {
         emotionKey: 'Fatigue',
         score: 60,
@@ -655,9 +802,20 @@
         emoji: '😮‍💨',
         shortVi: 'Mệt mỏi',
         shortEn: 'Fatigued',
-        labelVi: 'Ánh mắt mệt mỏi · Uể oải',
+        labelVi: 'Ánh mắt mệt mỏi · Uể oải buồn ngủ',
         labelEn: 'Droopy / Tired Gaze · Fatigue',
         color: '#BCAAA4',
+      },
+      ashamed_downcast: {
+        emotionKey: 'Shame',
+        score: 20,
+        valence: -0.76,
+        emoji: '😔',
+        shortVi: 'Ngại ngùng',
+        shortEn: 'Downcast',
+        labelVi: 'Cúi né ánh mắt · Ngại ngùng tự ti',
+        labelEn: 'Averted Downcast Gaze · Shame / Shy',
+        color: '#B39DDB',
       },
     };
 
@@ -670,10 +828,14 @@
       au15Frown: 0.15,
       au17Chin: 0.16,
       au9NoseSneer: 0.15,
+      au10UpperLip: 0.16,
+      au14Dimple: 0.16,
+      au18Pucker: 0.18,
       au20MouthStretch: 0.16,
       au23MouthPress: 0.18,
       au43EyeBlink: 0.22,
       eyeLookDown: 0.34, // Laptop/phone cameras sit above screen center!
+      gazeAversion: 0.24,
     };
 
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Number.isFinite(v) ? v : lo));
@@ -722,23 +884,22 @@
     function updateEngineBadge() {
       const active = [];
       let count = 0;
-      if (hseEnetSession && hseMbfSession) {
-        active.push('HSE-MTL×2');
-        count += 2;
-      } else if (hseEnetSession) {
-        active.push('HSE-EffNet');
-        count += 1;
-      } else if (hseMbfSession) {
-        active.push('HSE-MBF');
-        count += 1;
+      let hseCount = 0;
+      if (hseVitSession) hseCount++;
+      if (hseEnetSession) hseCount++;
+      if (hseMbfSession) hseCount++;
+      if (hseCount > 0) {
+        active.push(hseCount >= 2 ? `HSE-ViT/MTL×${hseCount}` : (hseVitSession ? 'MobileViT' : (hseEnetSession ? 'HSE-EffNet' : 'HSE-MBF')));
+        count += hseCount;
       }
+      if (ferPlusSession) { active.push('FER+'); count += 1; }
       if (affectNetModel) { active.push('AffectNet'); count += 1; }
       if (faceApiReady) { active.push('FaceAPI'); count += 1; }
       if (xceptionModel) { active.push('Xception'); count += 1; }
       if (mpVideoLandmarker || mpImageLandmarker) { active.push('FACS-52'); count += 1; }
       engineDot.classList.remove('loading');
       if (count >= 2) {
-        engineText.textContent = `${count} AI (${active.join('+')})`;
+        engineText.textContent = `${count} AI · 20 cảm xúc (${active.join('+')})`;
       } else if (count === 1) {
         engineText.textContent = active[0];
       } else {
@@ -757,6 +918,8 @@
         const ORT_WASM_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
         const HSE_MBF_URL = 'https://cdn.jsdelivr.net/gh/HSE-asavchenko/face-emotion-recognition@main/models/affectnet_emotions/onnx/mbf_va_mtl.onnx';
         const HSE_ENET_URL = 'https://cdn.jsdelivr.net/gh/HSE-asavchenko/face-emotion-recognition@main/models/affectnet_emotions/onnx/enet_b0_8_va_mtl.onnx';
+        const FERPLUS_URL = 'https://huggingface.co/onnxmodelzoo/emotion-ferplus-12-int8/resolve/main/emotion-ferplus-12-int8.onnx';
+        const HSE_VIT_URL = 'https://raw.githubusercontent.com/HSE-asavchenko/face-emotion-recognition/main/models/affectnet_emotions/onnx/mobilevit_va_mtl.onnx';
         const MP_JS = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
         const MP_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
         const MP_TASK = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
@@ -791,7 +954,7 @@
           }
         })();
 
-        // ONNX Runtime Web WASM: HSEmotion Multi-Task AffectNet+VGGFace2+ABAW (8 Emotions + Continuous Valence/Arousal)
+        // ONNX Runtime Web WASM: 4 SOTA Facial Expression Models (HSEmotion MBF/EffNet/MobileViT MTL + Microsoft FER+ 8-class!)
         const loadHseOnnxModels = (async () => {
           try {
             const ortMod = await import(ORT_JS);
@@ -802,7 +965,6 @@
               ort.env.wasm.proxy = false;
             }
             const sessOpts = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
-            // Load ultra-fast MobileFaceNet MTL (7.3 MB) first, then EfficientNet-B0 MTL (14.2 MB) in parallel!
             await Promise.allSettled([
               ort.InferenceSession.create(HSE_MBF_URL, sessOpts).then((s) => {
                 hseMbfSession = s;
@@ -812,9 +974,17 @@
                 hseEnetSession = s;
                 updateEngineBadge();
               }),
+              ort.InferenceSession.create(FERPLUS_URL, sessOpts).then((s) => {
+                ferPlusSession = s;
+                updateEngineBadge();
+              }),
+              ort.InferenceSession.create(HSE_VIT_URL, sessOpts).then((s) => {
+                hseVitSession = s;
+                updateEngineBadge();
+              }),
             ]);
           } catch (e) {
-            console.warn('HSEmotion ONNX load fallback:', e);
+            console.warn('ONNX multi-model load fallback:', e);
           }
         })();
 
@@ -1071,6 +1241,78 @@
       }
     }
 
+    // ONNX AI #6: Microsoft FER+ int8 (10-annotator crowd-labeled 8 emotions incl. Contempt & Disgust, 64x64 grayscale!)
+    // Exact FERPlus label order: [0:neutral, 1:happiness, 2:surprise, 3:sadness, 4:anger, 5:disgust, 6:fear, 7:contempt]
+    async function inferFerPlusOnBox(canvasEl, box) {
+      if (!ferPlusSession || !ort || !box) return null;
+      try {
+        const cctx = cropCanvas.getContext('2d', { willReadFrequently: true });
+        const pad = Math.min(box.width, box.height) * 0.08;
+        const sx = Math.max(0, box.x - pad);
+        const sy = Math.max(0, box.y - pad);
+        const sw = Math.min(canvasEl.width - sx, box.width + pad * 2);
+        const sh = Math.min(canvasEl.height - sy, box.height + pad * 2);
+        cctx.drawImage(canvasEl, sx, sy, sw, sh, 0, 0, 64, 64);
+
+        const pixels = cctx.getImageData(0, 0, 64, 64).data;
+        const gray255 = new Float32Array(64 * 64);
+        for (let i = 0, j = 0; i < pixels.length; i += 4, j++) {
+          gray255[j] = 0.2989 * pixels[i] + 0.5870 * pixels[i + 1] + 0.1140 * pixels[i + 2];
+        }
+        const tensor = new ort.Tensor('float32', gray255, [1, 1, 64, 64]);
+        const feeds = {};
+        feeds[ferPlusSession.inputNames[0]] = tensor;
+        const out = await ferPlusSession.run(feeds);
+        const logits = out[ferPlusSession.outputNames[0]].data;
+        if (!logits || logits.length < 8) return null;
+        const p = softmax8(logits);
+        return {
+          neutral: p[0],
+          happy: p[1],
+          surprised: p[2],
+          sad: p[3],
+          angry: p[4],
+          disgusted: p[5],
+          fearful: p[6],
+          contempt: p[7],
+        };
+      } catch (_) {
+        return null;
+      }
+    }
+
+    // ONNX AI #7: EmotiEffLib MobileViT MTL (Vision Transformer Hybrid, 224x224 RGB ImageNet norm -> 8 emotions + Valence/Arousal!)
+    async function inferHseVitOnBox(canvasEl, box) {
+      if (!hseVitSession || !ort || !box) return null;
+      const t0 = performance.now();
+      try {
+        const actx = affectCanvas.getContext('2d', { willReadFrequently: true });
+        const pad = Math.min(box.width, box.height) * 0.10;
+        const sx = Math.max(0, box.x - pad);
+        const sy = Math.max(0, box.y - pad);
+        const sw = Math.min(canvasEl.width - sx, box.width + pad * 2);
+        const sh = Math.min(canvasEl.height - sy, box.height + pad * 2);
+        actx.drawImage(canvasEl, sx, sy, sw, sh, 0, 0, 224, 224);
+
+        const pixels = actx.getImageData(0, 0, 224, 224).data;
+        const plane = 224 * 224;
+        const chw = new Float32Array(3 * plane);
+        for (let i = 0, j = 0; i < pixels.length; i += 4, j++) {
+          chw[j]             = (pixels[i] / 255.0 - 0.485) / 0.229;
+          chw[j + plane]     = (pixels[i + 1] / 255.0 - 0.456) / 0.224;
+          chw[j + 2 * plane] = (pixels[i + 2] / 255.0 - 0.406) / 0.225;
+        }
+        const tensor = new ort.Tensor('float32', chw, [1, 3, 224, 224]);
+        const feeds = {};
+        feeds[hseVitSession.inputNames[0]] = tensor;
+        const out = await hseVitSession.run(feeds);
+        lastHseVitDurationMs = performance.now() - t0;
+        return decodeHseMtlOutput(out[hseVitSession.outputNames[0]].data);
+      } catch (_) {
+        return null;
+      }
+    }
+
     // Fallback bounding box from MediaPipe 478 landmarks if FaceAPI missed a frame
     function boxFromMpLandmarks(mpPts, w, h) {
       if (!mpPts || mpPts.length < 400) return null;
@@ -1151,23 +1393,48 @@
       const au12Smile = (au12L + au12R) / 2;
       const smileAsym = Math.abs(au12L - au12R) / Math.max(0.18, au12Smile);
 
+      const au4L = m.browDownLeft || 0;
+      const au4R = m.browDownRight || 0;
+      const au2L = m.browOuterUpLeft || 0;
+      const au2R = m.browOuterUpRight || 0;
+      const browAsym = Math.max(Math.abs(au4L - au4R), Math.abs(au2L - au2R));
+
+      const dimpleL = m.mouthDimpleLeft || 0;
+      const dimpleR = m.mouthDimpleRight || 0;
+      const au14Dimple = (dimpleL + dimpleR) / 2;
+      const dimpleAsym = Math.abs(dimpleL - dimpleR);
+
+      const lookInOut = Math.max(
+        (m.eyeLookInLeft || 0) + (m.eyeLookOutRight || 0),
+        (m.eyeLookOutLeft || 0) + (m.eyeLookInRight || 0)
+      ) / 2;
+      const lookUp = ((m.eyeLookUpLeft || 0) + (m.eyeLookUpRight || 0)) / 2;
+      const lookDown = ((m.eyeLookDownLeft || 0) + (m.eyeLookDownRight || 0)) / 2;
+      const gazeAversion = Math.max(lookInOut, Math.max(0, lookDown - 0.25) * 1.15, lookUp * 0.85);
+
       return {
         au12Smile,
         smileAsym,
         au6Cheek: ((m.cheekSquintLeft || 0) + (m.cheekSquintRight || 0)) / 2,
         au15Frown: ((m.mouthFrownLeft || 0) + (m.mouthFrownRight || 0)) / 2,
         au17Chin: m.mouthShrugLower || 0,
-        au4BrowDown: ((m.browDownLeft || 0) + (m.browDownRight || 0)) / 2,
+        au4BrowDown: (au4L + au4R) / 2,
+        browAsym,
         au1BrowInner: m.browInnerUp || 0,
-        au2BrowOuter: ((m.browOuterUpLeft || 0) + (m.browOuterUpRight || 0)) / 2,
+        au2BrowOuter: (au2L + au2R) / 2,
         au5EyeWide: ((m.eyeWideLeft || 0) + (m.eyeWideRight || 0)) / 2,
         au7EyeSquint: ((m.eyeSquintLeft || 0) + (m.eyeSquintRight || 0)) / 2,
         au9NoseSneer: ((m.noseSneerLeft || 0) + (m.noseSneerRight || 0)) / 2,
+        au10UpperLip: ((m.mouthUpperUpLeft || 0) + (m.mouthUpperUpRight || 0)) / 2,
+        au14Dimple,
+        dimpleAsym,
+        au18Pucker: Math.max(m.mouthPucker || 0, (m.mouthFunnel || 0) * 0.85),
         au20MouthStretch: ((m.mouthStretchLeft || 0) + (m.mouthStretchRight || 0)) / 2,
         au23MouthPress: ((m.mouthPressLeft || 0) + (m.mouthPressRight || 0)) / 2,
         au26JawOpen: m.jawOpen || 0,
         au43EyeBlink: ((m.eyeBlinkLeft || 0) + (m.eyeBlinkRight || 0)) / 2,
-        eyeLookDown: ((m.eyeLookDownLeft || 0) + (m.eyeLookDownRight || 0)) / 2,
+        eyeLookDown: lookDown,
+        gazeAversion,
       };
     }
 
@@ -1183,20 +1450,21 @@
       return Math.max(0, raw - dz);
     }
 
-    // Core 6-Engine Per-Frame Fusion (HSEmotion EfficientNet-MTL + HSEmotion MobileFaceNet-MTL +
-    // AffectNet-MobileNet + FaceExpressionNet + Mini-Xception + MediaPipe 52-FACS 3D)
-    // with Personal Baseline / Deadzone Calibration, Multi-AI Smile Authenticity Verification,
-    // FACS Multi-Cue Gating (eliminating static wrinkle-fear bias), and Adaptive Open-Eye EAR
-    function fuseMultiModelSignals({ cnn1, cnn2, cnn3, hseMbf, hseEnet, facs, bio, mpBio }, { adaptiveOpenEar = null } = {}) {
+    // Core 8-Engine Full-FACS Per-Frame Fusion (20 Scientific Human Expressions!)
+    // Blends MobileViT-MTL + HSEmotion EfficientNet-MTL + HSEmotion MobileFaceNet-MTL + Microsoft FER+ +
+    // AffectNet-MobileNet + FaceExpressionNet + Mini-Xception + ALL 52 MediaPipe FACS + 3D Head Pose + Gaze
+    function fuseMultiModelSignals({ cnn1, cnn2, cnn3, hseMbf, hseEnet, ferPlus, hseVit, facs, bio, mpBio }, { adaptiveOpenEar = null } = {}) {
       const base = personalBaseline;
 
-      // 1. Blend up to 5 independent Deep Neural Networks (2 ONNX HSEmotion MTL + 3 TF.js CNNs)
+      // 1. Blend up to 7 independent Deep Neural Networks (Vision Transformer + EfficientNet + MobileFaceNet + FER+ + 3 CNNs)
       const cnnSources = [];
-      if (hseEnet) cnnSources.push({ w: 0.28, d: hseEnet }); // HSEmotion EfficientNet-B0 MTL (SOTA AffectNet+VGGFace2+ABAW)
-      if (hseMbf)  cnnSources.push({ w: 0.22, d: hseMbf });  // HSEmotion MobileFaceNet MTL (Face-ID Pretrained)
-      if (cnn3)    cnnSources.push({ w: 0.22, d: cnn3 });    // AffectNet-MobileNet
-      if (cnn1)    cnnSources.push({ w: 0.18, d: cnn1 });    // FaceExpressionNet
-      if (cnn2)    cnnSources.push({ w: 0.10, d: cnn2 });    // Oarriaga Mini-Xception
+      if (hseVit)  cnnSources.push({ w: 0.22, d: hseVit });  // EmotiEffLib MobileViT Vision Transformer MTL
+      if (hseEnet) cnnSources.push({ w: 0.21, d: hseEnet }); // HSEmotion EfficientNet-B0 MTL
+      if (hseMbf)  cnnSources.push({ w: 0.14, d: hseMbf });  // HSEmotion MobileFaceNet MTL
+      if (ferPlus) cnnSources.push({ w: 0.14, d: ferPlus }); // Microsoft FER+ 10-annotator 8-class int8
+      if (cnn3)    cnnSources.push({ w: 0.13, d: cnn3 });    // AffectNet-MobileNet
+      if (cnn1)    cnnSources.push({ w: 0.10, d: cnn1 });    // FaceExpressionNet
+      if (cnn2)    cnnSources.push({ w: 0.06, d: cnn2 });    // Oarriaga Mini-Xception
 
       let rawCnn = { happy: 0, sad: 0, angry: 0, fearful: 0, disgusted: 0, surprised: 0, neutral: 0 };
       if (cnnSources.length > 0) {
@@ -1208,19 +1476,31 @@
         rawCnn.neutral = 0.55;
       }
 
-      // Continuous Valence (-1..+1), Arousal (-1..+1), and Contempt (0..1) from HSEmotion Multi-Task ONNX models
+      // Continuous Valence (-1..+1), Arousal (-1..+1), and Contempt (0..1) from MTL ONNX + Microsoft FER+
       let aiValence = null;
+      let aiArousal = null;
       let aiContempt = 0;
       const valList = [];
+      const aroList = [];
       const contList = [];
-      if (hseEnet && typeof hseEnet.valence === 'number') valList.push({ w: 0.58, v: hseEnet.valence });
-      if (hseMbf && typeof hseMbf.valence === 'number')  valList.push({ w: 0.42, v: hseMbf.valence });
+      if (hseVit && typeof hseVit.valence === 'number')   valList.push({ w: 0.42, v: hseVit.valence });
+      if (hseEnet && typeof hseEnet.valence === 'number') valList.push({ w: 0.36, v: hseEnet.valence });
+      if (hseMbf && typeof hseMbf.valence === 'number')   valList.push({ w: 0.22, v: hseMbf.valence });
       if (valList.length) {
         const vw = valList.reduce((a, x) => a + x.w, 0);
         aiValence = valList.reduce((a, x) => a + x.v * (x.w / vw), 0);
       }
-      if (hseEnet && typeof hseEnet.contempt === 'number') contList.push({ w: 0.58, v: hseEnet.contempt });
-      if (hseMbf && typeof hseMbf.contempt === 'number')  contList.push({ w: 0.42, v: hseMbf.contempt });
+      if (hseVit && typeof hseVit.arousal === 'number')   aroList.push({ w: 0.42, v: hseVit.arousal });
+      if (hseEnet && typeof hseEnet.arousal === 'number') aroList.push({ w: 0.36, v: hseEnet.arousal });
+      if (hseMbf && typeof hseMbf.arousal === 'number')   aroList.push({ w: 0.22, v: hseMbf.arousal });
+      if (aroList.length) {
+        const aw = aroList.reduce((a, x) => a + x.w, 0);
+        aiArousal = aroList.reduce((a, x) => a + x.v * (x.w / aw), 0);
+      }
+      if (hseVit && typeof hseVit.contempt === 'number')    contList.push({ w: 0.32, v: hseVit.contempt });
+      if (hseEnet && typeof hseEnet.contempt === 'number')  contList.push({ w: 0.28, v: hseEnet.contempt });
+      if (ferPlus && typeof ferPlus.contempt === 'number')  contList.push({ w: 0.24, v: ferPlus.contempt });
+      if (hseMbf && typeof hseMbf.contempt === 'number')    contList.push({ w: 0.16, v: hseMbf.contempt });
       if (contList.length) {
         const cw = contList.reduce((a, x) => a + x.w, 0);
         aiContempt = contList.reduce((a, x) => a + x.v * (x.w / cw), 0);
@@ -1268,6 +1548,7 @@
         ? (bio.mouthCurve * 0.5 + mpBio.mouthCurve * 0.5)
         : (mpBio ? mpBio.mouthCurve : (bio ? bio.mouthCurve : 0));
       const headPitchDeg = mpBio ? mpBio.pitchDeg : 0;
+      const headRollDeg = mpBio ? (mpBio.rollDeg || 0) : 0;
 
       // 2. ADAPTIVE EAR (Hooded/Asian Eyelid Safe!)
       // Use personal calibrated EAR, else within-scan adaptive 85th-percentile EAR, else conservative 0.215 floor
@@ -1277,7 +1558,7 @@
       const blinkCloseThresh = refOpenEar * 0.72;
       const droopThresh = refOpenEar * 0.82;
 
-      // Deadzone/baseline-corrected FACS Action Units (zero resting stern/wrinkle leakage!)
+      // Deadzone/baseline-corrected ALL 52-FACS Action Units (zero resting stern/wrinkle leakage!)
       const au4Adj = adjAu(facs, 'au4BrowDown', base);
       const au1Adj = adjAu(facs, 'au1BrowInner', base);
       const au2Adj = adjAu(facs, 'au2BrowOuter', base);
@@ -1285,10 +1566,16 @@
       const au15Adj = adjAu(facs, 'au15Frown', base);
       const au17Adj = adjAu(facs, 'au17Chin', base);
       const au9Adj = adjAu(facs, 'au9NoseSneer', base);
+      const au10Adj = adjAu(facs, 'au10UpperLip', base);
+      const au14Adj = adjAu(facs, 'au14Dimple', base);
+      const au18Adj = adjAu(facs, 'au18Pucker', base);
       const au20Adj = adjAu(facs, 'au20MouthStretch', base);
       const au23Adj = adjAu(facs, 'au23MouthPress', base);
       const au43Adj = adjAu(facs, 'au43EyeBlink', base);
       const lookDownAdj = adjAu(facs, 'eyeLookDown', base);
+      const gazeAversionAdj = adjAu(facs, 'gazeAversion', base);
+      const browAsym = facs ? Math.max(0, (facs.browAsym || 0) - 0.08) : 0;
+      const dimpleAsym = facs ? Math.max(0, (facs.dimpleAsym || 0) - 0.08) : 0;
 
       const au12Smile = facs ? Math.max(0, facs.au12Smile - ((base?.baseFacs?.au12Smile || 0) * 0.6)) : 0;
       const au6Cheek = facs ? Math.max(0, facs.au6Cheek - ((base?.baseFacs?.au6Cheek || 0) * 0.5)) : 0;
@@ -1454,7 +1741,10 @@
         (e.happy * 0.58 + Math.max(smileFacs, bioSmile * 0.8) * 0.42) * happyAuthFactor
       );
       const rawSad = (e.sad * 0.72 * sadCnnGate) + Math.max(0, sadFacs) * 0.40 + bioFrown * 0.28 + upperSadness * 0.15;
-      const rawAnger = ((e.angry + e.disgusted * 0.70) * 0.70 * angerCnnGate) + angerFacs * 0.44 + bioFurrow * 0.20;
+      const disgustFacs = facs ? (au9Adj * 1.45 + au10Adj * 1.25 + au15Adj * 0.30) : 0;
+      const disgustCnnGate = (facs && disgustFacs < 0.12 && e.disgusted < 0.55) ? 0.42 : 1.0;
+      const rawDisgust = (e.disgusted * 0.88 * disgustCnnGate) + disgustFacs * 0.52;
+      const rawAnger = (e.angry * 0.76 * angerCnnGate) + (e.disgusted * 0.18 * angerCnnGate) + angerFacs * 0.44 + bioFurrow * 0.20;
       const rawAnxiety = (e.fearful * 0.78 * fearCnnGate + e.surprised * 0.10 * fearCnnGate) + fearFacs * 0.46 + upperAnxiety * 0.16;
       const rawSurprise = Math.max(0, (e.surprised * 0.74) + surpFacs * 0.28 - e.fearful * 0.25 - upperTension * 0.25);
 
@@ -1470,26 +1760,124 @@
       const rawFatigue = (droopyEyes * 0.68 + yawnCue * 0.62 + headSlumpCue * 0.42 + e.sad * 0.18 * sadCnnGate) *
                          (genuineBrightSmile ? 0.25 : 1.0);
 
+      // SPECIALIZED FULL-HUMAN EXPRESSION SCORERS (strictly FACS + Valence/Arousal gated so resting faces stay clean!)
+      const jawOpen = facs ? (facs.au26JawOpen || 0) : 0;
+      const openLaughCue = (!isForcedSmile && rawHappy >= 0.48 && (jawOpen >= 0.22 || (mar !== null && mar >= 0.24)))
+        ? (rawHappy * 1.05 + Math.min(0.45, Math.max(jawOpen, mar || 0) * 0.95) + (aiArousal !== null && aiArousal > 0.18 ? 0.16 : 0))
+        : 0;
+
+      const aweCue = (rawSurprise >= 0.28 && !isForcedSmile && upperTension < 0.24 && (effectiveSmile >= 0.18 || (aiValence !== null && aiValence >= 0.18)))
+        ? (rawSurprise * 0.95 + effectiveSmile * 0.55 + (aiValence !== null ? Math.max(0, aiValence) * 0.35 : 0))
+        : 0;
+
+      const peacefulCue = (
+        aiValence !== null && aiValence >= 0.24 &&
+        aiArousal !== null && aiArousal <= 0.12 &&
+        upperTension < 0.12 && upperAnxiety < 0.12 && upperSadness < 0.12 &&
+        droopyEyes < 0.18 && effectiveSmile < 0.28 && e.neutral >= 0.34
+      )
+        ? (0.42 + aiValence * 0.65 + (0.12 - aiArousal) * 0.35)
+        : 0;
+
+      const focusedCue = (
+        gazeAversionAdj < 0.10 &&
+        droopyEyes < 0.14 &&
+        au4Adj >= 0.07 && au4Adj <= 0.22 &&
+        angerFacs < 0.30 && sadFacs < 0.14 && fearFacs < 0.14 &&
+        effectiveSmile < 0.16 &&
+        e.neutral >= 0.42 &&
+        (aiArousal !== null ? aiArousal >= 0.10 : true) &&
+        (aiValence !== null ? aiValence >= -0.08 : true)
+      )
+        ? (0.48 + (0.22 - Math.abs(au4Adj - 0.14)) * 0.9 + (aiArousal !== null ? Math.max(0, aiArousal) * 0.30 : 0.10))
+        : 0;
+
+      const confidentCue = (
+        (headPitchDeg - refPitch) <= -6.0 &&
+        !isForcedSmile &&
+        effectiveSmile >= 0.16 && effectiveSmile < 0.48 &&
+        upperTension < 0.14 && upperAnxiety < 0.12 && droopyEyes < 0.18 &&
+        (aiValence === null || aiValence >= 0.12)
+      )
+        ? (0.46 + effectiveSmile * 0.72 + Math.min(0.28, (refPitch - headPitchDeg - 5) * 0.03))
+        : 0;
+
+      const contemptCue = (
+        aiContempt >= 0.22 ||
+        (dimpleAsym >= 0.20 && au6Cheek < 0.16) ||
+        (facs && facs.smileAsym >= 0.36 && au6Cheek < 0.14 && effectiveSmile >= 0.18 && (aiContempt >= 0.12 || au14Adj >= 0.12))
+      )
+        ? (aiContempt * 1.45 + dimpleAsym * 0.95 + au14Adj * 0.55 + (facs && facs.smileAsym >= 0.34 ? 0.24 : 0))
+        : 0;
+
+      const tiltBoost = Math.abs(headRollDeg) >= 7.5 ? Math.min(0.28, (Math.abs(headRollDeg) - 6.5) * 0.03) : 0;
+      const confusedCue = (
+        (browAsym >= 0.14 && angerFacs < 0.45 && rawHappy < 0.30) ||
+        (au18Adj >= 0.18 && (au4Adj >= 0.06 || au1Adj >= 0.06 || browAsym >= 0.08) && rawHappy < 0.28) ||
+        (tiltBoost >= 0.12 && (au4Adj >= 0.08 || au1Adj >= 0.08 || au18Adj >= 0.12) && rawHappy < 0.28)
+      )
+        ? (browAsym * 1.65 + au18Adj * 1.10 + tiltBoost + Math.min(0.22, (au4Adj + au1Adj) * 0.45))
+        : 0;
+
+      const fearStartledCue = (
+        e.fearful >= 0.42 &&
+        au5Adj >= 0.20 &&
+        (jawOpen >= 0.18 || au2Adj >= 0.18) &&
+        rawHappy < 0.25
+      )
+        ? (e.fearful * 0.92 + au5Adj * 0.55 + jawOpen * 0.42 + au2Adj * 0.36 + (aiArousal !== null && aiArousal > 0.20 ? 0.18 : 0))
+        : 0;
+
+      const boredCue = (
+        aiValence !== null && aiValence <= -0.22 &&
+        aiArousal !== null && aiArousal <= -0.22 &&
+        droopyEyes < 0.26 && yawnCue < 0.30 &&
+        sadFacs < 0.22 && angerFacs < 0.20 && fearFacs < 0.18 &&
+        effectiveSmile < 0.14
+      )
+        ? (0.48 + Math.abs(aiValence + 0.15) * 0.55 + Math.abs(aiArousal + 0.15) * 0.55)
+        : 0;
+
+      const ashamedCue = (
+        (headPitchDeg - refPitch) >= 11.0 &&
+        gazeAversionAdj >= 0.22 &&
+        droopyEyes < 0.28 &&
+        (sadFacs >= 0.14 || e.sad >= 0.30 || (aiValence !== null && aiValence <= -0.22)) &&
+        rawHappy < 0.22
+      )
+        ? (0.44 + gazeAversionAdj * 0.72 + Math.min(0.32, (headPitchDeg - refPitch - 10) * 0.03) + sadFacs * 0.42)
+        : 0;
+
       const scores = {
+        peaceful_serene: peacefulCue,
         joy: (rawHappy >= 0.44 && !isForcedSmile && (duchenneScore < 0 || duchenneScore >= 0.44))
           ? rawHappy * 1.18
           : rawHappy * 0.34,
+        excited_laugh: openLaughCue,
+        awe_inspired: aweCue,
+        focused_curious: focusedCue,
+        surprise_clarity: aweCue >= 0.42 ? rawSurprise * 0.55 : rawSurprise,
         warm_smile: (!isForcedSmile && rawHappy >= 0.18 && rawHappy < 0.60)
           ? (0.28 + rawHappy * 0.80)
           : (rawHappy * (isForcedSmile ? 0.26 : 0.50)),
-        surprise_clarity: rawSurprise,
-        anger: Math.max(0, rawAnger * 1.12),
-        stressed: rawStressed >= 0.32 ? rawStressed * 1.14 : rawStressed * 0.36,
-        anxiety: Math.max(0, rawAnxiety * 1.12),
-        sadness: Math.max(0, rawSad * 1.15),
-        fatigue: rawFatigue >= 0.34 ? rawFatigue * 1.24 : rawFatigue * 0.38,
+        confident_proud: confidentCue,
         calm_neutral: e.neutral * (isForcedSmile ? 0.82 : 1.08),
+        contempt_skeptic: contemptCue >= 0.30 ? contemptCue * 1.08 : contemptCue * 0.25,
+        disgust_aversion: rawDisgust >= 0.32 ? rawDisgust * 1.18 : rawDisgust * 0.30,
+        anger: Math.max(0, rawAnger * 1.12),
+        confused_puzzled: confusedCue >= 0.30 ? confusedCue * 1.14 : confusedCue * 0.25,
+        anxiety: fearStartledCue >= 0.55 ? rawAnxiety * 0.55 : Math.max(0, rawAnxiety * 1.12),
+        stressed: rawStressed >= 0.32 ? rawStressed * 1.14 : rawStressed * 0.36,
+        fear_startled: fearStartledCue,
+        sadness: Math.max(0, rawSad * 1.15),
+        bored_apathetic: boredCue,
+        fatigue: rawFatigue >= 0.34 ? rawFatigue * 1.24 : rawFatigue * 0.38,
+        ashamed_downcast: ashamedCue,
       };
 
-      // Fair Neutral Damping: only damp calm_neutral when a non-neutral emotion has genuine strong support (>= 0.36)
+      // Fair Neutral Damping: only damp calm_neutral when a non-neutral emotion has genuine strong support
       const strongestNonNeutral = Math.max(
-        scores.joy, scores.warm_smile, scores.surprise_clarity,
-        scores.anger, scores.stressed, scores.anxiety, scores.sadness, scores.fatigue
+        ...CLASSES.filter(k => k !== 'calm_neutral').map(k => scores[k])
       );
       if (strongestNonNeutral >= 0.38) {
         scores.calm_neutral *= 0.56;
@@ -1499,7 +1887,7 @@
 
       let sum = 0;
       for (const k of CLASSES) {
-        scores[k] = Math.max(0.004, scores[k]);
+        scores[k] = Math.max(0.002, scores[k]);
         sum += scores[k];
       }
       for (const k of CLASSES) scores[k] /= sum;
@@ -1513,15 +1901,16 @@
       const lowProb = LOW_CLASSES.reduce((s, k) => s + scores[k], 0);
       const posProb = POS_CLASSES.reduce((s, k) => s + scores[k], 0);
       const upperFatigue = clamp01(droopyEyes * 0.68 + yawnCue * 0.50 + headSlumpCue * 0.38);
-      const upperDistress = clamp01(Math.max(upperTension, upperSadness, upperAnxiety));
+      const upperDistress = clamp01(Math.max(upperTension, upperSadness, upperAnxiety, disgustFacs * 0.75));
 
       return {
         probs: scores,
-        rawSignals: { cnn1, cnn2, cnn3, hseMbf, hseEnet, rawCnn, facs, bio, mpBio, ear, mar, mouthCurve, headPitchDeg },
+        rawSignals: { cnn1, cnn2, cnn3, hseMbf, hseEnet, ferPlus, hseVit, rawCnn, facs, bio, mpBio, ear, mar, mouthCurve, headPitchDeg },
         telemetry: {
           energyScore: instEnergy,
           valence: instValence,
           aiValence,
+          aiArousal,
           aiContempt,
           lowProb,
           posProb,
@@ -1540,6 +1929,7 @@
           fearFacs,
           angerFacs,
           sadFacs,
+          disgustFacs,
           rawNeutral: e.neutral,
           headPitchDeg,
           modelAgreement,
@@ -1894,7 +2284,9 @@
         const fullAvg = avgProbsOf(samples);
         for (const k of CLASSES) finalProbs[k] = fullAvg[k];
         finalProbs.joy *= 0.14;
+        finalProbs.excited_laugh *= 0.12;
         finalProbs.warm_smile *= 0.26;
+        finalProbs.confident_proud *= 0.24;
         if (perclos >= 0.15 || blinkStats.slowBlinkCount >= 2 || peakUpperFatigue >= 0.35 || peakYawn >= 0.45) {
           finalProbs.fatigue += 0.40;
         } else if (peakUpperDistress >= 0.26 || lowFrameShare >= 0.25) {
@@ -2037,17 +2429,21 @@
 
       const margin = top.p - (second ? second.p : 0);
       const engineBonus =
-        (hseEnetSession ? 4 : 0) +
-        (hseMbfSession ? 3 : 0) +
-        (affectNetModel ? 4 : 0) +
-        (faceApiReady ? 3 : 0) +
+        (hseVitSession ? 3 : 0) +
+        (hseEnetSession ? 3 : 0) +
+        (hseMbfSession ? 2 : 0) +
+        (ferPlusSession ? 3 : 0) +
+        (affectNetModel ? 3 : 0) +
+        (faceApiReady ? 2 : 0) +
         (xceptionModel ? 2 : 0) +
         ((mpVideoLandmarker || mpImageLandmarker) ? 4 : 0);
       const conf = Math.min(98, Math.max(66, Math.round(52 + top.p * 30 + margin * 16 + engineBonus)));
 
       const activeNames = [];
-      if (hseEnetSession) activeNames.push('HSEmotion-EffNet');
-      if (hseMbfSession) activeNames.push('HSEmotion-MBF');
+      if (hseVitSession) activeNames.push('MobileViT-MTL');
+      if (hseEnetSession) activeNames.push('HSE-EffNet');
+      if (hseMbfSession) activeNames.push('HSE-MBF');
+      if (ferPlusSession) activeNames.push('FER+');
       if (affectNetModel) activeNames.push('AffectNet');
       if (faceApiReady) activeNames.push('FaceAPI');
       if (xceptionModel) activeNames.push('Xception');
@@ -2159,6 +2555,8 @@
       let cnn3 = null;
       let hseMbf = null;
       let hseEnet = null;
+      let ferPlus = null;
+      let hseVit = null;
       let bio = null;
       let box = null;
       let pts68 = null;
@@ -2231,16 +2629,19 @@
         box = boxFromMpLandmarks(mpPts, prepCanvas.width, prepCanvas.height);
       }
 
-      // Run all secondary CNN + HSEmotion ONNX Multi-Task verifiers on the cropped face in parallel!
+      // Run all secondary CNN + 4 ONNX SOTA Multi-Task / FER+ verifiers on the cropped face in parallel!
       if (box) {
         try {
           const runAffectNow = isStaticPhoto || !cachedAffectNet || lastAffectNetDurationMs < 65 || (frameCounter % 2 === 1);
           const runHseEnetNow = isStaticPhoto || !cachedHseEnet || lastHseEnetDurationMs < 85 || (frameCounter % 2 === 0);
-          const [xcRes, afRes, mbfRes, enetRes] = await Promise.all([
+          const runHseVitNow = isStaticPhoto || !cachedHseVit || lastHseVitDurationMs < 110 || (frameCounter % 3 === 1);
+          const [xcRes, afRes, mbfRes, enetRes, ferRes, vitRes] = await Promise.all([
             xceptionModel ? inferXceptionOnBox(prepCanvas, box) : Promise.resolve(null),
             (affectNetModel && runAffectNow) ? inferAffectNetOnBox(prepCanvas, box) : Promise.resolve(cachedAffectNet),
             hseMbfSession ? inferHseMbfOnBox(prepCanvas, box) : Promise.resolve(null),
             (hseEnetSession && runHseEnetNow) ? inferHseEnetOnBox(prepCanvas, box) : Promise.resolve(cachedHseEnet),
+            ferPlusSession ? inferFerPlusOnBox(prepCanvas, box) : Promise.resolve(null),
+            (hseVitSession && runHseVitNow) ? inferHseVitOnBox(prepCanvas, box) : Promise.resolve(cachedHseVit),
           ]);
           cnn2 = xcRes;
           if (afRes) {
@@ -2252,10 +2653,15 @@
             hseEnet = enetRes;
             if (!isStaticPhoto) cachedHseEnet = enetRes;
           }
+          if (ferRes) ferPlus = ferRes;
+          if (vitRes) {
+            hseVit = vitRes;
+            if (!isStaticPhoto) cachedHseVit = vitRes;
+          }
         } catch (_) {}
       }
 
-      const hasFace = Boolean(cnn1 || hseMbf || hseEnet || facs || mpPts);
+      const hasFace = Boolean(cnn1 || hseMbf || hseEnet || ferPlus || hseVit || facs || mpPts);
       if (!hasFace) return { noFace: true };
 
       // Running adaptive open-eye estimate during live scan for smooth HUD
@@ -2266,7 +2672,7 @@
       }
 
       const fused = fuseMultiModelSignals(
-        { cnn1, cnn2, cnn3, hseMbf, hseEnet, facs, bio, mpBio },
+        { cnn1, cnn2, cnn3, hseMbf, hseEnet, ferPlus, hseVit, facs, bio, mpBio },
         { adaptiveOpenEar: runningOpenEar }
       );
       return {
@@ -2342,7 +2748,10 @@
         }
         if (typeof telemetry.aiValence === 'number') {
           const vSign = telemetry.aiValence >= 0 ? '+' : '';
-          tags.push(`<span class="bioTag ${telemetry.aiValence >= 0.2 ? 'ok' : ''}">Valence: ${vSign}${telemetry.aiValence.toFixed(2)}</span>`);
+          const aPart = typeof telemetry.aiArousal === 'number'
+            ? ` · A:${telemetry.aiArousal >= 0 ? '+' : ''}${telemetry.aiArousal.toFixed(2)}`
+            : '';
+          tags.push(`<span class="bioTag ${telemetry.aiValence >= 0.2 ? 'ok' : ''}">V:${vSign}${telemetry.aiValence.toFixed(2)}${aPart}</span>`);
         }
         if (personalBaseline) {
           tags.push(`<span class="bioTag ok">${vi ? '✓ Đã hiệu chuẩn' : '✓ Calibrated'}</span>`);
@@ -2517,8 +2926,8 @@
         btnStart.style.display = 'none';
         hudBottom.style.display = 'flex';
         liveMainText.textContent = vi
-          ? 'Đang khởi động 6 mô hình AI...'
-          : 'Warming up 6 AI models...';
+          ? 'Đang khởi động 8 mô hình AI (20 biểu cảm)...'
+          : 'Warming up 8 AI models (20 expressions)...';
         await ensureModelsLoaded();
         if (!stream) return false;
         try {
@@ -2603,8 +3012,9 @@
       const baseFacs = {};
       const facsKeys = [
         'au4BrowDown', 'au1BrowInner', 'au2BrowOuter', 'au5EyeWide', 'au6Cheek',
-        'au7EyeSquint', 'au9NoseSneer', 'au12Smile', 'au15Frown', 'au17Chin',
-        'au20MouthStretch', 'au23MouthPress', 'au26JawOpen', 'au43EyeBlink', 'eyeLookDown',
+        'au7EyeSquint', 'au9NoseSneer', 'au10UpperLip', 'au12Smile', 'au14Dimple',
+        'au15Frown', 'au17Chin', 'au18Pucker', 'au20MouthStretch', 'au23MouthPress',
+        'au26JawOpen', 'au43EyeBlink', 'eyeLookDown', 'gazeAversion',
       ];
       for (const fk of facsKeys) {
         const vals = useSamples.map(r => r.facs?.[fk]).filter(v => typeof v === 'number');
@@ -2645,12 +3055,14 @@
 
     function emitResult(result) {
       const engines = [];
+      if (hseVitSession) engines.push('mobilevit_mtl');
       if (hseEnetSession) engines.push('hsemotion_effnet_mtl');
       if (hseMbfSession) engines.push('hsemotion_mbf_mtl');
+      if (ferPlusSession) engines.push('microsoft_ferplus');
       if (affectNetModel) engines.push('affectnet_mobilenet');
       if (faceApiReady) engines.push('faceapi_cnn');
       if (xceptionModel) engines.push('xception_fer');
-      if (mpVideoLandmarker || mpImageLandmarker) engines.push('mediapipe_facs_3d');
+      if (mpVideoLandmarker || mpImageLandmarker) engines.push('mediapipe_facs_52_3d');
       window.parent.postMessage(
         {
           type: 'face_emotion_result',
@@ -2676,6 +3088,7 @@
       emaProbs = null;
       cachedAffectNet = null;
       cachedHseEnet = null;
+      cachedHseVit = null;
       scanStartTs = performance.now();
       scanRemainingSec = Math.ceil(durationMs / 1000);
       countdownBarWrap.style.display = 'block';
