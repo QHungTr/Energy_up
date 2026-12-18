@@ -2052,8 +2052,13 @@
       const mouthCurve = (bio && mpBio)
         ? (bio.mouthCurve * 0.5 + mpBio.mouthCurve * 0.5)
         : (mpBio ? mpBio.mouthCurve : (bio ? bio.mouthCurve : 0));
-      const headPitchDeg = mpBio ? mpBio.pitchDeg : 0;
-      const headRollDeg = mpBio ? (mpBio.rollDeg || 0) : 0;
+      const headPitchDeg = mpBio ? clamp(mpBio.pitchDeg, -60, 60) : 0;
+      const headYawDeg = mpBio ? clamp(mpBio.yawDeg || 0, -75, 75) : 0;
+      const headRollDeg = mpBio ? clamp(mpBio.rollDeg || 0, -60, 60) : 0;
+      // Perspective asymmetry damping: turning head >=14° naturally introduces apparent left/right AU asymmetry.
+      const yawAsymScale = Math.abs(headYawDeg) > 14
+        ? clamp(1 - ((Math.abs(headYawDeg) - 14) / 30) * 0.55, 0.45, 1.0)
+        : 1.0;
 
       // 2. ADAPTIVE EAR (Hooded/Asian Eyelid Safe!)
       // Use personal calibrated EAR, else within-scan adaptive 85th-percentile EAR, else conservative 0.215 floor
@@ -2079,8 +2084,8 @@
       const au43Adj = adjAu(facs, 'au43EyeBlink', base);
       const lookDownAdj = adjAu(facs, 'eyeLookDown', base);
       const gazeAversionAdj = adjAu(facs, 'gazeAversion', base);
-      const browAsym = facs ? Math.max(0, (facs.browAsym || 0) - 0.08) : 0;
-      const dimpleAsym = facs ? Math.max(0, (facs.dimpleAsym || 0) - 0.08) : 0;
+      const browAsym = facs ? Math.max(0, (facs.browAsym || 0) * yawAsymScale - 0.08) : 0;
+      const dimpleAsym = facs ? Math.max(0, (facs.dimpleAsym || 0) * yawAsymScale - 0.08) : 0;
 
       const au12Smile = facs ? Math.max(0, facs.au12Smile - ((base?.baseFacs?.au12Smile || 0) * 0.6)) : 0;
       const au6Cheek = facs ? Math.max(0, facs.au6Cheek - ((base?.baseFacs?.au6Cheek || 0) * 0.5)) : 0;
@@ -2127,15 +2132,21 @@
       // Only trigger head slump when pitching significantly forward beyond normal laptop viewing angle!
       const headSlumpCue = (headPitchDeg - refPitch) > 12 ? clamp01((headPitchDeg - refPitch - 12) / 14) * 0.40 : 0;
 
-      const isLaughSquint = facs && au6Cheek >= 0.30 && au12Smile >= 0.40 && au43Adj < 0.28;
+      const isLaughSquint = facs &&
+        ((au6Cheek >= 0.26 && au12Smile >= 0.36) ||
+         (au6Cheek >= 0.14 && facs.au7EyeSquint >= 0.18 && au12Smile >= 0.45)) &&
+        au43Adj < 0.30;
       const eyeClosedInstant =
         (ear !== null && ear < blinkCloseThresh && !isLaughSquint) ||
-        (facs && au43Adj > 0.44 && au6Cheek < 0.26);
+        (facs && au43Adj > 0.44 && au6Cheek < 0.26 && !isLaughSquint);
 
       if (facs && !isLaughSquint) {
-        const lidHeavy = au43Adj * 0.72 + lookDownAdj * 0.42 + headSlumpCue;
-        if (lidHeavy > 0.24) {
-          droopyEyes = Math.max(droopyEyes, clamp01(lidHeavy * 1.05));
+        const lidHeavy = au43Adj * 0.85 + lookDownAdj * 0.42 + headSlumpCue;
+        if (lidHeavy > 0.21) {
+          droopyEyes = Math.max(droopyEyes, clamp01(lidHeavy * 1.12));
+        }
+        if (au43Adj >= 0.24) {
+          droopyEyes = Math.max(droopyEyes, clamp01(au43Adj * 1.9));
         }
         if (facs.au26JawOpen > 0.46 && au12Smile < 0.14 && au5Adj < 0.16) {
           yawnCue = Math.max(yawnCue, 0.80);
@@ -2190,11 +2201,12 @@
             au20Adj * 0.55 +
             au15Adj * 0.65 +
             droopyEyes * 0.42;
-          const asymPenalty = Math.max(0, facs.smileAsym - 0.24) * 0.75;
+          const effSmileAsym = facs.smileAsym * yawAsymScale;
+          const asymPenalty = Math.max(0, effSmileAsym - 0.24) * 0.75;
 
           // When 5-AI consensus strongly confirms warm positive smile on a relaxed face, prevent false "forced smile"
           const aiRelaxedConfirm =
-            (e.happy >= 0.70 && tensionLeak < 0.14 && droopyEyes < 0.22 && facs.smileAsym < 0.28 && aiContempt < 0.16)
+            (e.happy >= 0.70 && tensionLeak < 0.14 && droopyEyes < 0.22 && effSmileAsym < 0.28 && aiContempt < 0.16)
               ? clamp01((e.happy - 0.60) * 1.4 + (aiValence !== null && aiValence >= 0.32 ? 0.18 : 0))
               : 0;
 
@@ -2216,7 +2228,7 @@
             (tensionLeak >= 0.24 || upperTension >= 0.32 || (droopyEyes >= 0.38 && eyeWarmth < 0.16));
           const awkwardAsymSmile =
             effectiveSmile >= 0.28 &&
-            (facs.smileAsym >= 0.38 || aiContempt >= 0.26) &&
+            (effSmileAsym >= 0.38 || aiContempt >= 0.26) &&
             eyeWarmth < 0.16;
 
           isForcedSmile =
@@ -2613,14 +2625,17 @@
     function evaluate5sTimeline(rawSamples) {
       if (!rawSamples || rawSamples.length === 0) return null;
 
+      // Defensively sort frames chronologically in case async inference returned out of order
+      const sortedInput = [...rawSamples].sort((a, b) => (a.tMs || 0) - (b.tMs || 0));
+
       // STEP 1: Compute user's adaptive open-eye EAR across the entire 5s scan (Asian/hooded-eyelid safe!)
-      const allEars = rawSamples.map(s => s.telemetry.ear).filter(v => typeof v === 'number' && v > 0.05);
+      const allEars = sortedInput.map(s => s.telemetry.ear).filter(v => typeof v === 'number' && Number.isFinite(v) && v > 0.05);
       const personalOpenEar = personalBaseline
         ? clamp(personalBaseline.baseEar, 0.165, 0.34)
         : (allEars.length >= 3 ? clamp(percentile(allEars, 0.85), 0.165, 0.34) : 0.22);
 
       // Re-score every frame with the converged adaptive open-eye EAR so Early frames aren't penalized before openEar is known!
-      const rescoredSamples = rawSamples.map((s) => {
+      const rescoredSamples = sortedInput.map((s) => {
         if (s.rawSignals) {
           const refused = fuseMultiModelSignals(s.rawSignals, { adaptiveOpenEar: personalOpenEar });
           return { tMs: s.tMs, probs: refused.probs, telemetry: refused.telemetry };
@@ -2654,12 +2669,13 @@
       const p3 = summarizePhase(s3, 'Cuối phiên', 'Late', '3.4–5.0s');
       const p0 = s0.length ? summarizePhase(s0, 'Khởi đầu', 'Start', '0–1.0s') : p1;
 
-      // 5 x 1-second buckets for second-by-second switching
+      // 5 x 1-second buckets for second-by-second switching (ignore single-frame glitch buckets when enough frames exist)
       const secDominants = [];
       const secEnergies = [];
+      const minBucketFrames = total >= 12 ? 2 : 1;
       for (let sec = 0; sec < 5; sec++) {
         const bucket = samples.filter(s => s.tMs >= sec * 1000 && s.tMs < (sec + 1) * 1000 + (sec === 4 ? 500 : 0));
-        if (bucket.length > 0) {
+        if (bucket.length >= minBucketFrames) {
           secDominants.push(topClassOf(avgProbsOf(bucket)).key);
           secEnergies.push(bucket.reduce((a, s) => a + s.telemetry.energyScore, 0) / bucket.length);
         }
@@ -2835,17 +2851,19 @@
         // STATIC MORPHOLOGY GUARD ("Cơ địa mặt cọc cằn / hơi nhăn / mí nhỏ" without prior calibration):
         // If face is motionless across all 5s, ZERO real clinical fatigue/blinks, ZERO active FACS tension,
         // and CNN neutral is substantial (>= 0.28), protect against resting wrinkle/stern false positives!
+        // Only guard the 4 morphology-prone classes so active Confused/Contempt/Disgust/Bored/Shame pass cleanly!
+        const morphologyProne = new Set(['anxiety', 'fatigue', 'anger', 'sadness']);
         const hasRealFatigue =
           perclos >= 0.14 ||
           blinkStats.slowBlinkCount >= 1 ||
           blinkStats.prolongedClosureCount >= 1 ||
           peakYawn >= 0.42 ||
-          peakUpperFatigue >= 0.44;
+          peakUpperFatigue >= 0.34;
         const hasActiveNegativeFacs =
           meanFearFacs >= 0.18 || meanAngerFacs >= 0.22 || meanSadFacs >= 0.18 || peakUpperDistress >= 0.34;
         const tentativeTop = topClassOf(finalProbs);
         if (
-          LOW_CLASSES.includes(tentativeTop.key) &&
+          morphologyProne.has(tentativeTop.key) &&
           !hasRealFatigue &&
           !hasActiveNegativeFacs &&
           valenceStdDev < 0.14 &&

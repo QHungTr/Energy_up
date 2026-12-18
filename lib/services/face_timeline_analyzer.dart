@@ -35,6 +35,7 @@ class FaceRawFrame {
   final double mar;
   final double mouthCurve;
   final double headPitchDeg;
+  final double headYawDeg;
   final double headRollDeg;
   final bool hasFacs;
   final double au12Smile;
@@ -71,6 +72,7 @@ class FaceRawFrame {
     this.mar = 0.08,
     this.mouthCurve = 0.0,
     this.headPitchDeg = 6.0,
+    this.headYawDeg = 0.0,
     this.headRollDeg = 0.0,
     this.hasFacs = true,
     this.au12Smile = 0.0,
@@ -571,6 +573,9 @@ class FaceTimelineAnalyzer {
     ),
   };
 
+  static double _finite(double? v, double fallback) =>
+      (v != null && v.isFinite) ? v : fallback;
+
   static double _percentile(List<double> values, double p) {
     if (values.isEmpty) return 0.0;
     final sorted = List<double>.from(values)..sort();
@@ -635,14 +640,27 @@ class FaceTimelineAnalyzer {
     PersonalFaceBaseline? baseline,
     double? adaptiveOpenEar,
   }) {
+    final safeEar = _finite(f.ear, 0.25).clamp(0.0, 0.65);
+    final safeMar = _finite(f.mar, 0.08).clamp(0.0, 1.2);
+    final safePitch = _finite(f.headPitchDeg, 6.0).clamp(-60.0, 60.0);
+    final safeYaw = _finite(f.headYawDeg, 0.0).clamp(-75.0, 75.0);
+    final safeRoll = _finite(f.headRollDeg, 0.0).clamp(-60.0, 60.0);
+    // Perspective asymmetry damping: turning head >=14° naturally introduces apparent left/right AU asymmetry.
+    final yawAsymScale = safeYaw.abs() > 14.0
+        ? (1.0 - ((safeYaw.abs() - 14.0) / 30.0) * 0.55).clamp(0.45, 1.0)
+        : 1.0;
+    final effSmileAsym = _finite(f.smileAsymmetry, 0.0).clamp(0.0, 1.0) * yawAsymScale;
+    final effBrowAsym = _finite(f.browAsymmetry, 0.0).clamp(0.0, 1.0) * yawAsymScale;
+    final effDimpleAsym = _finite(f.dimpleAsymmetry, 0.0).clamp(0.0, 1.0) * yawAsymScale;
+
     final e = <String, double>{
-      'happy': f.cnn['happy'] ?? 0.0,
-      'sad': f.cnn['sad'] ?? 0.0,
-      'angry': f.cnn['angry'] ?? 0.0,
-      'fearful': f.cnn['fearful'] ?? 0.0,
-      'disgusted': f.cnn['disgusted'] ?? 0.0,
-      'surprised': f.cnn['surprised'] ?? 0.0,
-      'neutral': f.cnn['neutral'] ?? 0.45,
+      'happy': _finite(f.cnn['happy'], 0.0).clamp(0.0, 1.0),
+      'sad': _finite(f.cnn['sad'], 0.0).clamp(0.0, 1.0),
+      'angry': _finite(f.cnn['angry'], 0.0).clamp(0.0, 1.0),
+      'fearful': _finite(f.cnn['fearful'], 0.0).clamp(0.0, 1.0),
+      'disgusted': _finite(f.cnn['disgusted'], 0.0).clamp(0.0, 1.0),
+      'surprised': _finite(f.cnn['surprised'], 0.0).clamp(0.0, 1.0),
+      'neutral': _finite(f.cnn['neutral'], 0.45).clamp(0.0, 1.0),
     };
 
     if (baseline != null && baseline.baseCnn.isNotEmpty) {
@@ -678,8 +696,8 @@ class FaceTimelineAnalyzer {
     final au43Adj = _adjAu(f, 'au43EyeBlink', baseline);
     final lookDownAdj = _adjAu(f, 'eyeLookDown', baseline);
     final gazeAversionAdj = _adjAu(f, 'gazeAversion', baseline);
-    final browAsym = f.hasFacs ? math.max(0.0, f.browAsymmetry - 0.08) : 0.0;
-    final dimpleAsym = f.hasFacs ? math.max(0.0, f.dimpleAsymmetry - 0.08) : 0.0;
+    final browAsym = f.hasFacs ? math.max(0.0, effBrowAsym - 0.08) : 0.0;
+    final dimpleAsym = f.hasFacs ? math.max(0.0, effDimpleAsym - 0.08) : 0.0;
 
     final au12Smile = f.hasFacs
         ? math.max(0.0, f.au12Smile - (baseline?.baseFacs['au12Smile'] ?? 0.0) * 0.6)
@@ -689,17 +707,17 @@ class FaceTimelineAnalyzer {
         : 0.0;
 
     double droopyEyes = 0.0;
-    if (f.ear < droopThresh) {
-      droopyEyes = ((droopThresh - f.ear) /
+    if (safeEar < droopThresh) {
+      droopyEyes = ((droopThresh - safeEar) /
               math.max(0.045, droopThresh - refOpenEar * 0.48))
           .clamp(0.0, 1.0);
-    } else if (baseline == null && adaptiveOpenEar == null && f.ear < 0.155) {
-      droopyEyes = ((0.16 - f.ear) / 0.055).clamp(0.0, 1.0);
+    } else if (baseline == null && adaptiveOpenEar == null && safeEar < 0.155) {
+      droopyEyes = ((0.16 - safeEar) / 0.055).clamp(0.0, 1.0);
     }
 
     double yawnCue = 0.0;
-    if (f.mar > 0.46 && f.mouthCurve < 0.045) {
-      yawnCue = ((f.mar - 0.42) / 0.26).clamp(0.0, 1.0);
+    if (safeMar > 0.46 && f.mouthCurve < 0.045) {
+      yawnCue = ((safeMar - 0.42) / 0.26).clamp(0.0, 1.0);
     }
 
     final refMouthCurve = baseline?.baseMouthCurve ?? -0.015;
@@ -712,19 +730,24 @@ class FaceTimelineAnalyzer {
     }
 
     final refPitch = baseline?.basePitchDeg ?? 8.0;
-    final headSlumpCue = (f.headPitchDeg - refPitch) > 12
-        ? ((f.headPitchDeg - refPitch - 12) / 14).clamp(0.0, 1.0) * 0.40
+    final headSlumpCue = (safePitch - refPitch) > 12
+        ? ((safePitch - refPitch - 12) / 14).clamp(0.0, 1.0) * 0.40
         : 0.0;
 
-    final isLaughSquint =
-        f.hasFacs && au6Cheek >= 0.30 && au12Smile >= 0.40 && au43Adj < 0.28;
-    final eyeClosedInstant = (f.ear < blinkCloseThresh && !isLaughSquint) ||
-        (f.hasFacs && au43Adj > 0.44 && au6Cheek < 0.26);
+    final isLaughSquint = f.hasFacs &&
+        ((au6Cheek >= 0.26 && au12Smile >= 0.36) ||
+            (au6Cheek >= 0.14 && f.au7EyeSquint >= 0.18 && au12Smile >= 0.45)) &&
+        au43Adj < 0.30;
+    final eyeClosedInstant = (safeEar < blinkCloseThresh && !isLaughSquint) ||
+        (f.hasFacs && au43Adj > 0.44 && au6Cheek < 0.26 && !isLaughSquint);
 
     if (f.hasFacs && !isLaughSquint) {
-      final lidHeavy = au43Adj * 0.72 + lookDownAdj * 0.42 + headSlumpCue;
-      if (lidHeavy > 0.24) {
-        droopyEyes = math.max(droopyEyes, (lidHeavy * 1.05).clamp(0.0, 1.0));
+      final lidHeavy = au43Adj * 0.85 + lookDownAdj * 0.42 + headSlumpCue;
+      if (lidHeavy > 0.21) {
+        droopyEyes = math.max(droopyEyes, (lidHeavy * 1.12).clamp(0.0, 1.0));
+      }
+      if (au43Adj >= 0.24) {
+        droopyEyes = math.max(droopyEyes, (au43Adj * 1.9).clamp(0.0, 1.0));
       }
       if (f.au26JawOpen > 0.46 && au12Smile < 0.14 && au5Adj < 0.16) {
         yawnCue = math.max(yawnCue, 0.80);
@@ -775,12 +798,12 @@ class FaceTimelineAnalyzer {
             au20Adj * 0.55 +
             au15Adj * 0.65 +
             droopyEyes * 0.42;
-        final asymPenalty = math.max(0.0, f.smileAsymmetry - 0.24) * 0.75;
+        final asymPenalty = math.max(0.0, effSmileAsym - 0.24) * 0.75;
 
         final aiRelaxedConfirm = (e['happy']! >= 0.70 &&
                 tensionLeak < 0.14 &&
                 droopyEyes < 0.22 &&
-                f.smileAsymmetry < 0.28 &&
+                effSmileAsym < 0.28 &&
                 f.aiContempt < 0.16)
             ? (((e['happy']! - 0.60) * 1.4) +
                     (f.aiValence != null && f.aiValence! >= 0.32 ? 0.18 : 0.0))
@@ -803,7 +826,7 @@ class FaceTimelineAnalyzer {
                 upperTension >= 0.32 ||
                 (droopyEyes >= 0.38 && eyeWarmth < 0.16));
         final awkwardAsymSmile = effectiveSmile >= 0.28 &&
-            (f.smileAsymmetry >= 0.38 || f.aiContempt >= 0.26) &&
+            (effSmileAsym >= 0.38 || f.aiContempt >= 0.26) &&
             eyeWarmth < 0.16;
 
         isForcedSmile = duchenne < 0.40 ||
@@ -904,7 +927,7 @@ class FaceTimelineAnalyzer {
         ? (f.aiContempt * 1.45 + dimpleAsym * 0.95 + au14Adj * 0.55 + (f.hasFacs && f.smileAsymmetry >= 0.34 ? 0.24 : 0.0))
         : 0.0;
 
-    final tiltBoost = f.headRollDeg.abs() >= 7.5 ? math.min(0.28, (f.headRollDeg.abs() - 6.5) * 0.03) : 0.0;
+    final tiltBoost = safeRoll.abs() >= 7.5 ? math.min(0.28, (safeRoll.abs() - 6.5) * 0.03) : 0.0;
     final confusedCue = ((browAsym >= 0.14 && angerFacs < 0.45 && rawHappy < 0.30) ||
             (au18Adj >= 0.18 && (au4Adj >= 0.06 || au1Adj >= 0.06 || browAsym >= 0.08) && rawHappy < 0.28) ||
             (tiltBoost >= 0.12 && (au4Adj >= 0.08 || au1Adj >= 0.08 || au18Adj >= 0.12) && rawHappy < 0.28))
@@ -1000,7 +1023,7 @@ class FaceTimelineAnalyzer {
       au1BrowInner: au1Adj,
       au23MouthPress: au23Adj,
       au20MouthStretch: au20Adj,
-      smileAsymmetry: f.smileAsymmetry,
+      smileAsymmetry: effSmileAsym,
       duchenneScoreOverride: duchenne,
       isForcedSmileOverride: isForcedSmile,
       upperFatigue: (droopyEyes * 0.68 + yawnCue * 0.50 + headSlumpCue * 0.38).clamp(0.0, 1.0),
@@ -1282,18 +1305,20 @@ class FaceTimelineAnalyzer {
       );
     }
 
-    final ears = rawSamples.map((s) => s.ear).where((v) => v > 0.05).toList();
+    final sortedRaw = List<FaceFrameObservation>.from(rawSamples)
+      ..sort((a, b) => a.tMs.compareTo(b.tMs));
+    final ears = sortedRaw.map((s) => s.ear).where((v) => v.isFinite && v > 0.05).toList();
     final personalOpenEar = personalOpenEarOverride ??
         (ears.length >= 3 ? _percentile(ears, 0.85).clamp(0.165, 0.34) : 0.24);
 
-    final blinkStats = _analyzeBlinkDynamics(rawSamples, personalOpenEar);
+    final blinkStats = _analyzeBlinkDynamics(sortedRaw, personalOpenEar);
     final cleanSamples = <FaceFrameObservation>[];
-    for (var i = 0; i < rawSamples.length; i++) {
+    for (var i = 0; i < sortedRaw.length; i++) {
       if (!blinkStats.normalBlinkIndices.contains(i)) {
-        cleanSamples.add(rawSamples[i]);
+        cleanSamples.add(sortedRaw[i]);
       }
     }
-    final samples = cleanSamples.length >= 3 ? cleanSamples : rawSamples;
+    final samples = cleanSamples.length >= 3 ? cleanSamples : sortedRaw;
     final total = samples.length;
 
     var s1 = samples.where((s) => s.tMs < 1700).toList();
@@ -1317,13 +1342,14 @@ class FaceTimelineAnalyzer {
 
     final secDominants = <String>[];
     final secEnergies = <double>[];
+    final minBucketFrames = total >= 12 ? 2 : 1;
     for (var sec = 0; sec < 5; sec++) {
       final bucket = samples
           .where((s) =>
               s.tMs >= sec * 1000 &&
               s.tMs < (sec + 1) * 1000 + (sec == 4 ? 500 : 0))
           .toList();
-      if (bucket.isNotEmpty) {
+      if (bucket.length >= minBucketFrames) {
         secDominants.add(_topKey(_avgProbs(bucket)));
         secEnergies.add(
           bucket.fold<double>(0, (a, s) => a + _frameEnergy(s.probs)) /
@@ -1524,19 +1550,21 @@ class FaceTimelineAnalyzer {
         finalProbs['stressed'] = finalProbs['stressed']! + 0.26;
       }
 
-      // Static Morphology Guard for resting stern/wrinkled/hooded-eyelid faces
+      // Static Morphology Guard for resting stern/wrinkled/hooded-eyelid faces.
+      // Only guards the 4 morphology-prone classes so active Confused/Contempt/Disgust/Bored/Shame pass cleanly!
+      const morphologyProne = {'anxiety', 'fatigue', 'anger', 'sadness'};
       final hasRealFatigue = perclos >= 0.14 ||
           blinkStats.slowBlinkCount >= 1 ||
           blinkStats.prolongedClosureCount >= 1 ||
           peakYawn >= 0.42 ||
-          peakUpperFatigue >= 0.44;
+          peakUpperFatigue >= 0.34;
       final hasActiveNegativeFacs = meanFearFacs >= 0.18 ||
           meanAngerFacs >= 0.22 ||
           meanSadFacs >= 0.18 ||
           peakUpperDistress >= 0.34;
       final tentativeTop = _topKey(finalProbs);
       final tentativeProb = finalProbs[tentativeTop]!;
-      if (kLowClasses.contains(tentativeTop) &&
+      if (morphologyProne.contains(tentativeTop) &&
           !hasRealFatigue &&
           !hasActiveNegativeFacs &&
           valenceStdDev < 0.14 &&
