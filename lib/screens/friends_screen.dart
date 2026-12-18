@@ -15,6 +15,7 @@ import '../theme/app_theme.dart';
 import '../widgets/halo_profile_hover_card.dart';
 import '../widgets/paper_background.dart';
 import '../widgets/shared_energy_pet_card.dart';
+import '../widgets/tiktok_pet_streak_banner.dart';
 import '../widgets/user_avatar.dart';
 
 class FriendsScreen extends StatefulWidget {
@@ -265,6 +266,23 @@ class _FriendsScreenState extends State<FriendsScreen> {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(msg)));
       }
+      if (res.fed && res.pet != null) {
+        final p = res.pet!;
+        unawaited(
+          showTikTokStreakCelebrationDialog(
+            context,
+            petName: p.name,
+            streakDays: p.streakDays,
+            bestStreak: p.bestStreak,
+            xpGained: res.xpGained,
+            streakBonusXp: p.streakBonusXp,
+            nextMilestoneDays: p.nextMilestoneDays,
+            nextMilestoneBonusXp: p.nextMilestoneBonusXp,
+            fedToday: p.fedToday,
+            vi: vi,
+          ),
+        );
+      }
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -335,6 +353,23 @@ class _FriendsScreenState extends State<FriendsScreen> {
       if (msg.isNotEmpty) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(msg)));
+      }
+      if (res.fed && res.petGroup != null) {
+        final g = res.petGroup!;
+        unawaited(
+          showTikTokStreakCelebrationDialog(
+            context,
+            petName: g.name,
+            streakDays: g.streakDays,
+            bestStreak: g.bestStreak,
+            xpGained: res.xpGained,
+            streakBonusXp: g.streakBonusXp,
+            nextMilestoneDays: g.nextMilestoneDays,
+            nextMilestoneBonusXp: g.nextMilestoneBonusXp,
+            fedToday: g.fedToday,
+            vi: vi,
+          ),
+        );
       }
     } on ApiException catch (e) {
       if (!mounted) return;

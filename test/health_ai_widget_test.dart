@@ -3517,14 +3517,27 @@ void main() {
 
     expect(find.text('Streak nuôi Pet: 7 ngày'), findsOneWidget);
     expect(find.text('(Kỷ lục 10)'), findsOneWidget);
+    expect(find.text('Lửa Rực Cháy 7+'), findsOneWidget);
+    expect(find.text('⏳ Giữ lửa hôm nay!'), findsWidgets);
     expect(find.text('+25 XP'), findsOneWidget);
     expect(find.text('✓ 3ng +10 XP'), findsWidgets);
     expect(find.text('✓ 7ng +25 XP'), findsOneWidget);
     expect(find.textContaining('Còn 7 ngày liên tiếp nữa đạt mốc 14 ngày (+45 XP/ngày)'), findsOneWidget);
 
     expect(find.text('Streak nuôi Pet: 3 ngày'), findsOneWidget);
+    expect(find.text('Lửa Ấm Áp 3+'), findsOneWidget);
     expect(find.text('+10 XP'), findsOneWidget);
     expect(find.textContaining('Còn 4 ngày liên tiếp nữa đạt mốc 7 ngày (+25 XP/ngày)'), findsOneWidget);
+
+    // Tap the 7-day Streak banner -> opens TikTok-style Streak Celebration & Roadmap dialog
+    await tester.tap(find.text('Streak nuôi Pet: 7 ngày'));
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(find.text('7 NGÀY STREAK!'), findsOneWidget);
+    expect(find.text('Tuyệt vời!'), findsOneWidget);
+
+    await tester.tap(find.text('Tuyệt vời!'));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('7 NGÀY STREAK!'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

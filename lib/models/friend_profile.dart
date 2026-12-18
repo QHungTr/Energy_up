@@ -99,7 +99,9 @@ class PetNurtureResult {
   final bool fed;
   final String reason;
   final int xpGained;
+  final int streakBonusXp;
   final SharedEnergyPet? pet;
+  final GroupEnergyPet? petGroup;
   final String messageVi;
   final String messageEn;
 
@@ -108,7 +110,9 @@ class PetNurtureResult {
     required this.fed,
     required this.reason,
     required this.xpGained,
+    this.streakBonusXp = 0,
     this.pet,
+    this.petGroup,
     this.messageVi = '',
     this.messageEn = '',
   });
@@ -119,8 +123,12 @@ class PetNurtureResult {
         fed: (json['fed'] as bool?) ?? false,
         reason: (json['reason'] as String?) ?? '',
         xpGained: (json['xpGained'] as num?)?.toInt() ?? 0,
+        streakBonusXp: (json['streakBonusXp'] as num?)?.toInt() ?? 0,
         pet: json['pet'] is Map<String, dynamic>
             ? SharedEnergyPet.fromJson(json['pet'] as Map<String, dynamic>)
+            : null,
+        petGroup: json['petGroup'] is Map<String, dynamic>
+            ? GroupEnergyPet.fromJson(json['petGroup'] as Map<String, dynamic>)
             : null,
         messageVi: (json['messageVi'] as String?) ?? '',
         messageEn: (json['messageEn'] as String?) ?? '',

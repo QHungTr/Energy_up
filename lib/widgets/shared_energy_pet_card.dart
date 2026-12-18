@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/friend_profile.dart';
 import '../theme/app_theme.dart';
+import 'tiktok_pet_streak_banner.dart';
 import 'user_avatar.dart';
 
 /// Card showing the co-raised virtual Energy Pet shared with an accepted friend.
@@ -207,7 +208,8 @@ class SharedEnergyPetCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          _buildPetStreakBanner(
+          TikTokPetStreakBanner(
+            petName: pet.name,
             streakDays: pet.streakDays,
             bestStreak: pet.bestStreak,
             streakBonusXp: pet.streakBonusXp,
@@ -601,7 +603,8 @@ class GroupEnergyPetCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          _buildPetStreakBanner(
+          TikTokPetStreakBanner(
+            petName: group.name,
             streakDays: group.streakDays,
             bestStreak: group.bestStreak,
             streakBonusXp: group.streakBonusXp,
@@ -927,150 +930,4 @@ class _EnergyPetPainter extends CustomPainter {
       oldDelegate.stage != stage ||
       oldDelegate.thriving != thriving ||
       oldDelegate.accent != accent;
-}
-
-Widget _buildPetStreakBanner({
-  required int streakDays,
-  required int bestStreak,
-  required int streakBonusXp,
-  required int nextMilestoneDays,
-  required int nextMilestoneBonusXp,
-  required bool fedToday,
-  required bool vi,
-}) {
-  const milestones = <(int days, int bonus)>[
-    (3, 10),
-    (7, 25),
-    (14, 45),
-    (30, 80),
-  ];
-  final hasStreak = streakDays > 0;
-  final flameColor = streakDays >= 30
-      ? const Color(0xFF9C27B0)
-      : (streakDays >= 7
-          ? const Color(0xFFE65100)
-          : (hasStreak ? const Color(0xFFF59E0B) : AppColors.muted));
-
-  final remainingDays =
-      nextMilestoneDays > 0 ? math.max(0, nextMilestoneDays - streakDays) : 0;
-
-  return Container(
-    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: hasStreak
-            ? [
-                flameColor.withOpacity(0.11),
-                const Color(0xFFFFF8E7),
-              ]
-            : [
-                AppColors.canvas.withOpacity(0.75),
-                AppColors.paper.withOpacity(0.85),
-              ],
-      ),
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: flameColor.withOpacity(hasStreak ? 0.35 : 0.2)),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(
-              Icons.local_fire_department_rounded,
-              size: 16,
-              color: flameColor,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              vi
-                  ? 'Streak nuôi Pet: $streakDays ngày'
-                  : 'Pet Nurture Streak: $streakDays day${streakDays == 1 ? '' : 's'}',
-              style: AppText.sans(
-                size: 11.6,
-                weight: FontWeight.w800,
-                color: hasStreak ? flameColor : AppColors.textSoft,
-              ),
-            ),
-            if (bestStreak > streakDays && bestStreak > 0) ...[
-              const SizedBox(width: 6),
-              Text(
-                vi ? '(Kỷ lục $bestStreak)' : '(Best $bestStreak)',
-                style: AppText.sans(
-                  size: 10.4,
-                  weight: FontWeight.w600,
-                  color: AppColors.muted,
-                ),
-              ),
-            ],
-            const Spacer(),
-            if (streakBonusXp > 0)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: flameColor,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '+$streakBonusXp XP',
-                  style: AppText.sans(
-                    size: 10.2,
-                    weight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 5,
-          runSpacing: 5,
-          children: milestones.map((m) {
-            final reached = streakDays >= m.$1;
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: reached
-                    ? flameColor.withOpacity(0.16)
-                    : Colors.white.withOpacity(0.75),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: reached
-                      ? flameColor.withOpacity(0.55)
-                      : AppColors.muted.withOpacity(0.22),
-                ),
-              ),
-              child: Text(
-                '${reached ? '✓ ' : ''}${m.$1}${vi ? 'ng' : 'd'} +${m.$2} XP',
-                style: AppText.sans(
-                  size: 10,
-                  weight: reached ? FontWeight.w800 : FontWeight.w600,
-                  color: reached ? flameColor : AppColors.muted,
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-        const SizedBox(height: 5),
-        Text(
-          nextMilestoneDays > 0
-              ? (vi
-                  ? 'Còn $remainingDays ngày liên tiếp nữa đạt mốc $nextMilestoneDays ngày (+$nextMilestoneBonusXp XP/ngày)${fedToday ? ' · Hôm nay đã giữ streak ✓' : ''}.'
-                  : '$remainingDays more consecutive day(s) for the $nextMilestoneDays-day milestone (+$nextMilestoneBonusXp XP/day)${fedToday ? ' · Streak kept today ✓' : ''}.')
-              : (vi
-                  ? 'Đã mở khóa mốc Streak cao nhất 30+ ngày (+80 XP thưởng mỗi lần nuôi)!'
-                  : 'Unlocked top 30+ day Streak milestone (+80 bonus XP per nurture)!'),
-          style: AppText.sans(
-            size: 10.6,
-            color: AppColors.textSoft,
-            height: 1.35,
-          ),
-        ),
-      ],
-    ),
-  );
 }
