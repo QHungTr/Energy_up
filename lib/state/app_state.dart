@@ -14,6 +14,7 @@ import '../models/friend_profile.dart';
 import '../services/api_service.dart';
 import '../services/browser_notification.dart';
 import '../services/emotion_analyzer.dart';
+import '../services/face_baseline_storage.dart';
 import '../services/web_speech.dart';
 
 /// Central app store — holds user data, persists locally with shared_preferences,
@@ -350,7 +351,11 @@ class AppState extends ChangeNotifier {
     _friendLowEnergyAlertsEnabled =
         prefs.getBool(_kFriendLowEnergyAlertsEnabled) ?? true;
     _textScale = (prefs.getDouble(_kTextScale) ?? 1.0).clamp(0.85, 1.30);
-    _faceCalibrated = prefs.getBool(_kFaceCalibrated) ?? false;
+    _faceCalibrated = (prefs.getBool(_kFaceCalibrated) ?? false) ||
+        FaceBaselineStorage.hasSavedBaseline();
+    if (_faceCalibrated && prefs.getBool(_kFaceCalibrated) != true) {
+      unawaited(prefs.setBool(_kFaceCalibrated, true));
+    }
     _lastGreetingSlotKey = prefs.getString(_kLastGreetingSlotKey) ?? '';
     _rememberMe = prefs.getBool(_kRememberMe) ?? false;
     _rememberedMethod = prefs.getString(_kRememberMethod) ?? 'email';
@@ -1118,6 +1123,9 @@ class AppState extends ChangeNotifier {
   Future<void> setFaceCalibrated(bool calibrated) async {
     if (_faceCalibrated == calibrated) return;
     _faceCalibrated = calibrated;
+    if (!calibrated) {
+      FaceBaselineStorage.clearBaseline();
+    }
     await _prefs?.setBool(_kFaceCalibrated, calibrated);
     notifyListeners();
   }
@@ -1134,9 +1142,11 @@ class AppState extends ChangeNotifier {
     if (isAuthenticated && _token != null) {
       try {
         final updated = await _api.updateProfile(_token!, shareScore: enabled);
-        _user = updated;
-        await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
-        notifyListeners();
+        if (updated.id.isNotEmpty) {
+          _user = updated;
+          await _prefs?.setString(_kAuthUser, jsonEncode(_user!.toJson()));
+          notifyListeners();
+        }
       } catch (_) {}
     }
   }

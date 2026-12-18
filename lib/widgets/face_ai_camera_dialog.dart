@@ -156,6 +156,11 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
                 child: FaceAiCameraView(
                   lang: vi ? 'vi' : 'en',
                   mode: 'scan',
+                  onCalibrationStatusSync: (done) {
+                    try {
+                      context.read<AppState>().setFaceCalibrated(done);
+                    } catch (_) {}
+                  },
                   onCalibrationChanged: (done) {
                     try {
                       context.read<AppState>().setFaceCalibrated(done);
@@ -701,6 +706,11 @@ class _FaceAiCalibrationDialogState extends State<_FaceAiCalibrationDialog> {
                   lang: vi ? 'vi' : 'en',
                   mode: 'calibrate',
                   onResult: (_) {},
+                  onCalibrationStatusSync: (done) {
+                    try {
+                      context.read<AppState>().setFaceCalibrated(done);
+                    } catch (_) {}
+                  },
                   onCalibrationChanged: (done) {
                     try {
                       context.read<AppState>().setFaceCalibrated(done);

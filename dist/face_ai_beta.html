@@ -1035,6 +1035,25 @@
     }
     refreshCalibUi();
 
+    // Immediately sync existing localStorage calibration status to Flutter parent (silent initial sync)
+    try {
+      window.parent.postMessage(
+        personalBaseline
+            ? {
+                type: 'face_calibration_status',
+                calibrated: true,
+                baseEar: personalBaseline.baseEar,
+                qualityPct: personalBaseline.qualityPct || 92,
+                calibratedAt: personalBaseline.calibratedAt || Date.now(),
+              }
+            : {
+                type: 'face_calibration_status',
+                calibrated: false,
+              },
+        '*'
+      );
+    } catch (_) {}
+
     // 20 Full Scientific Human Expressions (Ekman 7 + Contempt + Compound Expressions + Valence/Arousal + Gaze/Pose)
     const CLASSES = [
       'peaceful_serene',

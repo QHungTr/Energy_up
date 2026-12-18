@@ -16,6 +16,7 @@ class FaceAiCameraView extends StatefulWidget {
   final String mode;
   final ValueChanged<FaceAiScanResult> onResult;
   final ValueChanged<bool>? onCalibrationChanged;
+  final ValueChanged<bool>? onCalibrationStatusSync;
 
   const FaceAiCameraView({
     super.key,
@@ -23,6 +24,7 @@ class FaceAiCameraView extends StatefulWidget {
     this.mode = 'scan',
     required this.onResult,
     this.onCalibrationChanged,
+    this.onCalibrationStatusSync,
   });
 
   @override
@@ -45,7 +47,7 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
 
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) {
       final el = web.HTMLIFrameElement()
-        ..src = './face_ai_beta.html?v=10&lang=$langParam&mode=$modeParam'
+        ..src = './face_ai_beta.html?v=11&lang=$langParam&mode=$modeParam'
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%'
@@ -57,6 +59,10 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
 
     _msgSub = web.window.onMessage.listen((event) {
       final raw = event.data?.dartify();
+      if (raw is Map && raw['type']?.toString() == 'face_calibration_status') {
+        widget.onCalibrationStatusSync?.call(raw['calibrated'] == true);
+        return;
+      }
       if (raw is Map && raw['type']?.toString() == 'face_calibration_saved') {
         widget.onCalibrationChanged?.call(true);
         return;

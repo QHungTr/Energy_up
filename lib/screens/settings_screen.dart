@@ -105,24 +105,31 @@ class SettingsScreen extends StatelessWidget {
                                 : null,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(l == Lang.en ? '🇬🇧' : '🇻🇳',
-                                  style: const TextStyle(fontSize: 18)),
-                              const SizedBox(width: 8),
-                              Text(
-                                l == Lang.en ? 'English' : 'Tiếng Việt',
-                                style: AppText.sans(
-                                  size: 14,
-                                  weight: active
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  color:
-                                      active ? Colors.white : AppColors.muted,
-                                ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(l == Lang.en ? '🇬🇧' : '🇻🇳',
+                                      style: const TextStyle(fontSize: 18)),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    l == Lang.en ? 'English' : 'Tiếng Việt',
+                                    style: AppText.sans(
+                                      size: 14,
+                                      weight: active
+                                          ? FontWeight.w600
+                                          : FontWeight.w400,
+                                      color:
+                                          active ? Colors.white : AppColors.muted,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),

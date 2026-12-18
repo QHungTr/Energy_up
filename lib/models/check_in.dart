@@ -61,11 +61,15 @@ String getTimeOfDay([DateTime? date]) {
   return 'Night';
 }
 
-/// Format `HH:MM` (24h) as a 12-hour clock with AM/PM.
+/// Format `HH:MM` (24h) as a 12-hour clock with AM/PM safely.
 String formatTime(String time) {
-  final parts = time.split(':');
-  final h = int.parse(parts[0]);
-  final m = int.parse(parts[1]);
+  final parts = time.trim().split(':');
+  if (parts.length < 2) return time.trim().isEmpty ? '--:--' : time.trim();
+  final h = int.tryParse(parts[0].trim());
+  final m = int.tryParse(parts[1].trim());
+  if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+    return time.trim();
+  }
   final ampm = h >= 12 ? 'PM' : 'AM';
   final hour = h % 12 == 0 ? 12 : h % 12;
   return '$hour:${m.toString().padLeft(2, '0')} $ampm';

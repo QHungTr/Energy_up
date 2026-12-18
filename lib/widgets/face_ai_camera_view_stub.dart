@@ -10,6 +10,7 @@ class FaceAiCameraView extends StatefulWidget {
   final String mode;
   final ValueChanged<FaceAiScanResult> onResult;
   final ValueChanged<bool>? onCalibrationChanged;
+  final ValueChanged<bool>? onCalibrationStatusSync;
 
   const FaceAiCameraView({
     super.key,
@@ -17,6 +18,7 @@ class FaceAiCameraView extends StatefulWidget {
     this.mode = 'scan',
     required this.onResult,
     this.onCalibrationChanged,
+    this.onCalibrationStatusSync,
   });
 
   @override

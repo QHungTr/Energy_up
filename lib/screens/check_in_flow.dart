@@ -384,9 +384,16 @@ class _EmotionStepState extends State<_EmotionStep> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(s.emotionStep.toString().toUpperCase(),
+                      Expanded(
+                        child: Text(
+                          s.emotionStep.toString().toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: AppText.sans(
-                              size: 11, weight: FontWeight.w700, color: AppColors.pink, letterSpacing: 2)),
+                              size: 11, weight: FontWeight.w700, color: AppColors.pink, letterSpacing: 1.6),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
                       GestureDetector(
                         onTap: widget.onClose,
                         child: Container(
@@ -675,8 +682,8 @@ class _EmotionStepState extends State<_EmotionStep> {
                     const SizedBox(height: 2),
                     Text(
                       vi
-                          ? '4 AI quét chuyên sâu 5 giây từ đầu đến cuối — kiểm tra biểu cảm thật, độ mệt mí mắt & phát hiện đổi nét mặt.'
-                          : '4-Model AI runs a strict 5-second timeline scan checking genuine expressions, eye fatigue, and sudden shifts.',
+                          ? 'Hội đồng 8 AI quét 20 biểu cảm trong 5 giây — kiểm tra biểu cảm thật, độ mệt mí mắt & phát hiện đổi nét mặt.'
+                          : '8-AI Ensemble scans 20 expressions over 5s checking genuine smiles, eye fatigue, and sudden shifts.',
                       style: AppText.sans(
                           size: 11.5, color: AppColors.muted, height: 1.35),
                     ),
