@@ -66003,10 +66003,10 @@ h=a2?"M\xed n\u1eb7ng (PERCLOS): "+h+"%":"Eye Fatigue (PERCLOS): "+h+"%"
 i.push(a0.DA(h,j>=18))
 j=a3.cy
 if(j>=0){h=""+j
-h=a2?"C\u01b0\u1eddi th\u1eadt (AU6): "+h+"%":"Duchenne (AU6): "+h+"%"
-i.push(a0.DA(h,j<42))}B.b.F(l,A.a([B.P,A.cl(B.av,i,B.aF,5,6)],k))}if((a2?a3.r:a3.w).length!==0){j=a2?a3.r:a3.w
+h=a2?"C\u01b0\u1eddi th\u1eadt: "+h+"%":"Smile Auth: "+h+"%"
+i.push(a0.DA(h,j<40))}B.b.F(l,A.a([B.P,A.cl(B.av,i,B.aF,5,6)],k))}if((a2?a3.r:a3.w).length!==0){j=a2?a3.r:a3.w
 B.b.F(l,A.a([B.P,A.c(j,a1,a1,a1,a1,A.i(B.F,1.45,a1,11.9,a1,B.j),a1,a1,a1)],k))}B.b.F(q,A.a([B.a8,A.G(a1,A.Z(l,B.z,a1,B.h,B.l,0,B.v),B.m,a1,a1,new A.C(o,a1,m,n,a1,a1,B.q),a1,a1,a1,B.bL,a1,a1,a1)],k))}q.push(B.U)
-o=a2?"L\u01b0u \xfd (Beta): T\u1ed5 h\u1ee3p 4 AI (AffectNet + FaceExpressionNet + Mini-Xception + 52-FACS 3D) ch\u1ea1y c\u1ee5c b\u1ed9 tr\xean thi\u1ebft b\u1ecb, kh\xf4ng l\u01b0u h\xecnh \u1ea3nh l\xean m\xe1y ch\u1ee7. H\u1ec7 th\u1ed1ng \u0111\xe1nh gi\xe1 to\xe0n b\u1ed9 5 gi\xe2y t\u1eeb \u0111\u1ea7u \u0111\u1ebfn cu\u1ed1i \u0111\u1ec3 tr\xe1nh k\u1ebft qu\u1ea3 \u1ea3o.":"Beta notice: 4-Model AI (AffectNet + FaceExpressionNet + Mini-Xception + 52-FACS 3D) runs strictly on-device without uploading frames, auditing all 5 seconds to prevent false readings."
+o=a2?"L\u01b0u \xfd (Beta): T\u1ed5 h\u1ee3p 6 AI (HSEmotion EfficientNet-MTL + MobileFaceNet-MTL Valence/Arousal + AffectNet + FaceAPI + Mini-Xception + 52-FACS 3D) ch\u1ea1y c\u1ee5c b\u1ed9 tr\xean thi\u1ebft b\u1ecb, kh\xf4ng l\u01b0u h\xecnh \u1ea3nh l\xean m\xe1y ch\u1ee7.":"Beta notice: 6-Model AI (HSEmotion EfficientNet-MTL + MobileFaceNet-MTL Valence/Arousal + AffectNet + FaceAPI + Mini-Xception + 52-FACS 3D) runs strictly on-device without uploading frames."
 q.push(A.c(o,a1,a1,a1,a1,A.i(B.t,1.4,a1,10.8,a1,B.j),a1,a1,a1))
 q=A.hl(A.Z(q,B.b0,a1,B.h,B.J,0,B.v),a1,a1,B.ac)
 o=A.hj(a1,a1,a1,a1,a1,a1,a1,a1,a1,B.t,a1,a1,B.cO,a1,new A.aQ(A.p(12),B.B),a1,a1,a1,a1,a1)
@@ -66062,7 +66062,7 @@ s===$&&A.b()
 return A.bp(A.agt(null,B.m3,s),445,1/0)}}
 A.aEp.prototype={
 $1(a){var s=A.b1H()
-s.src="./face_ai_beta.html?v=6&lang="+this.b
+s.src="./face_ai_beta.html?v=7&lang="+this.b
 s.style.border="none"
 s.style.width="100%"
 s.style.height="100%"
