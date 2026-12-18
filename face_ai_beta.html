@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EnergyUp Multi-Model AI Face Expression Recognition (Beta)</title>
+  <title>EnergyUp 4-Model 5s Strict Face Expression & Authenticity AI (Beta)</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -21,13 +21,13 @@
       flex-direction: column;
       width: 100%;
       height: 100%;
-      padding: 10px;
-      gap: 8px;
+      padding: 9px;
+      gap: 7px;
     }
     .stage {
       position: relative;
       flex: 1;
-      min-height: 230px;
+      min-height: 260px;
       border-radius: 18px;
       overflow: hidden;
       background: radial-gradient(circle at 50% 35%, #2A3330 0%, #171B1A 100%);
@@ -58,32 +58,38 @@
     }
     .hudTop {
       position: absolute;
-      top: 9px;
-      left: 10px;
-      right: 10px;
+      top: 8px;
+      left: 9px;
+      right: 9px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
       z-index: 6;
       pointer-events: none;
+      flex-wrap: wrap;
     }
     .pill {
       display: inline-flex;
       align-items: center;
       gap: 5px;
-      padding: 4px 10px;
+      padding: 3.5px 9px;
       border-radius: 999px;
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
       backdrop-filter: blur(8px);
-      background: rgba(20, 25, 23, 0.74);
+      background: rgba(20, 25, 23, 0.78);
       color: #FFFBF4;
       border: 1px solid rgba(255, 255, 255, 0.22);
+      max-width: 100%;
     }
     .pill.beta {
       background: rgba(197, 126, 99, 0.92);
       border-color: rgba(255, 241, 224, 0.55);
+    }
+    .pill.warn {
+      background: rgba(217, 119, 6, 0.92);
+      border-color: rgba(254, 243, 199, 0.65);
     }
     .dot {
       width: 7px;
@@ -91,6 +97,7 @@
       border-radius: 50%;
       background: #6BE097;
       box-shadow: 0 0 8px #6BE097;
+      flex-shrink: 0;
     }
     .dot.loading {
       background: #FFD54F;
@@ -102,18 +109,18 @@
       text-align: center;
       padding: 16px;
       color: #F6EFE2;
-      max-width: 330px;
+      max-width: 360px;
     }
     .placeholder h3 {
       margin: 6px 0 5px;
-      font-size: 15px;
+      font-size: 14.5px;
       font-weight: 700;
     }
     .placeholder p {
       margin: 0;
-      font-size: 11.8px;
+      font-size: 11.4px;
       line-height: 1.48;
-      color: rgba(255, 251, 244, 0.82);
+      color: rgba(255, 251, 244, 0.84);
     }
     .scanLine {
       display: none;
@@ -135,31 +142,77 @@
     .hudBottom {
       position: absolute;
       bottom: 8px;
-      left: 10px;
-      right: 10px;
+      left: 9px;
+      right: 9px;
       z-index: 6;
       display: none;
       flex-direction: column;
-      gap: 5px;
-      padding: 7px 10px;
+      gap: 4.5px;
+      padding: 7px 9px;
       border-radius: 12px;
-      background: rgba(18, 23, 21, 0.78);
+      background: rgba(16, 21, 19, 0.82);
       backdrop-filter: blur(8px);
       border: 1px solid rgba(255, 255, 255, 0.18);
       color: #FFFBF4;
       pointer-events: none;
     }
     .livePrimary {
-      font-size: 11.8px;
+      font-size: 11.4px;
       font-weight: 700;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
+      gap: 6px;
+    }
+    .bioTelemetry {
+      font-size: 9.6px;
+      color: rgba(255, 251, 244, 0.82);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .bioTag {
+      padding: 1.5px 6px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      font-weight: 600;
+    }
+    .bioTag.alert {
+      background: rgba(239, 108, 0, 0.38);
+      color: #FFE0B2;
+      border: 1px solid rgba(255, 183, 77, 0.5);
+    }
+    .phaseRow {
+      display: none;
+      gap: 5px;
+      align-items: stretch;
+    }
+    .phaseChip {
+      flex: 1;
+      min-width: 0;
+      padding: 3px 5px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      font-size: 9.4px;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .phaseChip.active {
+      border-color: #FFD54F;
+      background: rgba(255, 213, 79, 0.18);
+    }
+    .phaseChip.done {
+      border-color: rgba(126, 240, 169, 0.55);
+      background: rgba(126, 240, 169, 0.12);
     }
     .spectrumRow {
       display: flex;
-      gap: 6px;
+      gap: 5px;
       align-items: center;
       flex-wrap: nowrap;
       overflow: hidden;
@@ -169,8 +222,8 @@
       min-width: 0;
       background: rgba(255, 255, 255, 0.08);
       border-radius: 6px;
-      padding: 3px 6px;
-      font-size: 10px;
+      padding: 2.5px 5.5px;
+      font-size: 9.7px;
     }
     .specTop {
       display: flex;
@@ -201,19 +254,18 @@
       border-radius: 99px;
       background: rgba(255, 255, 255, 0.18);
       overflow: hidden;
-      margin-top: 2px;
     }
     .countdownBarFill {
       height: 100%;
       width: 0%;
       border-radius: 99px;
-      background: linear-gradient(90deg, #7EF0A9, #FFD54F);
-      transition: width 0.12s linear;
+      background: linear-gradient(90deg, #7EF0A9, #FFD54F, #FF8A65);
+      transition: width 0.10s linear;
     }
     .controls {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 7px;
       align-items: center;
       justify-content: center;
     }
@@ -221,8 +273,8 @@
       appearance: none;
       border: none;
       border-radius: 12px;
-      padding: 9.5px 13px;
-      font-size: 12.3px;
+      padding: 9px 12px;
+      font-size: 12.1px;
       font-weight: 700;
       cursor: pointer;
       display: inline-flex;
@@ -235,14 +287,14 @@
     button:disabled { opacity: 0.52; cursor: not-allowed; }
     .btnPrimary {
       flex: 1;
-      min-width: 165px;
+      min-width: 175px;
       background: linear-gradient(135deg, #5E9E72, #46835B);
       color: #fff;
       box-shadow: 0 4px 12px rgba(94, 158, 114, 0.3);
     }
     .btnScan {
       flex: 1;
-      min-width: 165px;
+      min-width: 175px;
       background: linear-gradient(135deg, #C57E63, #D89478);
       color: #fff;
       box-shadow: 0 4px 12px rgba(197, 126, 99, 0.32);
@@ -259,7 +311,7 @@
       background: rgba(197, 126, 99, 0.14);
       border: 1px solid rgba(197, 126, 99, 0.35);
       color: #9A4D35;
-      font-size: 11.3px;
+      font-size: 11.2px;
       line-height: 1.42;
       text-align: center;
     }
@@ -275,26 +327,32 @@
       <div class="scanLine" id="scanLine"></div>
 
       <div class="hudTop">
-        <span class="pill beta">AI FACE RECOGNITION · BETA</span>
+        <span class="pill beta">AI FACE · 5s STRICT</span>
         <span class="pill" id="enginePill">
           <span class="dot loading" id="engineDot"></span>
-          <span id="engineText">Đang nạp Multi-AI...</span>
+          <span id="engineText">Đang nạp 4 AI...</span>
         </span>
       </div>
 
       <div class="placeholder" id="placeholder">
-        <div style="font-size:32px;">📷</div>
-        <h3 id="phTitle">Quét biểu cảm khuôn mặt đa mô hình (Beta)</h3>
-        <p id="phDesc">Kết hợp mạng nơ-ron CNN (FaceExpressionNet + Mini-Xception) và 52 cơ mặt FACS + 68 điểm sinh trắc học ngay trên thiết bị.</p>
+        <div style="font-size:30px;">📷</div>
+        <h3 id="phTitle">Quét biểu cảm chuyên sâu 5 giây (4 AI · Beta)</h3>
+        <p id="phDesc">Kết hợp FaceExpressionNet + Mini-Xception + AffectNet CNN + 52 cơ mặt FACS & 478 điểm 3D. Đánh giá khắt khe toàn bộ 5 giây từ đầu đến cuối để phân biệt biểu cảm thật với cười gượng hoặc cố tình đổi nét mặt.</p>
       </div>
 
       <div class="hudBottom" id="hudBottom">
         <div class="livePrimary">
           <span id="liveMainText">Đang căn chỉnh khuôn mặt...</span>
-          <span id="liveSubScore" style="font-size:10.5px; opacity:0.86;"></span>
+          <span id="liveSubScore" style="font-size:10.3px; opacity:0.9;"></span>
         </div>
+        <div class="bioTelemetry" id="bioTelemetry"></div>
         <div class="countdownBarWrap" id="countdownBarWrap">
           <div class="countdownBarFill" id="countdownBarFill"></div>
+        </div>
+        <div class="phaseRow" id="phaseRow">
+          <div class="phaseChip" id="phaseChip0">Đầu 0–1.7s</div>
+          <div class="phaseChip" id="phaseChip1">Giữa 1.7–3.4s</div>
+          <div class="phaseChip" id="phaseChip2">Cuối 3.4–5.0s</div>
         </div>
         <div class="spectrumRow" id="spectrumRow"></div>
       </div>
@@ -303,34 +361,44 @@
     <div class="errBox" id="errBox"></div>
 
     <div class="controls">
-      <button class="btnPrimary" id="btnStart">📷 Bật Camera (Tự quét 3s)</button>
-      <button class="btnScan" id="btnScan" style="display:none;">🔄 Quét lại (3s)</button>
+      <button class="btnPrimary" id="btnStart">📷 Bật Camera (Tự quét sâu 5s)</button>
+      <button class="btnScan" id="btnScan" style="display:none;">🔄 Quét lại (5s)</button>
       <button class="btnGhost" id="btnUpload">🖼 Tải ảnh mặt</button>
       <input type="file" id="fileInput" accept="image/*" />
     </div>
   </div>
 
-  <!-- Offscreen normalized canvas for lighting/gamma stabilization -->
+  <!-- Offscreen canvases for adaptive lighting normalization & CNN crops -->
   <canvas id="normCanvas" width="480" height="360" style="display:none;"></canvas>
   <canvas id="cropCanvas" width="64" height="64" style="display:none;"></canvas>
+  <canvas id="affectCanvas" width="224" height="224" style="display:none;"></canvas>
 
   <script type="module">
     const params = new URLSearchParams(window.location.search);
     const lang = params.get('lang') === 'en' ? 'en' : 'vi';
     const vi = lang !== 'en';
+    const SCAN_DURATION_MS = 5000;
 
     const video = document.getElementById('video');
     const photoPreview = document.getElementById('photoPreview');
     const overlay = document.getElementById('overlay');
     const normCanvas = document.getElementById('normCanvas');
     const cropCanvas = document.getElementById('cropCanvas');
+    const affectCanvas = document.getElementById('affectCanvas');
     const placeholder = document.getElementById('placeholder');
     const scanLine = document.getElementById('scanLine');
     const hudBottom = document.getElementById('hudBottom');
     const liveMainText = document.getElementById('liveMainText');
     const liveSubScore = document.getElementById('liveSubScore');
+    const bioTelemetry = document.getElementById('bioTelemetry');
     const countdownBarWrap = document.getElementById('countdownBarWrap');
     const countdownBarFill = document.getElementById('countdownBarFill');
+    const phaseRow = document.getElementById('phaseRow');
+    const phaseChips = [
+      document.getElementById('phaseChip0'),
+      document.getElementById('phaseChip1'),
+      document.getElementById('phaseChip2'),
+    ];
     const spectrumRow = document.getElementById('spectrumRow');
     const engineDot = document.getElementById('engineDot');
     const engineText = document.getElementById('engineText');
@@ -341,91 +409,128 @@
     const fileInput = document.getElementById('fileInput');
 
     if (!vi) {
-      document.getElementById('phTitle').textContent = 'Multi-Model Face Expression AI (Beta)';
-      document.getElementById('phDesc').textContent = 'Fuses Deep CNNs (FaceExpressionNet + Mini-Xception), 68-point EAR/MAR biometrics, and 52 FACS facial muscles locally on-device.';
-      engineText.textContent = 'Loading Multi-AI...';
-      btnStart.textContent = '📷 Start Camera (Auto-Scan 3s)';
-      btnScan.textContent = '🔄 Rescan (3s)';
+      document.getElementById('phTitle').textContent = '5-Second Strict Multi-AI Face Scan (Beta)';
+      document.getElementById('phDesc').textContent = 'Fuses FaceExpressionNet + Mini-Xception + AffectNet CNN + 52 FACS & 478 3D Landmarks. Evaluates every frame from 0s to 5s to distinguish genuine emotions from forced smiles or late expression changes.';
+      engineText.textContent = 'Loading 4 AIs...';
+      btnStart.textContent = '📷 Start Camera (5s Auto-Scan)';
+      btnScan.textContent = '🔄 Rescan (5s)';
       btnUpload.textContent = '🖼 Upload Face Photo';
+      phaseChips[0].textContent = 'Early 0–1.7s';
+      phaseChips[1].textContent = 'Mid 1.7–3.4s';
+      phaseChips[2].textContent = 'Late 3.4–5.0s';
     }
 
-    // Active AI Engines state
+    // Active AI Engines state (4 independent vision libraries/models on-device)
     let faceapi = null;
     let faceApiReady = false;
     let ssdReady = false;
-    let xceptionModel = null; // @vladmandic/human Oarriaga mini-Xception FER2013 CNN
+    let xceptionModel = null;     // CNN #2: Oarriaga mini-Xception FER2013 (64x64 grayscale)
+    let affectNetModel = null;    // CNN #3: AffectNet-MobileNet (224x224 RGB in-the-wild)
     let mpVision = null;
-    let mpVideoLandmarker = null;
+    let mpVideoLandmarker = null; // 3D Mesh #4: Google MediaPipe 478-Mesh + 52 FACS + Head Pose
     let mpImageLandmarker = null;
     let modelsInitPromise = null;
 
     let stream = null;
     let rafId = null;
     let scanTimerId = null;
+    let scanStartTs = 0;
     let scanRemainingSec = 0;
     let inferBusy = false;
     let scanning = false;
-    let scanVectors = [];
+    let scanSamples = []; // Full 5s timestamped forensic samples
     let emaProbs = null;
     let latestOverlay = null;
+    let frameCounter = 0;
+    let cachedAffectNet = null;
+    let lastAffectNetDurationMs = 0;
 
-    // 8 target human emotion/energy classes mapped to Hawkins Consciousness Scale
-    const CLASSES = ['joy', 'warm_smile', 'surprise_clarity', 'calm_neutral', 'fatigue', 'sadness', 'anxiety', 'anger'];
+    // 9 nuanced human emotion/energy classes mapped cleanly to Hawkins Consciousness Scale
+    const CLASSES = [
+      'joy',
+      'warm_smile',
+      'surprise_clarity',
+      'calm_neutral',
+      'anger',
+      'stressed',
+      'anxiety',
+      'sadness',
+      'fatigue',
+    ];
+    const LOW_CLASSES = ['anger', 'stressed', 'anxiety', 'sadness', 'fatigue'];
+    const POS_CLASSES = ['joy', 'warm_smile', 'surprise_clarity'];
 
     const CLASS_META = {
       joy: {
         emotionKey: 'Joy',
         score: 540,
+        valence: 0.95,
         emoji: '☀️',
         shortVi: 'Vui vẻ',
         shortEn: 'Joy',
-        labelVi: 'Cười rạng rỡ · Niềm vui',
-        labelEn: 'Radiant Smile · Joy',
+        labelVi: 'Cười rạng rỡ chân thực · Niềm vui',
+        labelEn: 'Genuine Radiant Smile · Joy',
         color: '#FFD54F',
       },
       warm_smile: {
-        emotionKey: 'Love',
-        score: 500,
-        emoji: '💗',
-        shortVi: 'Ấm áp',
+        emotionKey: 'Content',
+        score: 360,
+        valence: 0.62,
+        emoji: '😊',
+        shortVi: 'Thư thái',
         shortEn: 'Warmth',
-        labelVi: 'Mỉm cười dịu dàng · Thư thái',
-        labelEn: 'Gentle Warm Smile · Content',
+        labelVi: 'Mỉm cười tự nhiên · Hài lòng',
+        labelEn: 'Natural Warm Smile · Content',
         color: '#F48FB1',
       },
       surprise_clarity: {
         emotionKey: 'Clarity',
         score: 400,
+        valence: 0.45,
         emoji: '✨',
         shortVi: 'Tỉnh táo',
         shortEn: 'Alert',
-        labelVi: 'Tỉnh táo / Ngạc nhiên tích cực',
-        labelEn: 'Alert & Surprised · Clarity',
+        labelVi: 'Tỉnh táo · Sáng suốt',
+        labelEn: 'Alert & Clear · Clarity',
         color: '#80DEEA',
       },
       calm_neutral: {
         emotionKey: 'Neutral',
         score: 250,
+        valence: 0.12,
         emoji: '😌',
         shortVi: 'Bình thản',
-        shortEn: 'Calm',
+        shortEn: 'Neutral',
         labelVi: 'Nét mặt bình thản · Ổn định',
         labelEn: 'Calm & Balanced · Neutral',
         color: '#81C784',
       },
       anger: {
         emotionKey: 'Frustration',
-        score: 150,
+        score: 155,
+        valence: -0.68,
         emoji: '😤',
-        shortVi: 'Căng/Bực',
-        shortEn: 'Tense/Angry',
+        shortVi: 'Bực bội',
+        shortEn: 'Frustrated',
         labelVi: 'Cau mày căng thẳng · Bực bội',
         labelEn: 'Furrowed Brow · Frustration',
         color: '#EF9A9A',
       },
+      stressed: {
+        emotionKey: 'Stressed',
+        score: 105,
+        valence: -0.62,
+        emoji: '😣',
+        shortVi: 'Căng thẳng',
+        shortEn: 'Stressed',
+        labelVi: 'Cơ mặt gồng căng · Căng thẳng',
+        labelEn: 'Facial Tension · Stressed',
+        color: '#FFAB91',
+      },
       anxiety: {
         emotionKey: 'Anxiety',
-        score: 100,
+        score: 110,
+        valence: -0.72,
         emoji: '😰',
         shortVi: 'Lo âu',
         shortEn: 'Anxious',
@@ -436,6 +541,7 @@
       sadness: {
         emotionKey: 'Grief',
         score: 75,
+        valence: -0.85,
         emoji: '😢',
         shortVi: 'Trầm buồn',
         shortEn: 'Sad',
@@ -444,8 +550,9 @@
         color: '#9FA8DA',
       },
       fatigue: {
-        emotionKey: 'Apathy',
-        score: 50,
+        emotionKey: 'Fatigue',
+        score: 60,
+        valence: -0.78,
         emoji: '😮‍💨',
         shortVi: 'Mệt mỏi',
         shortEn: 'Fatigued',
@@ -454,6 +561,8 @@
         color: '#BCAAA4',
       },
     };
+
+    const clamp01 = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0));
 
     function showError(msg) {
       errBox.textContent = msg;
@@ -471,6 +580,7 @@
       scanning = false;
       scanLine.classList.remove('active');
       countdownBarWrap.style.display = 'none';
+      phaseRow.style.display = 'none';
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = null;
@@ -484,34 +594,34 @@
 
     function updateEngineBadge() {
       const active = [];
-      if (faceApiReady) active.push('FaceAPI-CNN');
-      if (xceptionModel) active.push('Xception-FER');
+      if (faceApiReady) active.push('FaceAPI');
+      if (xceptionModel) active.push('Xception');
+      if (affectNetModel) active.push('AffectNet');
       if (mpVideoLandmarker || mpImageLandmarker) active.push('FACS-52');
       engineDot.classList.remove('loading');
       if (active.length >= 2) {
-        engineText.textContent = vi
-          ? `${active.length} AI (${active.join(' + ')})`
-          : `${active.length} AI (${active.join(' + ')})`;
+        engineText.textContent = `${active.length} AI (${active.join('+')})`;
       } else if (active.length === 1) {
         engineText.textContent = active[0];
       } else {
-        engineText.textContent = vi ? 'Local Vision (Beta)' : 'Local Vision (Beta)';
+        engineText.textContent = 'Local Vision (Beta)';
       }
     }
 
-    // Load all 3 AI expression libraries concurrently on startup so models are warm!
+    // Load all 4 independent AI expression libraries/models concurrently on startup
     function ensureModelsLoaded() {
       if (modelsInitPromise) return modelsInitPromise;
       modelsInitPromise = (async () => {
         const FACEAPI_JS = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/dist/face-api.esm.js';
         const FACEAPI_MODELS = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.14/model';
         const XCEPTION_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/human@3.3.6/models/emotion.json';
+        const AFFECTNET_URL = 'https://cdn.jsdelivr.net/gh/vladmandic/human-models/models/affectnet-mobilenet.json';
         const MP_JS = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
         const MP_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
         const MP_TASK = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
         // Group A: @vladmandic/face-api (TinyFaceDetector + 68-Landmark CNN + FaceExpressionNet CNN)
-        //          + Oarriaga mini-Xception FER CNN loaded onto the shared faceapi.tf WebGL engine!
+        //          + Oarriaga mini-Xception FER2013 + AffectNet-MobileNet (224x224 RGB) on shared TF WebGL!
         const loadTfModels = (async () => {
           try {
             faceapi = await import(FACEAPI_JS);
@@ -526,11 +636,15 @@
             faceApiReady = true;
             updateEngineBadge();
 
-            // Load secondary high-accuracy SsdMobilenetv1 & Oarriaga mini-Xception CNN in parallel
+            // Load secondary CNNs in parallel without blocking initial readiness
             await Promise.allSettled([
               faceapi.nets.ssdMobilenetv1.loadFromUri(FACEAPI_MODELS).then(() => { ssdReady = true; }),
               faceapi.tf.loadGraphModel(XCEPTION_URL).then((m) => {
                 xceptionModel = m;
+                updateEngineBadge();
+              }),
+              faceapi.tf.loadGraphModel(AFFECTNET_URL).then((m) => {
+                affectNetModel = m;
                 updateEngineBadge();
               }),
             ]);
@@ -539,7 +653,7 @@
           }
         })();
 
-        // Group B: Google MediaPipe 478-Point 3D Mesh + 52 ARKit/FACS Blendshapes
+        // Group B: Google MediaPipe 478-Point 3D Mesh + 52 ARKit/FACS Blendshapes + Transformation Matrix
         const loadMediaPipe = (async () => {
           try {
             mpVision = await import(MP_JS);
@@ -547,6 +661,7 @@
             mpVideoLandmarker = await mpVision.FaceLandmarker.createFromOptions(fileset, {
               baseOptions: { modelAssetPath: MP_TASK, delegate: 'GPU' },
               outputFaceBlendshapes: true,
+              outputFacialTransformationMatrixes: true,
               runningMode: 'VIDEO',
               numFaces: 1,
             });
@@ -558,7 +673,7 @@
 
         await Promise.race([
           Promise.allSettled([loadTfModels, loadMediaPipe]),
-          new Promise(r => setTimeout(r, 9500)),
+          new Promise(r => setTimeout(r, 11000)),
         ]);
         updateEngineBadge();
       })();
@@ -582,7 +697,6 @@
       ctx.filter = 'none';
       ctx.drawImage(sourceEl, 0, 0, targetW, targetH);
 
-      // Sample center region luminance to apply gentle brightness/contrast boost if dark
       const cx = Math.floor(targetW * 0.25), cy = Math.floor(targetH * 0.2);
       const cw = Math.floor(targetW * 0.5), ch = Math.floor(targetH * 0.6);
       const img = ctx.getImageData(cx, cy, cw, ch).data;
@@ -607,8 +721,8 @@
       return normCanvas;
     }
 
-    // Run Oarriaga mini-Xception FER CNN ([1, 64, 64, 1] grayscale in [-1, +1])
-    // Labels order verified from @vladmandic/human: ['angry','disgust','fear','happy','sad','surprise','neutral']
+    // CNN #2: Oarriaga mini-Xception FER2013 ([1, 64, 64, 1] grayscale in [-1, +1])
+    // Verified labels: ['angry','disgust','fear','happy','sad','surprise','neutral']
     async function inferXceptionOnBox(canvasEl, box) {
       if (!xceptionModel || !faceapi || !faceapi.tf) return null;
       const tf = faceapi.tf;
@@ -653,48 +767,125 @@
       }
     }
 
+    // CNN #3: AffectNet-MobileNet ([1, 224, 224, 3] RGB - [103.939, 116.779, 123.68])
+    // Exact verified order from vladmandic/human/src/gear/emotion.ts:
+    // ['angry', 'disgust', 'fear', 'happy', 'neutral', 'sad', 'surprise']
+    async function inferAffectNetOnBox(canvasEl, box) {
+      if (!affectNetModel || !faceapi || !faceapi.tf) return null;
+      const tf = faceapi.tf;
+      const t0 = performance.now();
+      const actx = affectCanvas.getContext('2d', { willReadFrequently: true });
+      const pad = Math.min(box.width, box.height) * 0.10;
+      const sx = Math.max(0, box.x - pad);
+      const sy = Math.max(0, box.y - pad);
+      const sw = Math.min(canvasEl.width - sx, box.width + pad * 2);
+      const sh = Math.min(canvasEl.height - sy, box.height + pad * 2);
+      actx.drawImage(canvasEl, sx, sy, sw, sh, 0, 0, 224, 224);
+
+      const pixels = actx.getImageData(0, 0, 224, 224).data;
+      const rgbNorm = new Float32Array(224 * 224 * 3);
+      for (let i = 0, j = 0; i < pixels.length; i += 4, j += 3) {
+        rgbNorm[j]     = pixels[i]     - 103.939;
+        rgbNorm[j + 1] = pixels[i + 1] - 116.779;
+        rgbNorm[j + 2] = pixels[i + 2] - 123.680;
+      }
+
+      let inputTensor = null;
+      let outTensor = null;
+      try {
+        inputTensor = tf.tensor4d(rgbNorm, [1, 224, 224, 3]);
+        outTensor = affectNetModel.execute(inputTensor);
+        const arr = await outTensor.data();
+        lastAffectNetDurationMs = performance.now() - t0;
+        return {
+          angry: arr[0] || 0,
+          disgusted: arr[1] || 0,
+          fearful: arr[2] || 0,
+          happy: arr[3] || 0,
+          neutral: arr[4] || 0,
+          sad: arr[5] || 0,
+          surprised: arr[6] || 0,
+        };
+      } catch (_) {
+        return null;
+      } finally {
+        if (inputTensor) try { inputTensor.dispose(); } catch (_) {}
+        if (outTensor) {
+          if (Array.isArray(outTensor)) outTensor.forEach(t => { try { t.dispose(); } catch (_) {} });
+          else try { outTensor.dispose(); } catch (_) {}
+        }
+      }
+    }
+
     function dist(a, b) {
       return Math.hypot(a.x - b.x, a.y - b.y);
     }
 
-    // Extract 68-point facial biometrics: Eye Aspect Ratio (EAR), Mouth Aspect Ratio (MAR),
-    // Mouth Corner Curvature (frown vs smile), and Inner-Brow Furrow Compression.
+    // 68-point facial biometrics: EAR, MAR, mouth corner curvature, inner-brow compression
     function extract68Biometrics(positions) {
       if (!positions || positions.length < 68) return null;
       const p = positions;
-      // Left eye: 36..41, Right eye: 42..47
       const earL = (dist(p[37], p[41]) + dist(p[38], p[40])) / Math.max(1e-4, 2 * dist(p[36], p[39]));
       const earR = (dist(p[43], p[47]) + dist(p[44], p[46])) / Math.max(1e-4, 2 * dist(p[42], p[45]));
       const ear = (earL + earR) / 2;
 
-      // Inner mouth: 60..67, Outer corners: 48 (left), 54 (right)
       const mouthW = Math.max(1e-4, dist(p[48], p[54]));
       const mar = (dist(p[61], p[67]) + dist(p[62], p[66]) + dist(p[63], p[65])) / (3 * mouthW);
 
-      // Mouth corner curvature: positive when corners lift above lip center (smile),
-      // negative when corners droop below lip center (sad/frown).
-      // Note: image Y increases downward, so centerY - cornerAvgY > 0 means corners are higher!
       const cornerAvgY = (p[48].y + p[54].y) / 2;
       const centerLipY = (p[51].y + p[57].y + p[62].y + p[66].y) / 4;
       const mouthCurve = (centerLipY - cornerAvgY) / mouthW;
 
-      // Inter-ocular scale & inner-brow distance (21..22) + brow-to-eye height
+      // Check smile asymmetry from left/right corner elevation
+      const leftLift = (centerLipY - p[48].y) / mouthW;
+      const rightLift = (centerLipY - p[54].y) / mouthW;
+      const cornerAsym = Math.abs(leftLift - rightLift);
+
       const interEye = Math.max(1e-4, dist(p[39], p[42]));
       const innerBrowRatio = dist(p[21], p[22]) / interEye;
       const browEyeL = (p[37].y - p[19].y) / interEye;
       const browEyeR = (p[44].y - p[24].y) / interEye;
       const browHeight = (browEyeL + browEyeR) / 2;
 
-      return { ear, mar, mouthCurve, innerBrowRatio, browHeight };
+      return { ear, mar, mouthCurve, cornerAsym, innerBrowRatio, browHeight };
     }
 
-    // Extract 52 ARKit / FACS Action Units distribution from MediaPipe Blendshapes
+    // MediaPipe 478-point 3D Landmarks: exact aspect-corrected EAR, MAR, mouth curve & 3D head pose
+    function extractMp3DBiometrics(mpPts, w, h) {
+      if (!mpPts || mpPts.length < 455) return null;
+      const pt = (idx) => ({ x: mpPts[idx].x * w, y: mpPts[idx].y * h, z: mpPts[idx].z * w });
+      const d2 = (i, j) => dist(pt(i), pt(j));
+
+      const earL = (d2(160, 144) + d2(159, 145) + d2(158, 153)) / Math.max(1e-4, 3 * d2(33, 133));
+      const earR = (d2(385, 380) + d2(386, 374) + d2(387, 373)) / Math.max(1e-4, 3 * d2(362, 263));
+      const ear = (earL + earR) / 2;
+
+      const mouthW = Math.max(1e-4, d2(61, 291));
+      const mar = d2(13, 14) / mouthW;
+      const p61 = pt(61), p291 = pt(291), p13 = pt(13), p14 = pt(14);
+      const centerLipY = (p13.y + p14.y) / 2;
+      const mouthCurve = (centerLipY - (p61.y + p291.y) / 2) / mouthW;
+
+      // 3D Head Pose from forehead (10), chin (152), left cheek (234), right cheek (454)
+      const forehead = mpPts[10], chin = mpPts[152], leftFace = mpPts[234], rightFace = mpPts[454];
+      const pitchDeg = Math.atan2(chin.z - forehead.z, Math.max(1e-4, chin.y - forehead.y)) * 180 / Math.PI;
+      const yawDeg = Math.atan2(rightFace.z - leftFace.z, Math.max(1e-4, rightFace.x - leftFace.x)) * 180 / Math.PI;
+      const rollDeg = Math.atan2(pt(263).y - pt(33).y, Math.max(1e-4, pt(263).x - pt(33).x)) * 180 / Math.PI;
+
+      return { ear, mar, mouthCurve, pitchDeg, yawDeg, rollDeg };
+    }
+
+    // 52 ARKit / FACS Action Units including Duchenne authenticity & asymmetry signals
     function extractFacsSignals(categories) {
       if (!categories || !categories.length) return null;
       const m = {};
       for (const c of categories) m[c.categoryName] = c.score || 0;
 
-      const au12Smile = ((m.mouthSmileLeft || 0) + (m.mouthSmileRight || 0)) / 2;
+      const au12L = m.mouthSmileLeft || 0;
+      const au12R = m.mouthSmileRight || 0;
+      const au12Smile = (au12L + au12R) / 2;
+      const smileAsym = Math.abs(au12L - au12R) / Math.max(0.18, au12Smile);
+
       const au6Cheek = ((m.cheekSquintLeft || 0) + (m.cheekSquintRight || 0)) / 2;
       const au15Frown = ((m.mouthFrownLeft || 0) + (m.mouthFrownRight || 0)) / 2;
       const au17Chin = m.mouthShrugLower || 0;
@@ -704,6 +895,7 @@
       const au5EyeWide = ((m.eyeWideLeft || 0) + (m.eyeWideRight || 0)) / 2;
       const au7EyeSquint = ((m.eyeSquintLeft || 0) + (m.eyeSquintRight || 0)) / 2;
       const au9NoseSneer = ((m.noseSneerLeft || 0) + (m.noseSneerRight || 0)) / 2;
+      const au14Dimple = ((m.mouthDimpleLeft || 0) + (m.mouthDimpleRight || 0)) / 2;
       const au20MouthStretch = ((m.mouthStretchLeft || 0) + (m.mouthStretchRight || 0)) / 2;
       const au23MouthPress = ((m.mouthPressLeft || 0) + (m.mouthPressRight || 0)) / 2;
       const au26JawOpen = m.jawOpen || 0;
@@ -711,132 +903,613 @@
       const eyeLookDown = ((m.eyeLookDownLeft || 0) + (m.eyeLookDownRight || 0)) / 2;
 
       return {
-        au12Smile, au6Cheek, au15Frown, au17Chin, au4BrowDown,
+        au12Smile, smileAsym, au6Cheek, au15Frown, au17Chin, au4BrowDown,
         au1BrowInner, au2BrowOuter, au5EyeWide, au7EyeSquint,
-        au9NoseSneer, au20MouthStretch, au23MouthPress, au26JawOpen,
+        au9NoseSneer, au14Dimple, au20MouthStretch, au23MouthPress, au26JawOpen,
         au43EyeBlink, eyeLookDown,
       };
     }
 
-    // Core Multi-Model Ensemble Fusion: combines CNN #1 (FaceExpressionNet) +
-    // CNN #2 (Oarriaga Mini-Xception) + 52 FACS Action Units + 68-Landmark EAR/MAR Biometrics
-    function fuseMultiModelSignals({ cnn1, cnn2, facs, bio }) {
-      // 1. Blend 7 Ekman probabilities from the two independent Deep CNNs
+    // Core 4-Engine Per-Frame Fusion with Strict Duchenne & Involuntary Biomarker Verification
+    function fuseMultiModelSignals({ cnn1, cnn2, cnn3, facs, bio, mpBio }) {
+      // 1. Weighted blend of up to 3 independent Deep CNNs:
+      //    AffectNet-MobileNet (in-the-wild accuracy) + FaceExpressionNet + Oarriaga Mini-Xception
+      const cnnSources = [];
+      if (cnn3) cnnSources.push({ w: 0.44, d: cnn3 }); // AffectNet-MobileNet highest real-world accuracy
+      if (cnn1) cnnSources.push({ w: 0.34, d: cnn1 }); // FaceExpressionNet
+      if (cnn2) cnnSources.push({ w: 0.22, d: cnn2 }); // Oarriaga Mini-Xception
+
       let e = { happy: 0, sad: 0, angry: 0, fearful: 0, disgusted: 0, surprised: 0, neutral: 0 };
-      if (cnn1 && cnn2) {
+      if (cnnSources.length > 0) {
+        const wSum = cnnSources.reduce((acc, s) => acc + s.w, 0);
         for (const k of Object.keys(e)) {
-          e[k] = (cnn1[k] || 0) * 0.56 + (cnn2[k] || 0) * 0.44;
+          e[k] = cnnSources.reduce((acc, s) => acc + (s.d[k] || 0) * (s.w / wSum), 0);
         }
-      } else if (cnn1) {
-        for (const k of Object.keys(e)) e[k] = cnn1[k] || 0;
-      } else if (cnn2) {
-        for (const k of Object.keys(e)) e[k] = cnn2[k] || 0;
       } else {
         e.neutral = 0.45;
       }
 
-      const smileFacs = facs ? (facs.au12Smile * 1.15 + facs.au6Cheek * 0.50) : 0;
-      const sadFacs = facs ? (facs.au15Frown * 1.45 + facs.au1BrowInner * 0.55 + facs.au17Chin * 0.35 - facs.au12Smile * 0.6) : 0;
-      const angerFacs = facs ? (facs.au4BrowDown * 1.40 + facs.au23MouthPress * 0.55 + facs.au9NoseSneer * 0.50 + facs.au7EyeSquint * 0.25) : 0;
-      const fearFacs = facs ? (facs.au1BrowInner * 0.85 + facs.au5EyeWide * 0.95 + facs.au20MouthStretch * 0.55) : 0;
-      const surpFacs = facs ? (facs.au2BrowOuter * 0.90 + facs.au5EyeWide * 0.85 + facs.au26JawOpen * 0.70) : 0;
+      // Compute cross-CNN agreement (0..1)
+      let modelAgreement = 0.78;
+      if (cnnSources.length >= 2) {
+        let l1DiffSum = 0;
+        let pairCnt = 0;
+        for (let i = 0; i < cnnSources.length; i++) {
+          for (let j = i + 1; j < cnnSources.length; j++) {
+            let diff = 0;
+            for (const k of Object.keys(e)) {
+              diff += Math.abs((cnnSources[i].d[k] || 0) - (cnnSources[j].d[k] || 0));
+            }
+            l1DiffSum += diff / 2;
+            pairCnt++;
+          }
+        }
+        modelAgreement = clamp01(1 - (l1DiffSum / Math.max(1, pairCnt)));
+      }
 
-      // Biometric cues from 68 landmarks (EAR drowsiness/yawn & subtle mouth droop/brow furrow)
+      // Fuse EAR, MAR, Mouth Curve from both 68-landmarks & MediaPipe 478-3D landmarks
+      const ear = (bio && mpBio)
+        ? (bio.ear * 0.48 + mpBio.ear * 0.52)
+        : (mpBio ? mpBio.ear : (bio ? bio.ear : null));
+      const mar = (bio && mpBio)
+        ? Math.max(bio.mar, mpBio.mar)
+        : (mpBio ? mpBio.mar : (bio ? bio.mar : null));
+      const mouthCurve = (bio && mpBio)
+        ? (bio.mouthCurve * 0.5 + mpBio.mouthCurve * 0.5)
+        : (mpBio ? mpBio.mouthCurve : (bio ? bio.mouthCurve : 0));
+      const headPitchDeg = mpBio ? mpBio.pitchDeg : 0;
+
+      // 2. Involuntary Ocular Fatigue & Upper-Face Distress (hard to fake voluntarily!)
       let droopyEyes = 0;
       let yawnCue = 0;
       let bioFrown = 0;
       let bioSmile = 0;
       let bioFurrow = 0;
 
-      if (bio) {
-        // Alert eyes typically have EAR ~ 0.27..0.33; tired/heavy eyelids drop < 0.235
-        if (bio.ear < 0.24) {
-          droopyEyes = Math.min(1.0, (0.245 - bio.ear) / 0.085);
-        }
-        if (bio.mar > 0.46 && bio.mouthCurve < 0.04) {
-          yawnCue = Math.min(1.0, (bio.mar - 0.42) / 0.30);
-        }
-        if (bio.mouthCurve < -0.025) {
-          bioFrown = Math.min(0.8, Math.abs(bio.mouthCurve + 0.015) * 4.8);
-        } else if (bio.mouthCurve > 0.045) {
-          bioSmile = Math.min(0.85, (bio.mouthCurve - 0.03) * 4.5);
-        }
-        if (bio.innerBrowRatio < 0.56 || bio.browHeight < 0.27) {
-          bioFurrow = 0.28;
+      if (ear !== null) {
+        // Alert eyes ~0.265..0.34; heavy/tired eyelids drop < 0.238
+        if (ear < 0.242) {
+          droopyEyes = clamp01((0.246 - ear) / 0.082);
         }
       }
+      if (mar !== null && mar > 0.44 && mouthCurve < 0.045) {
+        yawnCue = clamp01((mar - 0.40) / 0.28);
+      }
+      if (mouthCurve < -0.022) {
+        bioFrown = Math.min(0.85, Math.abs(mouthCurve + 0.012) * 4.8);
+      } else if (mouthCurve > 0.045) {
+        bioSmile = Math.min(0.85, (mouthCurve - 0.03) * 4.2);
+      }
+      if (bio && (bio.innerBrowRatio < 0.56 || bio.browHeight < 0.27)) {
+        bioFurrow = 0.30;
+      }
+
+      const headSlumpCue = headPitchDeg > 12 ? clamp01((headPitchDeg - 12) / 16) * 0.35 : 0;
+
+      let lidHeavy = 0;
+      let upperTension = bioFurrow;
+      let upperSadness = 0;
+      let upperAnxiety = 0;
+
       if (facs) {
-        const lidHeavy = facs.au43EyeBlink * 0.75 + facs.eyeLookDown * 0.45;
-        if (lidHeavy > 0.26 && facs.au12Smile < 0.14) {
-          droopyEyes = Math.max(droopyEyes, Math.min(1.0, lidHeavy * 1.15));
+        // Notice: we DO NOT suppress lidHeavy just because user pulls up mouth corners!
+        lidHeavy = facs.au43EyeBlink * 0.72 + facs.eyeLookDown * 0.45 + headSlumpCue;
+        // Differentiate squinting from genuine big laugh vs heavy tired drooping eyelids
+        const isLaughSquint = facs.au6Cheek >= 0.32 && facs.au12Smile >= 0.42 && facs.au43EyeBlink < 0.28;
+        if (!isLaughSquint && lidHeavy > 0.23) {
+          droopyEyes = Math.max(droopyEyes, clamp01(lidHeavy * 1.12));
         }
-        if (facs.au26JawOpen > 0.45 && facs.au12Smile < 0.12 && facs.au5EyeWide < 0.15) {
-          yawnCue = Math.max(yawnCue, 0.75);
+        if (facs.au26JawOpen > 0.44 && facs.au12Smile < 0.14 && facs.au5EyeWide < 0.16) {
+          yawnCue = Math.max(yawnCue, 0.78);
+        }
+        upperTension = Math.max(
+          upperTension,
+          clamp01(facs.au4BrowDown * 1.35 + facs.au9NoseSneer * 0.50 + facs.au23MouthPress * 0.55)
+        );
+        upperSadness = clamp01(
+          facs.au1BrowInner * 0.78 + facs.au15Frown * 0.95 + facs.eyeLookDown * 0.40 + headSlumpCue * 0.5
+        );
+        upperAnxiety = clamp01(
+          facs.au1BrowInner * 0.85 + facs.au5EyeWide * 0.78 + facs.au20MouthStretch * 0.65
+        );
+      }
+
+      const perclosHit = (ear !== null && ear < 0.222 && !(facs && facs.au6Cheek >= 0.34 && facs.au12Smile >= 0.45))
+        || (facs && facs.au43EyeBlink > 0.42 && facs.au6Cheek < 0.28);
+
+      // 3. STRICT DUCHENNE SMILE AUTHENTICITY CHECK (FACS AU6 + AU12 vs Mouth-Only Forced Smile)
+      const au12Smile = facs ? facs.au12Smile : Math.max(bioSmile, e.happy * 0.65);
+      const au6Cheek = facs ? facs.au6Cheek : 0;
+      const smileSignalPresent = au12Smile >= 0.22 || e.happy >= 0.36;
+
+      let duchenneScore = -1; // -1 means not currently smiling
+      let isForcedSmile = false;
+
+      if (smileSignalPresent) {
+        if (facs) {
+          // Genuine Duchenne smile engages orbicularis oculi (AU6 cheek raise + AU7 eye crinkle)
+          // smoothly and symmetrically WITHOUT brow tension (AU4), worry (AU1), lip press (AU23), or stretched grimace (AU20)
+          const eyeWarmth = facs.au6Cheek * 0.74 + facs.au7EyeSquint * 0.26;
+          const expectedEyeWarmth = Math.max(0.16, facs.au12Smile * 0.58);
+          const rawRatio = eyeWarmth / expectedEyeWarmth;
+          const tensionLeak =
+            facs.au4BrowDown * 0.95 +
+            facs.au1BrowInner * 0.55 +
+            facs.au23MouthPress * 0.55 +
+            facs.au20MouthStretch * 0.50 +
+            facs.au15Frown * 0.65 +
+            (perclosHit ? 0.28 : 0);
+          const asymPenalty = Math.max(0, facs.smileAsym - 0.18) * 0.65;
+          duchenneScore = clamp01(rawRatio - tensionLeak - asymPenalty);
+
+          // Strict Forced Smile flags:
+          // - Mouth pulls up (au12 >= 0.24) while AU6 cheek raise is flat (< 0.12)
+          // - OR Duchenne score < 0.40 while smiling
+          // - OR high upper-face tension/fatigue leaking through the smile
+          isForcedSmile =
+            duchenneScore < 0.42 ||
+            (facs.au12Smile >= 0.26 && facs.au6Cheek < 0.11) ||
+            (droopyEyes >= 0.42 && facs.au6Cheek < 0.24) ||
+            (upperTension >= 0.34 && facs.au12Smile >= 0.22);
+        } else {
+          // Fallback without MediaPipe FACS: use 68-landmark asymmetry, brow tension, & EAR
+          const asymPenalty = bio ? Math.max(0, bio.cornerAsym - 0.04) * 3.5 : 0;
+          const baseD = clamp01(0.68 - bioFurrow * 0.9 - droopyEyes * 0.65 - asymPenalty);
+          duchenneScore = baseD;
+          isForcedSmile = baseD < 0.42 || droopyEyes >= 0.42 || bioFurrow >= 0.26;
         }
       }
 
-      const rawHappy = Math.max(e.happy, (e.happy * 0.65) + Math.max(smileFacs, bioSmile) * 0.45);
-      const rawSad = (e.sad * 0.72) + Math.max(0, sadFacs) * 0.35 + bioFrown * 0.28;
-      const rawAnger = ((e.angry + e.disgusted * 0.75) * 0.72) + angerFacs * 0.38 + bioFurrow * 0.22;
-      const rawAnxiety = (e.fearful * 0.78 + e.surprised * 0.18) + fearFacs * 0.34;
-      const rawSurprise = (e.surprised * 0.75) + surpFacs * 0.30 - e.fearful * 0.30;
-      const rawFatigue = (droopyEyes * 0.58 + yawnCue * 0.55 + e.sad * 0.22 + e.neutral * 0.15) *
-                         (rawHappy > 0.22 ? 0.25 : 1.0);
+      // 4. Combine FACS + CNNs + Biometrics WITHOUT letting forced smiles erase fatigue/distress!
+      const smileFacs = facs
+        ? (isForcedSmile
+            ? (facs.au12Smile * 0.35 + facs.au6Cheek * 0.85)
+            : (facs.au12Smile * 0.92 + facs.au6Cheek * 0.78))
+        : bioSmile;
 
-      // Map onto our 8 nuanced affective states
+      const sadFacs = facs ? (facs.au15Frown * 1.45 + facs.au1BrowInner * 0.62 + facs.au17Chin * 0.35) : 0;
+      const angerFacs = facs ? (facs.au4BrowDown * 1.45 + facs.au23MouthPress * 0.58 + facs.au9NoseSneer * 0.52) : 0;
+      const fearFacs = facs ? (facs.au1BrowInner * 0.88 + facs.au5EyeWide * 0.92 + facs.au20MouthStretch * 0.60) : 0;
+      const surpFacs = facs ? (facs.au2BrowOuter * 0.90 + facs.au5EyeWide * 0.85 + facs.au26JawOpen * 0.68) : 0;
+
+      // Attenuate happy CNNs when Duchenne check flags a forced/mouth-only smile!
+      const happyAuthFactor = !smileSignalPresent
+        ? 1.0
+        : (isForcedSmile ? (0.28 + Math.max(0, duchenneScore) * 0.42) : (0.78 + Math.max(0, duchenneScore) * 0.28));
+
+      const rawHappy = Math.max(
+        e.happy * happyAuthFactor,
+        (e.happy * 0.58 + Math.max(smileFacs, bioSmile * 0.8) * 0.42) * happyAuthFactor
+      );
+      const rawSad = (e.sad * 0.74) + Math.max(0, sadFacs) * 0.36 + bioFrown * 0.28 + upperSadness * 0.18;
+      const rawAnger = ((e.angry + e.disgusted * 0.72) * 0.72) + angerFacs * 0.40 + bioFurrow * 0.22;
+      const rawAnxiety = (e.fearful * 0.80 + e.surprised * 0.14) + fearFacs * 0.36 + upperAnxiety * 0.16;
+      const rawSurprise = Math.max(0, (e.surprised * 0.74) + surpFacs * 0.28 - e.fearful * 0.32 - upperTension * 0.25);
+
+      // Forced smile tension + brow furrow + lip press maps into Stressed!
+      const rawStressed =
+        (isForcedSmile ? 0.32 : 0) +
+        upperTension * 0.48 +
+        (facs ? (facs.au23MouthPress * 0.40 + facs.au20MouthStretch * 0.36) : 0) +
+        e.angry * 0.22 +
+        e.fearful * 0.22;
+
+      // Fatigue: ONLY attenuated when smile is genuinely Duchenne AND eyes are alert/open!
+      const genuineBrightSmile = smileSignalPresent && !isForcedSmile && duchenneScore >= 0.55 && droopyEyes < 0.22;
+      const rawFatigue = (droopyEyes * 0.64 + yawnCue * 0.58 + headSlumpCue * 0.38 + e.sad * 0.22 + e.neutral * 0.12) *
+                         (genuineBrightSmile ? 0.28 : 1.0);
+
       const scores = {
-        joy: rawHappy >= 0.48 ? rawHappy * 1.18 : rawHappy * 0.45,
-        warm_smile: (rawHappy >= 0.16 && rawHappy < 0.58)
-          ? (0.34 + rawHappy * 0.85)
-          : (rawHappy >= 0.58 ? rawHappy * 0.55 : rawHappy * 0.3),
-        surprise_clarity: Math.max(0, rawSurprise),
-        anger: Math.max(0, rawAnger * 1.25),
-        anxiety: Math.max(0, rawAnxiety * 1.25),
+        joy: (rawHappy >= 0.46 && !isForcedSmile && (duchenneScore < 0 || duchenneScore >= 0.48))
+          ? rawHappy * 1.15
+          : rawHappy * 0.36,
+        warm_smile: (!isForcedSmile && rawHappy >= 0.18 && rawHappy < 0.60)
+          ? (0.28 + rawHappy * 0.82)
+          : (rawHappy * (isForcedSmile ? 0.28 : 0.52)),
+        surprise_clarity: rawSurprise,
+        anger: Math.max(0, rawAnger * 1.24),
+        stressed: rawStressed >= 0.30 ? rawStressed * 1.18 : rawStressed * 0.42,
+        anxiety: Math.max(0, rawAnxiety * 1.24),
         sadness: Math.max(0, rawSad * 1.30),
-        fatigue: rawFatigue >= 0.34 ? rawFatigue * 1.25 : rawFatigue * 0.45,
-        calm_neutral: e.neutral,
+        fatigue: rawFatigue >= 0.30 ? rawFatigue * 1.32 : rawFatigue * 0.46,
+        calm_neutral: e.neutral * (isForcedSmile ? 0.78 : 1.0),
       };
 
-      // Calibrated Neutral Damping: prevent passive CNN neutral bias from masking real
-      // subtle expressions (sad eyes, furrowed brow, tired droop, soft smile, tense worry).
+      // Neutral damping so subtle low-energy states or true expressions aren't erased by CNN neutral bias
       const strongestNonNeutral = Math.max(
         scores.joy,
         scores.warm_smile,
         scores.surprise_clarity,
         scores.anger,
+        scores.stressed,
         scores.anxiety,
         scores.sadness,
         scores.fatigue
       );
-      if (strongestNonNeutral >= 0.21) {
-        scores.calm_neutral *= 0.46;
+      if (strongestNonNeutral >= 0.22) {
+        scores.calm_neutral *= 0.48;
       } else {
-        scores.calm_neutral *= 0.82;
+        scores.calm_neutral *= 0.84;
       }
 
-      // Softmax / L1 normalization into clean probabilities summing to 1.0
       let sum = 0;
       for (const k of CLASSES) {
-        scores[k] = Math.max(0.005, scores[k]);
+        scores[k] = Math.max(0.004, scores[k]);
         sum += scores[k];
       }
       for (const k of CLASSES) {
         scores[k] = scores[k] / sum;
       }
 
+      // Compute instantaneous expected energy & valence for timeline trajectory analysis
+      let instEnergy = 0;
+      let instValence = 0;
+      for (const k of CLASSES) {
+        instEnergy += scores[k] * CLASS_META[k].score;
+        instValence += scores[k] * CLASS_META[k].valence;
+      }
+      const lowProb = LOW_CLASSES.reduce((s, k) => s + scores[k], 0);
+      const posProb = POS_CLASSES.reduce((s, k) => s + scores[k], 0);
+      const upperFatigue = clamp01(droopyEyes * 0.68 + yawnCue * 0.45 + headSlumpCue * 0.35);
+      const upperDistress = clamp01(Math.max(upperTension, upperSadness, upperAnxiety));
+
       return {
         probs: scores,
-        cues: {
-          ear: bio ? bio.ear : null,
-          mar: bio ? bio.mar : null,
-          mouthCurve: bio ? bio.mouthCurve : null,
+        telemetry: {
+          energyScore: instEnergy,
+          valence: instValence,
+          lowProb,
+          posProb,
+          ear,
+          mar,
+          perclosHit: Boolean(perclosHit),
           droopyEyes,
           yawnCue,
+          au12Smile,
+          au6Cheek,
+          duchenneScore,
+          isForcedSmile,
+          upperFatigue,
+          upperDistress,
+          headPitchDeg,
+          modelAgreement,
         },
       };
     }
 
-    function buildAssessmentFromProbs(probs, cues = {}) {
+    function topClassOf(probs) {
+      let bestK = 'calm_neutral';
+      let bestP = -1;
+      for (const k of CLASSES) {
+        if ((probs[k] || 0) > bestP) {
+          bestP = probs[k] || 0;
+          bestK = k;
+        }
+      }
+      return { key: bestK, p: bestP };
+    }
+
+    function avgProbsOf(samples) {
+      const out = {};
+      for (const k of CLASSES) out[k] = 0;
+      if (!samples.length) {
+        out.calm_neutral = 1;
+        return out;
+      }
+      for (const s of samples) {
+        for (const k of CLASSES) out[k] += (s.probs[k] || 0);
+      }
+      for (const k of CLASSES) out[k] /= samples.length;
+      return out;
+    }
+
+    function summarizePhase(samples, stageVi, stageEn, timeRange) {
+      const probs = avgProbsOf(samples);
+      const top = topClassOf(probs);
+      const n = Math.max(1, samples.length);
+      const energy = samples.reduce((a, s) => a + s.telemetry.energyScore, 0) / n;
+      const valence = samples.reduce((a, s) => a + s.telemetry.valence, 0) / n;
+      const lowProb = samples.reduce((a, s) => a + s.telemetry.lowProb, 0) / n;
+      const posProb = samples.reduce((a, s) => a + s.telemetry.posProb, 0) / n;
+      const upperFatigue = samples.reduce((a, s) => a + s.telemetry.upperFatigue, 0) / n;
+      const upperDistress = samples.reduce((a, s) => a + s.telemetry.upperDistress, 0) / n;
+      const perclos = samples.filter(s => s.telemetry.perclosHit).length / n;
+      const smileFrames = samples.filter(s => s.telemetry.duchenneScore >= 0);
+      const forcedRatio = smileFrames.length
+        ? smileFrames.filter(s => s.telemetry.isForcedSmile).length / smileFrames.length
+        : 0;
+      const meanSmile = samples.reduce((a, s) => a + s.telemetry.au12Smile, 0) / n;
+
+      // Label forced smile explicitly in phase chip if mouth smiled without Duchenne warmth
+      const forcedPhaseLabel = forcedRatio >= 0.55 && (top.key === 'joy' || top.key === 'warm_smile' || meanSmile >= 0.25);
+      const meta = CLASS_META[top.key];
+      return {
+        stageVi,
+        stageEn,
+        timeRange,
+        probs,
+        topKey: top.key,
+        emotionVi: forcedPhaseLabel ? 'Cười gượng' : meta.shortVi,
+        emotionEn: forcedPhaseLabel ? 'Forced smile' : meta.shortEn,
+        emoji: forcedPhaseLabel ? '😬' : meta.emoji,
+        score: Math.round(energy),
+        valence,
+        lowProb,
+        posProb,
+        upperFatigue,
+        upperDistress,
+        perclos,
+        forcedRatio,
+        meanSmile,
+        count: samples.length,
+      };
+    }
+
+    // STRICT 5-SECOND FULL-TIMELINE EVALUATOR
+    // Evaluates ALL frames from 0.0s to 5.0s, detects genuine vs forced smiles,
+    // catches late expression shifts ("ban đầu mệt cuối cùng cười"), and computes Authenticity %.
+    function evaluate5sTimeline(samples) {
+      const total = samples.length;
+      if (total === 0) return null;
+
+      // Partition into 3 strict chronological windows (Early 0–1.7s, Mid 1.7–3.4s, Late 3.4–5.0s)
+      let s1 = samples.filter(s => s.tMs < 1700);
+      let s2 = samples.filter(s => s.tMs >= 1700 && s.tMs < 3400);
+      let s3 = samples.filter(s => s.tMs >= 3400);
+      if (!s1.length || !s2.length || !s3.length) {
+        const c1 = Math.max(1, Math.floor(total / 3));
+        const c2 = Math.max(c1 + 1, Math.floor((total * 2) / 3));
+        s1 = samples.slice(0, c1);
+        s2 = samples.slice(c1, Math.min(total, c2));
+        s3 = samples.slice(Math.min(total - 1, c2));
+      }
+
+      const p1 = summarizePhase(s1, 'Đầu phiên', 'Early', '0–1.7s');
+      const p2 = summarizePhase(s2, 'Giữa phiên', 'Mid', '1.7–3.4s');
+      const p3 = summarizePhase(s3, 'Cuối phiên', 'Late', '3.4–5.0s');
+
+      // 5 x 1-second buckets to measure second-by-second switching & volatility
+      const secDominants = [];
+      const secEnergies = [];
+      for (let sec = 0; sec < 5; sec++) {
+        const bucket = samples.filter(s => s.tMs >= sec * 1000 && s.tMs < (sec + 1) * 1000 + (sec === 4 ? 500 : 0));
+        if (bucket.length > 0) {
+          const bp = avgProbsOf(bucket);
+          secDominants.push(topClassOf(bp).key);
+          secEnergies.push(bucket.reduce((a, s) => a + s.telemetry.energyScore, 0) / bucket.length);
+        }
+      }
+
+      let classSwitches = 0;
+      for (let i = 1; i < secDominants.length; i++) {
+        if (secDominants[i] !== secDominants[i - 1]) classSwitches++;
+      }
+      const maxEnergySwing = secEnergies.length >= 2
+        ? Math.max(...secEnergies) - Math.min(...secEnergies)
+        : 0;
+
+      // Global physiological biomarkers across all 5 seconds
+      const meanValence = samples.reduce((a, s) => a + s.telemetry.valence, 0) / total;
+      const valenceStdDev = Math.sqrt(
+        samples.reduce((a, s) => a + Math.pow(s.telemetry.valence - meanValence, 2), 0) / total
+      );
+      const perclos = samples.filter(s => s.telemetry.perclosHit).length / total;
+      const earSamples = samples.filter(s => s.telemetry.ear !== null);
+      const avgEar = earSamples.length
+        ? earSamples.reduce((a, s) => a + s.telemetry.ear, 0) / earSamples.length
+        : 0.27;
+      const smilingSamples = samples.filter(s => s.telemetry.duchenneScore >= 0);
+      const forcedSmileSamples = smilingSamples.filter(s => s.telemetry.isForcedSmile);
+      const forcedSmileRatio = smilingSamples.length
+        ? forcedSmileSamples.length / smilingSamples.length
+        : 0;
+      const meanDuchenne = smilingSamples.length
+        ? smilingSamples.reduce((a, s) => a + s.telemetry.duchenneScore, 0) / smilingSamples.length
+        : -1;
+      const lowFrameShare = samples.filter(s => LOW_CLASSES.includes(topClassOf(s.probs).key)).length / total;
+      const avgAgreement = samples.reduce((a, s) => a + s.telemetry.modelAgreement, 0) / total;
+
+      // 85th percentile of upper-face fatigue & distress (catches micro-expressions!)
+      const sortedFatigue = samples.map(s => s.telemetry.upperFatigue).sort((a, b) => a - b);
+      const sortedDistress = samples.map(s => s.telemetry.upperDistress).sort((a, b) => a - b);
+      const p85Idx = Math.min(total - 1, Math.floor(total * 0.85));
+      const peakUpperFatigue = sortedFatigue[p85Idx] || 0;
+      const peakUpperDistress = sortedDistress[p85Idx] || 0;
+
+      // Also inspect the very first 1.0s (spontaneous unmasked reflex before posing kicks in)
+      const s0 = samples.filter(s => s.tMs < 1000);
+      const p0 = s0.length ? summarizePhase(s0, 'Khởi đầu', 'Start', '0–1.0s') : p1;
+
+      // Key Trajectory Shifts (Start -> End)
+      const energyJump = p3.score - p1.score;
+      const fastEnergyJump = p3.score - p0.score;
+      const valenceJump = p3.valence - p1.valence;
+      const smileJump = p3.meanSmile - p1.meanSmile;
+
+      // DETECTION 1: Late Positive Masking ("ban đầu mệt / buồn / căng -> sau đó cố cười")
+      // Requires an actual temporal upward shift from Early -> Late (steady forced smiles go to forced_smile!)
+      const earlyWasLow =
+        LOW_CLASSES.includes(p1.topKey) ||
+        p1.lowProb >= 0.36 ||
+        p1.score < 210 ||
+        (p1.upperFatigue >= 0.33 && !POS_CLASSES.includes(p1.topKey)) ||
+        (p1.perclos >= 0.30 && !POS_CLASSES.includes(p1.topKey)) ||
+        (s0.length >= 2 && (p0.lowProb >= 0.48 || (LOW_CLASSES.includes(p0.topKey) && p0.score < 175)) && fastEnergyJump >= 130);
+      const hasUpwardShift =
+        (!POS_CLASSES.includes(p1.topKey) && POS_CLASSES.includes(p3.topKey)) ||
+        (p3.posProb - p1.posProb >= 0.18) ||
+        (p3.posProb - p0.posProb >= 0.26) ||
+        energyJump >= 95 ||
+        fastEnergyJump >= 130 ||
+        valenceJump >= 0.28 ||
+        smileJump >= 0.18;
+      const latePositiveMasking = earlyWasLow && hasUpwardShift;
+
+      // DETECTION 2: Mask Collapse (started smiling/neutral -> dropped into fatigue/sadness/stress by mid/end)
+      const maskCollapsedToLow =
+        (p1.posProb >= 0.34 || p1.score >= 250) &&
+        (LOW_CLASSES.includes(p3.topKey) || p3.lowProb >= 0.40) &&
+        (energyJump <= -95 || p3.lowProb - p1.lowProb >= 0.24);
+
+      // DETECTION 3: Non-Duchenne Forced Smile throughout scan
+      const persistentForcedSmile =
+        smilingSamples.length >= Math.max(2, total * 0.22) &&
+        forcedSmileRatio >= 0.52 &&
+        meanDuchenne >= 0 &&
+        meanDuchenne < 0.44;
+
+      // DETECTION 4: Volatile / Deliberately Changed Expressions across the 5 seconds
+      const volatileActing =
+        (classSwitches >= 2 && (valenceStdDev >= 0.24 || maxEnergySwing >= 160)) ||
+        valenceStdDev >= 0.32 ||
+        maxEnergySwing >= 210;
+
+      // Build Final Strict Weighted Probability Distribution
+      const finalProbs = {};
+      for (const k of CLASSES) finalProbs[k] = 0;
+
+      let authenticityStatus = 'authentic';
+      let authenticityScore = 92;
+      let shiftDetected = false;
+      let forcedSmileDetected = persistentForcedSmile || (p3.forcedRatio >= 0.55 && latePositiveMasking);
+
+      if (latePositiveMasking || maskCollapsedToLow) {
+        // STRICT ANTI-MASKING RULE:
+        // Never allow a late smile or a collapsed fake opening smile to score High Energy!
+        authenticityStatus = 'masked_shift';
+        shiftDetected = true;
+
+        const baseLowSamples = latePositiveMasking
+          ? [...s1, ...s2].filter(s => s.telemetry.lowProb >= 0.30 || s.telemetry.upperFatigue >= 0.30 || s.telemetry.perclosHit)
+          : [...s3, ...s2].filter(s => s.telemetry.lowProb >= 0.30 || s.telemetry.upperFatigue >= 0.30 || s.telemetry.perclosHit);
+        const anchorProbs = avgProbsOf(baseLowSamples.length ? baseLowSamples : (latePositiveMasking ? (s0.length ? s0 : s1) : s3));
+
+        for (const k of CLASSES) {
+          let v = anchorProbs[k] * 0.78 + p2.probs[k] * 0.22;
+          // Suppress forced/late positive spike aggressively
+          if (POS_CLASSES.includes(k)) v *= 0.12;
+          if (k === 'calm_neutral') v *= 0.45;
+          finalProbs[k] = v;
+        }
+        // Reinforce physiological ocular fatigue when PERCLOS / heavy eyelids confirm tiredness
+        if (perclos >= 0.22 || avgEar < 0.232 || peakUpperFatigue >= 0.36) {
+          finalProbs.fatigue += 0.28 + perclos * 0.45;
+        }
+        if (peakUpperDistress >= 0.34) {
+          finalProbs.stressed += 0.16;
+        }
+
+        const shiftPenalty = Math.min(48, Math.round(Math.abs(energyJump) / 7 + valenceStdDev * 55 + (forcedSmileDetected ? 14 : 0)));
+        authenticityScore = Math.max(24, Math.min(58, 76 - shiftPenalty));
+      } else if (persistentForcedSmile) {
+        authenticityStatus = 'forced_smile';
+        forcedSmileDetected = true;
+
+        const fullAvg = avgProbsOf(samples);
+        for (const k of CLASSES) {
+          finalProbs[k] = fullAvg[k];
+        }
+        // Strip inflated Joy/Warmth when AU6 Duchenne eye warmth is absent
+        finalProbs.joy *= 0.14;
+        finalProbs.warm_smile *= 0.26;
+        if (perclos >= 0.18 || avgEar < 0.235 || peakUpperFatigue >= 0.32) {
+          finalProbs.fatigue += 0.38;
+        } else if (peakUpperDistress >= 0.26 || lowFrameShare >= 0.25) {
+          finalProbs.stressed += 0.38;
+        } else {
+          // Polite mouth-only social smile with neutral eyes -> conservative Neutral (250)
+          finalProbs.calm_neutral += 0.36;
+        }
+        authenticityScore = Math.max(30, Math.min(62, Math.round(28 + Math.max(0, meanDuchenne) * 75)));
+      } else if (volatileActing) {
+        authenticityStatus = 'volatile_shift';
+        shiftDetected = true;
+
+        // Weight spontaneous Phase 1 baseline heavily (50%) + Mid stability (32%) + Late (18%)
+        for (const k of CLASSES) {
+          let v = p1.probs[k] * 0.50 + p2.probs[k] * 0.32 + p3.probs[k] * 0.18;
+          // If low-energy frames were present in >=30% of the 5s scan, suppress theatrical high spikes
+          if ((lowFrameShare >= 0.30 || p1.lowProb >= 0.34) && POS_CLASSES.includes(k)) {
+            v *= 0.28;
+          }
+          finalProbs[k] = v;
+        }
+        if (perclos >= 0.24 || avgEar < 0.23) {
+          finalProbs.fatigue += 0.24;
+        }
+        authenticityScore = Math.max(28, Math.min(60, Math.round(74 - classSwitches * 10 - valenceStdDev * 52)));
+      } else {
+        // Consistent & Authentic across all 5 seconds!
+        // Balanced timeline weights favoring baseline & sustained mid-phase (NEVER end-biased!)
+        authenticityStatus = 'authentic';
+        for (const k of CLASSES) {
+          finalProbs[k] = p1.probs[k] * 0.35 + p2.probs[k] * 0.38 + p3.probs[k] * 0.27;
+        }
+        // Even in consistent scans, persistent heavy eyelids (PERCLOS >= 0.30) must register Fatigue
+        if (perclos >= 0.30 && (meanDuchenne < 0.45)) {
+          finalProbs.fatigue += 0.30;
+          finalProbs.joy *= 0.35;
+        }
+        const stabilityBonus = Math.round((1 - Math.min(0.4, valenceStdDev)) * 18);
+        const duchenneBonus = meanDuchenne >= 0.52 ? 5 : 0;
+        authenticityScore = Math.max(76, Math.min(98, 72 + stabilityBonus + duchenneBonus + Math.round(avgAgreement * 6)));
+      }
+
+      // Normalize finalProbs to sum = 1.0
+      let fSum = 0;
+      for (const k of CLASSES) {
+        finalProbs[k] = Math.max(0.002, finalProbs[k]);
+        fSum += finalProbs[k];
+      }
+      for (const k of CLASSES) finalProbs[k] /= fSum;
+
+      // Hard safety guard: if masked_shift was triggered because of early low energy / collapsed mask,
+      // guarantee the winning class is NOT Joy/Warmth/Clarity (>= 360)
+      let ranked = CLASSES.map(k => ({ key: k, p: finalProbs[k] })).sort((a, b) => b.p - a.p);
+      if (authenticityStatus === 'masked_shift' && !LOW_CLASSES.includes(ranked[0].key)) {
+        const bestLow = ranked.find(r => LOW_CLASSES.includes(r.key));
+        if (bestLow) {
+          finalProbs[bestLow.key] = Math.max(finalProbs[bestLow.key], ranked[0].p + 0.14);
+          let rSum = 0;
+          for (const k of CLASSES) rSum += finalProbs[k];
+          for (const k of CLASSES) finalProbs[k] /= rSum;
+          ranked = CLASSES.map(k => ({ key: k, p: finalProbs[k] })).sort((a, b) => b.p - a.p);
+        }
+      }
+
+      const timelinePhases = [
+        {
+          stageVi: p1.stageVi, stageEn: p1.stageEn, timeRange: p1.timeRange,
+          emotionVi: p1.emotionVi, emotionEn: p1.emotionEn, emoji: p1.emoji, score: p1.score,
+        },
+        {
+          stageVi: p2.stageVi, stageEn: p2.stageEn, timeRange: p2.timeRange,
+          emotionVi: p2.emotionVi, emotionEn: p2.emotionEn, emoji: p2.emoji, score: p2.score,
+        },
+        {
+          stageVi: p3.stageVi, stageEn: p3.stageEn, timeRange: p3.timeRange,
+          emotionVi: p3.emotionVi, emotionEn: p3.emotionEn, emoji: p3.emoji, score: p3.score,
+        },
+      ];
+
+      return buildAssessmentFromProbs(finalProbs, {
+        authenticityStatus,
+        authenticityScore,
+        shiftDetected,
+        forcedSmileDetected,
+        timelinePhases,
+        sampleCount: total,
+        perclosPct: Math.round(perclos * 100),
+        duchennePct: meanDuchenne >= 0 ? Math.round(meanDuchenne * 100) : -1,
+        latePositiveMasking,
+        maskCollapsedToLow,
+        classSwitches,
+        avgAgreement,
+        scanDurationSec: 5,
+      });
+    }
+
+    function buildAssessmentFromProbs(probs, metaCtx = {}) {
       const ranked = CLASSES
         .map(k => ({ key: k, p: probs[k] || 0 }))
         .sort((a, b) => b.p - a.p);
@@ -845,47 +1518,72 @@
       const second = ranked[1];
       const meta = CLASS_META[top.key];
 
-      // Calibrated confidence % reflecting posterior dominance + ensemble agreement
+      const authStatus = metaCtx.authenticityStatus || 'static_photo';
+      const authScore = metaCtx.authenticityScore ?? 80;
+      const shiftDetected = Boolean(metaCtx.shiftDetected);
+      const forcedSmileDetected = Boolean(metaCtx.forcedSmileDetected);
+      const timelinePhases = metaCtx.timelinePhases || [];
+      const perclosPct = metaCtx.perclosPct ?? 0;
+      const duchennePct = metaCtx.duchennePct ?? -1;
+      const sampleCount = metaCtx.sampleCount ?? 1;
+      const scanDurationSec = metaCtx.scanDurationSec ?? 5;
+
       const margin = top.p - (second ? second.p : 0);
-      const engineBonus = (faceApiReady ? 5 : 0) + (xceptionModel ? 5 : 0) + ((mpVideoLandmarker || mpImageLandmarker) ? 4 : 0);
-      const conf = Math.min(97, Math.max(66, Math.round(54 + top.p * 34 + margin * 18 + engineBonus)));
+      const engineBonus =
+        (faceApiReady ? 4 : 0) +
+        (xceptionModel ? 4 : 0) +
+        (affectNetModel ? 5 : 0) +
+        ((mpVideoLandmarker || mpImageLandmarker) ? 5 : 0);
+      const conf = Math.min(98, Math.max(66, Math.round(52 + top.p * 30 + margin * 16 + engineBonus)));
 
       const activeNames = [];
-      if (faceApiReady) activeNames.push('FaceExpressionNet CNN');
-      if (xceptionModel) activeNames.push('Mini-Xception FER');
-      if (mpVideoLandmarker || mpImageLandmarker) activeNames.push('52-FACS');
-      if (faceApiReady) activeNames.push('68-Landmark EAR/MAR');
+      if (affectNetModel) activeNames.push('AffectNet CNN');
+      if (faceApiReady) activeNames.push('FaceExpressionNet');
+      if (xceptionModel) activeNames.push('Mini-Xception');
+      if (mpVideoLandmarker || mpImageLandmarker) activeNames.push('52-FACS 3D');
       const engineDesc = activeNames.length ? activeNames.join(' + ') : 'Local Vision';
 
-      const top3Vi = ranked
-        .slice(0, 3)
-        .map(r => `${CLASS_META[r.key].shortVi} ${Math.round(r.p * 100)}%`)
-        .join(' · ');
-      const top3En = ranked
-        .slice(0, 3)
-        .map(r => `${CLASS_META[r.key].shortEn} ${Math.round(r.p * 100)}%`)
-        .join(' · ');
+      const top3Vi = ranked.slice(0, 3).map(r => `${CLASS_META[r.key].shortVi} ${Math.round(r.p * 100)}%`).join(' · ');
+      const top3En = ranked.slice(0, 3).map(r => `${CLASS_META[r.key].shortEn} ${Math.round(r.p * 100)}%`).join(' · ');
 
-      const detailViMap = {
-        joy: 'Khóe miệng nâng cao cùng cơ gò má cười (Duchenne AU6+AU12) rõ nét',
-        warm_smile: 'Nét cười nhẹ dịu dàng, cơ trán và ánh mắt thư thái tích cực',
-        surprise_clarity: 'Chân mày mở thoáng và ánh mắt linh hoạt, tỉnh táo',
-        calm_neutral: 'Cơ mặt cân bằng tự nhiên, mắt mở ổn định và không có nếp căng vùng mày',
-        anger: 'Phát hiện cơ mày hạ/cau lại (AU4) và vùng môi căng/mím',
-        anxiety: 'Đầu mày nhướng căng (AU1) kèm ánh mắt lo âu / căng thẳng',
-        sadness: 'Khóe miệng trễ nhẹ (AU15) và ánh mắt trầm lắng',
-        fatigue: 'Độ mở mí mắt thấp (EAR mệt mỏi / ngáp) và cơ mặt thiếu sinh khí',
-      };
-      const detailEnMap = {
-        joy: 'Clear uplifted lip corners and Duchenne cheek-raise warmth (AU6+AU12)',
-        warm_smile: 'Soft gentle smile with relaxed brow and warm eye tone',
-        surprise_clarity: 'Raised open brows and bright, alert gaze',
-        calm_neutral: 'Balanced facial muscle tone, steady eye openness, and zero brow strain',
-        anger: 'Detected brow-lowering tension (AU4) and pressed lip posture',
-        anxiety: 'Raised inner brows (AU1) with tense, worried gaze',
-        sadness: 'Subtle lip-corner depression (AU15) and downcast gaze',
-        fatigue: 'Reduced eyelid openness (low EAR / drowsiness) and low facial vitality',
-      };
+      let badgeVi = 'Biểu cảm nhất quán & chân thực (5s)';
+      let badgeEn = 'Consistent & Genuine Expression (5s)';
+      let forensicVi = '';
+      let forensicEn = '';
+
+      if (authStatus === 'masked_shift') {
+        if (metaCtx.latePositiveMasking) {
+          badgeVi = 'Phát hiện đổi biểu cảm cuối · Che giấu năng lượng thấp';
+          badgeEn = 'Late Expression Shift · Masking Low Energy';
+          const p0 = timelinePhases[0];
+          const p2 = timelinePhases[2];
+          forensicVi = `Cảnh báo đánh giá khắt khe 5s: Đầu phiên (${p0?.timeRange || '0–1.7s'}) ghi nhận "${p0?.emotionVi || 'Mệt mỏi'}" nhưng cuối phiên (${p2?.timeRange || '3.4–5.0s'}) bạn đổi sang "${p2?.emotionVi || 'Cười'}". Hệ thống giữ trạng thái gốc thực tế (${meta.shortVi} · ${meta.score}) thay vì chấm năng lượng cao ảo.`;
+          forensicEn = `Strict 5s audit: Early baseline (${p0?.timeRange || '0–1.7s'}) showed "${p0?.emotionEn || 'Fatigued'}" before shifting to "${p2?.emotionEn || 'Smile'}" at the end. Kept authentic underlying state (${meta.shortEn} · ${meta.score}) instead of an inflated high score.`;
+        } else {
+          badgeVi = 'Biểu cảm đầu phiên suy giảm · Lộ trạng thái thật cuối 5s';
+          badgeEn = 'Initial Expression Faded · True State Revealed';
+          forensicVi = `Cảnh báo 5s: Nét mặt mở đầu không duy trì được và tụt về trạng thái "${meta.shortVi}" ở nửa sau (PERCLOS mí mệt ${perclosPct}%). Hệ thống chấm theo trạng thái thật lộ ra.`;
+          forensicEn = `Strict 5s audit: Opening expression faded into "${meta.shortEn}" in the second half (eye fatigue PERCLOS ${perclosPct}%). Scored by the true unmasked state.`;
+        }
+      } else if (authStatus === 'forced_smile') {
+        badgeVi = 'Nụ cười chưa tự nhiên (thiếu cơ mắt Duchenne AU6)';
+        badgeEn = 'Non-Duchenne / Forced Smile (Low AU6 Eye Warmth)';
+        forensicVi = `Phát hiện khóe miệng kéo cười nhưng cơ gò má/đuôi mắt Duchenne (AU6) thấp (${Math.max(0, duchennePct)}%) hoặc vùng mắt/mày vẫn căng mệt (PERCLOS ${perclosPct}%). Không chấm mức hưng phấn cao.`;
+        forensicEn = `Detected mouth-only smile with low Duchenne cheek/eye warmth AU6 (${Math.max(0, duchennePct)}%) or underlying eye/brow fatigue (PERCLOS ${perclosPct}%). Prevented inflated high-energy rating.`;
+      } else if (authStatus === 'volatile_shift') {
+        badgeVi = `Biểu cảm thay đổi liên tục (${metaCtx.classSwitches || 2}+ lần trong 5s)`;
+        badgeEn = `Volatile Expression (${metaCtx.classSwitches || 2}+ shifts in 5s)`;
+        forensicVi = `Bạn thay đổi biểu cảm nhiều lần trong 5 giây. Hệ thống ưu tiên nền cơ mặt tự nhiên đầu phiên & dấu hiệu mí mắt/chân mày không chủ ý để loại nhiễu diễn xuất.`;
+        forensicEn = `Multiple expression shifts detected across 5s. Prioritized spontaneous early baseline and involuntary ocular/brow biomarkers to filter out deliberate posing.`;
+      } else if (authStatus === 'static_photo') {
+        badgeVi = 'Phân tích ảnh tĩnh (không có chuỗi thời gian 5s)';
+        badgeEn = 'Static Photo Analysis (No 5s Timeline)';
+        forensicVi = `Đánh giá trên ảnh tĩnh bằng ${engineDesc}. Để kiểm tra độ chân thực chống đổi biểu cảm, hãy dùng chế độ Camera 5 giây.`;
+        forensicEn = `Evaluated single photo via ${engineDesc}. Use 5s live camera mode for full timeline authenticity checks.`;
+      } else {
+        forensicVi = `Biểu cảm "${meta.shortVi}" duy trì ổn định xuyên suốt 5 giây (${sampleCount} khung hình · độ chân thực ${authScore}%${duchennePct >= 0 ? ` · Duchenne AU6 ${duchennePct}%` : ''}).`;
+        forensicEn = `"${meta.shortEn}" expression remained steady across the full 5s scan (${sampleCount} frames · authenticity ${authScore}%${duchennePct >= 0 ? ` · Duchenne AU6 ${duchennePct}%` : ''}).`;
+      }
 
       const bandVi = meta.score >= 200 ? `Mức Cao (${meta.score})` : `Mức Thấp (${meta.score})`;
       const bandEn = meta.score >= 200 ? `High (${meta.score})` : `Low (${meta.score})`;
@@ -894,21 +1592,42 @@
         topKey: top.key,
         ranked,
         emotionKey: meta.emotionKey,
-        labelVi: meta.labelVi,
-        labelEn: meta.labelEn,
+        labelVi: authStatus === 'masked_shift'
+          ? `${meta.shortVi} (ẩn sau đổi biểu cảm)`
+          : (authStatus === 'forced_smile' && top.key === 'calm_neutral'
+              ? 'Cười xã giao · Trung tính thận trọng'
+              : meta.labelVi),
+        labelEn: authStatus === 'masked_shift'
+          ? `${meta.shortEn} (Underlying / Masked)`
+          : (authStatus === 'forced_smile' && top.key === 'calm_neutral'
+              ? 'Social Smile · Cautious Neutral'
+              : meta.labelEn),
         score: meta.score,
         emoji: meta.emoji,
         confidence: conf,
-        summaryVi: `${detailViMap[top.key]} — đánh giá ${bandVi}. Phổ biểu cảm (${engineDesc}): ${top3Vi}.`,
-        summaryEn: `${detailEnMap[top.key]} — rated ${bandEn}. Expression spectrum (${engineDesc}): ${top3En}.`,
+        authenticityScore: authScore,
+        authenticityStatus: authStatus,
+        authenticityBadgeVi: badgeVi,
+        authenticityBadgeEn: badgeEn,
+        timelinePhases,
+        shiftDetected,
+        forcedSmileDetected,
+        scanDurationSec,
+        sampleCount,
+        perclosPct,
+        duchennePct,
+        summaryVi: `${forensicVi} Kết quả: ${bandVi}. Phổ (${engineDesc}): ${top3Vi}.`,
+        summaryEn: `${forensicEn} Result: ${bandEn}. Spectrum (${engineDesc}): ${top3En}.`,
       };
     }
 
-    // Run full multi-library inference on a single video frame or static photo
+    // Run full 4-model inference on a single video frame or static photo
     async function analyzeFrame(sourceEl, { isStaticPhoto = false } = {}) {
       const prepCanvas = prepareNormalizedCanvas(sourceEl);
+      frameCounter++;
       let cnn1 = null;
       let cnn2 = null;
+      let cnn3 = null;
       let bio = null;
       let box = null;
       let pts68 = null;
@@ -918,15 +1637,14 @@
           let det = await faceapi
             .detectSingleFace(
               prepCanvas,
-              new faceapi.TinyFaceDetectorOptions({ inputSize: isStaticPhoto ? 416 : 320, scoreThreshold: 0.32 })
+              new faceapi.TinyFaceDetectorOptions({ inputSize: isStaticPhoto ? 416 : 320, scoreThreshold: 0.30 })
             )
             .withFaceLandmarks()
             .withFaceExpressions();
 
-          // Fallback to SsdMobilenetv1 if TinyFaceDetector misses an angled/portrait photo
           if (!det && ssdReady) {
             det = await faceapi
-              .detectSingleFace(prepCanvas, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.30 }))
+              .detectSingleFace(prepCanvas, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.28 }))
               .withFaceLandmarks()
               .withFaceExpressions();
           }
@@ -936,22 +1654,33 @@
             cnn1 = det.expressions;
             pts68 = det.landmarks.positions;
             bio = extract68Biometrics(pts68);
-            if (xceptionModel && box) {
-              cnn2 = await inferXceptionOnBox(prepCanvas, box);
+
+            // Run Mini-Xception every frame + AffectNet-MobileNet every frame (or every 2nd if slow GPU)
+            const runAffectNow = isStaticPhoto || !cachedAffectNet || lastAffectNetDurationMs < 65 || (frameCounter % 2 === 1);
+            const [xcRes, afRes] = await Promise.all([
+              xceptionModel ? inferXceptionOnBox(prepCanvas, box) : Promise.resolve(null),
+              (affectNetModel && runAffectNow) ? inferAffectNetOnBox(prepCanvas, box) : Promise.resolve(cachedAffectNet),
+            ]);
+            cnn2 = xcRes;
+            if (afRes) {
+              cnn3 = afRes;
+              if (!isStaticPhoto) cachedAffectNet = afRes;
             }
           }
         } catch (_) {}
       }
 
-      // MediaPipe 478-Mesh + 52 FACS Blendshapes
+      // Engine #4: Google MediaPipe 478-Mesh + 52 FACS Blendshapes + 3D Head Pose
       let facs = null;
       let mpPts = null;
+      let mpBio = null;
       try {
         if (!isStaticPhoto && mpVideoLandmarker && sourceEl === video) {
           const res = mpVideoLandmarker.detectForVideo(video, performance.now());
           if (res.faceLandmarks && res.faceLandmarks.length > 0) {
             mpPts = res.faceLandmarks[0];
             facs = extractFacsSignals(res.faceBlendshapes?.[0]?.categories);
+            mpBio = extractMp3DBiometrics(mpPts, video.videoWidth || 640, video.videoHeight || 480);
           }
         } else if (isStaticPhoto && mpVision) {
           if (!mpImageLandmarker) {
@@ -965,6 +1694,7 @@
                 delegate: 'GPU',
               },
               outputFaceBlendshapes: true,
+              outputFacialTransformationMatrixes: true,
               runningMode: 'IMAGE',
               numFaces: 1,
             });
@@ -973,6 +1703,7 @@
           if (res.faceLandmarks && res.faceLandmarks.length > 0) {
             mpPts = res.faceLandmarks[0];
             facs = extractFacsSignals(res.faceBlendshapes?.[0]?.categories);
+            mpBio = extractMp3DBiometrics(mpPts, prepCanvas.width, prepCanvas.height);
           }
         }
       } catch (_) {}
@@ -982,11 +1713,11 @@
         return { noFace: true };
       }
 
-      const fused = fuseMultiModelSignals({ cnn1, cnn2, facs, bio });
+      const fused = fuseMultiModelSignals({ cnn1, cnn2, cnn3, facs, bio, mpBio });
       return {
         noFace: false,
         probs: fused.probs,
-        cues: fused.cues,
+        telemetry: fused.telemetry,
         overlayData: {
           canvasW: prepCanvas.width,
           canvasH: prepCanvas.height,
@@ -994,21 +1725,69 @@
           pts68,
           mpPts,
           mirrored: !isStaticPhoto,
+          isForcedSmile: fused.telemetry.isForcedSmile,
+          perclosHit: fused.telemetry.perclosHit,
         },
       };
     }
 
-    function renderSpectrumHud(probs) {
-      const assessment = buildAssessmentFromProbs(probs);
+    function updateLivePhaseChips(elapsedMs) {
+      phaseRow.style.display = 'flex';
+      const activeIdx = elapsedMs < 1700 ? 0 : (elapsedMs < 3400 ? 1 : 2);
+      const buckets = [
+        scanSamples.filter(s => s.tMs < 1700),
+        scanSamples.filter(s => s.tMs >= 1700 && s.tMs < 3400),
+        scanSamples.filter(s => s.tMs >= 3400),
+      ];
+      const namesVi = ['Đầu', 'Giữa', 'Cuối'];
+      const namesEn = ['Early', 'Mid', 'Late'];
+      for (let i = 0; i < 3; i++) {
+        phaseChips[i].classList.remove('active', 'done');
+        if (i < activeIdx) phaseChips[i].classList.add('done');
+        else if (i === activeIdx) phaseChips[i].classList.add('active');
+
+        if (buckets[i].length > 0) {
+          const sumP = summarizePhase(buckets[i], namesVi[i], namesEn[i], '');
+          phaseChips[i].textContent = `${vi ? namesVi[i] : namesEn[i]}: ${sumP.emoji} ${vi ? sumP.emotionVi : sumP.emotionEn}`;
+        } else {
+          phaseChips[i].textContent = vi
+            ? (i === 0 ? 'Đầu 0–1.7s' : (i === 1 ? 'Giữa 1.7–3.4s' : 'Cuối 3.4–5.0s'))
+            : (i === 0 ? 'Early 0–1.7s' : (i === 1 ? 'Mid 1.7–3.4s' : 'Late 3.4–5.0s'));
+        }
+      }
+    }
+
+    function renderSpectrumHud(probs, telemetry = null, finalOverride = null) {
+      const assessment = finalOverride || buildAssessmentFromProbs(probs);
       hudBottom.style.display = 'flex';
       if (scanning && scanRemainingSec > 0) {
         liveMainText.textContent = vi
-          ? `Đang tự động quét biểu cảm... (${scanRemainingSec}s)`
-          : `Auto-scanning expression... (${scanRemainingSec}s)`;
+          ? `Đang quét chuyên sâu toàn chuỗi 5s... (${scanRemainingSec}s)`
+          : `Strict 5s timeline scanning... (${scanRemainingSec}s)`;
         liveSubScore.textContent = `${assessment.emoji} ${vi ? CLASS_META[assessment.topKey].shortVi : CLASS_META[assessment.topKey].shortEn}`;
       } else {
         liveMainText.textContent = `${assessment.emoji} ${vi ? assessment.labelVi : assessment.labelEn}`;
-        liveSubScore.textContent = `${assessment.score >= 200 ? (vi ? 'Cao' : 'High') : (vi ? 'Thấp' : 'Low')} · ${assessment.score} (${assessment.confidence}%)`;
+        liveSubScore.textContent = `${assessment.score >= 200 ? (vi ? 'Cao' : 'High') : (vi ? 'Thấp' : 'Low')} · ${assessment.score} (${assessment.authenticityScore}%)`;
+      }
+
+      // Live biometric & authenticity telemetry strip
+      if (telemetry) {
+        const tags = [];
+        if (telemetry.ear !== null) {
+          const earAlert = telemetry.perclosHit;
+          tags.push(`<span class="bioTag ${earAlert ? 'alert' : ''}">${vi ? 'Mở mắt EAR' : 'Eye EAR'}: ${telemetry.ear.toFixed(2)}${earAlert ? (vi ? ' (Mệt)' : ' (Tired)') : ''}</span>`);
+        }
+        if (telemetry.duchenneScore >= 0) {
+          const dPct = Math.round(telemetry.duchenneScore * 100);
+          tags.push(`<span class="bioTag ${telemetry.isForcedSmile ? 'alert' : ''}">${telemetry.isForcedSmile ? '⚠️ ' : ''}${vi ? 'Cười thật AU6' : 'Duchenne AU6'}: ${dPct}%</span>`);
+        }
+        if (scanning) {
+          tags.push(`<span class="bioTag">${scanSamples.length} ${vi ? 'khung' : 'frames'}</span>`);
+        }
+        bioTelemetry.innerHTML = tags.join('');
+      } else if (finalOverride) {
+        const isWarn = finalOverride.authenticityStatus !== 'authentic';
+        bioTelemetry.innerHTML = `<span class="bioTag ${isWarn ? 'alert' : ''}">${isWarn ? '⚠️ ' : '✓ '}${vi ? finalOverride.authenticityBadgeVi : finalOverride.authenticityBadgeEn}</span>`;
       }
 
       const top3 = assessment.ranked.slice(0, 3);
@@ -1037,7 +1816,7 @@
       const ctx = overlay.getContext('2d');
       ctx.clearRect(0, 0, w, h);
 
-      let bx = w * 0.25, by = h * 0.14, bw = w * 0.50, bh = h * 0.70;
+      let bx = w * 0.25, by = h * 0.14, bw = w * 0.50, bh = h * 0.66;
       if (ov && ov.box) {
         const sx = w / Math.max(1, ov.canvasW);
         const sy = h / Math.max(1, ov.canvasH);
@@ -1048,7 +1827,9 @@
       }
 
       const corner = Math.min(24, bw * 0.18);
-      ctx.strokeStyle = scanning ? '#FFD54F' : 'rgba(126, 240, 169, 0.88)';
+      ctx.strokeStyle = (ov && (ov.isForcedSmile || ov.perclosHit))
+        ? '#FFA726'
+        : (scanning ? '#FFD54F' : 'rgba(126, 240, 169, 0.88)');
       ctx.lineWidth = 2.8;
       ctx.lineCap = 'round';
       const drawCorner = (x, y, dx, dy) => {
@@ -1066,13 +1847,13 @@
       if (ov && ov.pts68 && ov.pts68.length >= 68) {
         const sx = w / Math.max(1, ov.canvasW);
         const sy = h / Math.max(1, ov.canvasH);
-        ctx.fillStyle = 'rgba(126, 240, 169, 0.85)';
+        ctx.fillStyle = ov.isForcedSmile ? 'rgba(255, 167, 38, 0.9)' : 'rgba(126, 240, 169, 0.85)';
         for (let i = 17; i < 68; i++) {
           const pt = ov.pts68[i];
           const px = ov.mirrored ? w - pt.x * sx : pt.x * sx;
           const py = pt.y * sy;
           ctx.beginPath();
-          ctx.arc(px, py, 1.9, 0, Math.PI * 2);
+          ctx.arc(px, py, 1.85, 0, Math.PI * 2);
           ctx.fill();
         }
       } else if (ov && ov.mpPts && ov.mpPts.length) {
@@ -1082,7 +1863,7 @@
           const px = ov.mirrored ? (1 - pt.x) * w : pt.x * w;
           const py = pt.y * h;
           ctx.beginPath();
-          ctx.arc(px, py, 1.7, 0, Math.PI * 2);
+          ctx.arc(px, py, 1.65, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -1096,7 +1877,7 @@
       }
 
       const now = performance.now();
-      const interval = scanning ? 95 : 170;
+      const interval = scanning ? 90 : 180;
       if (!inferBusy && now - lastInferTs >= interval) {
         inferBusy = true;
         lastInferTs = now;
@@ -1107,15 +1888,21 @@
               if (!emaProbs) {
                 emaProbs = { ...res.probs };
               } else {
-                const alpha = scanning ? 0.48 : 0.36;
+                const alpha = scanning ? 0.50 : 0.36;
                 for (const k of CLASSES) {
                   emaProbs[k] = emaProbs[k] * (1 - alpha) + res.probs[k] * alpha;
                 }
               }
-              renderSpectrumHud(emaProbs);
               if (scanning) {
-                scanVectors.push(res.probs);
+                const tMs = Math.max(0, performance.now() - scanStartTs);
+                scanSamples.push({
+                  tMs,
+                  probs: res.probs,
+                  telemetry: res.telemetry,
+                });
+                updateLivePhaseChips(tMs);
               }
+              renderSpectrumHud(emaProbs, res.telemetry);
             } else {
               latestOverlay = null;
               hudBottom.style.display = 'flex';
@@ -1154,21 +1941,28 @@
         btnStart.style.display = 'none';
         hudBottom.style.display = 'flex';
         liveMainText.textContent = vi
-          ? 'Camera đã bật — chuẩn bị tự động quét 3 giây...'
-          : 'Camera active — starting 3-second auto-scan...';
+          ? 'Đang khởi động 4 mô hình AI — chuẩn bị quét 5 giây...'
+          : 'Warming up 4 AI models — preparing 5-second scan...';
         liveSubScore.textContent = '';
 
         await ensureModelsLoaded();
-        if (!stream) return; // User closed modal while loading
+        if (!stream) return;
+
+        // Warm up WebGL shaders with 1 silent frame BEFORE starting the 5.0s timer
+        // so Early Baseline (0–1.7s) captures real frames immediately!
+        try {
+          await analyzeFrame(video, { isStaticPhoto: false });
+        } catch (_) {}
+        if (!stream) return;
+
         loop();
-        // Automatically run a 3-second multi-frame scan right after camera turns on!
-        runScan(3000);
+        runScan(SCAN_DURATION_MS);
       } catch (err) {
         btnStart.disabled = false;
         showError(
           vi
-            ? 'Không mở được Camera (chưa cấp quyền hoặc thiết bị không có webcam). Bạn có thể bấm "Tải ảnh mặt" để phân tích bằng tổ hợp AI.'
-            : 'Could not access camera (permission denied or no webcam). Tap "Upload Face Photo" to analyze with the Multi-Model AI.'
+            ? 'Không mở được Camera (chưa cấp quyền hoặc thiết bị không có webcam). Bạn có thể bấm "Tải ảnh mặt" để phân tích bằng 4 mô hình AI.'
+            : 'Could not access camera (permission denied or no webcam). Tap "Upload Face Photo" to analyze with the 4-Model AI.'
         );
       }
     }
@@ -1177,7 +1971,8 @@
       const engines = [];
       if (faceApiReady) engines.push('faceapi_cnn');
       if (xceptionModel) engines.push('xception_fer');
-      if (mpVideoLandmarker || mpImageLandmarker) engines.push('mediapipe_facs');
+      if (affectNetModel) engines.push('affectnet_mobilenet');
+      if (mpVideoLandmarker || mpImageLandmarker) engines.push('mediapipe_facs_3d');
       window.parent.postMessage(
         {
           type: 'face_emotion_result',
@@ -1188,7 +1983,7 @@
       );
     }
 
-    async function runScan(durationMs = 3000) {
+    async function runScan(durationMs = SCAN_DURATION_MS) {
       if (!stream || scanning) return;
       clearError();
       btnScan.style.display = 'none';
@@ -1198,15 +1993,17 @@
       if (!stream) return;
 
       scanning = true;
-      scanVectors = [];
+      scanSamples = [];
       emaProbs = null;
-      const startTs = performance.now();
+      cachedAffectNet = null;
+      scanStartTs = performance.now();
       scanRemainingSec = Math.ceil(durationMs / 1000);
       countdownBarWrap.style.display = 'block';
       countdownBarFill.style.width = '0%';
+      updateLivePhaseChips(0);
       liveMainText.textContent = vi
-        ? `Đang tự động quét biểu cảm... (${scanRemainingSec}s)`
-        : `Auto-scanning expression... (${scanRemainingSec}s)`;
+        ? `Đang quét chuyên sâu toàn chuỗi 5s... (${scanRemainingSec}s)`
+        : `Strict 5s timeline scanning... (${scanRemainingSec}s)`;
 
       await new Promise((resolve) => {
         if (scanTimerId) clearInterval(scanTimerId);
@@ -1217,21 +2014,22 @@
             resolve();
             return;
           }
-          const elapsed = performance.now() - startTs;
+          const elapsed = performance.now() - scanStartTs;
           const pct = Math.min(100, (elapsed / durationMs) * 100);
           countdownBarFill.style.width = `${pct.toFixed(1)}%`;
           scanRemainingSec = Math.max(0, Math.ceil((durationMs - elapsed) / 1000));
+          updateLivePhaseChips(elapsed);
           if (!emaProbs && scanRemainingSec > 0) {
             liveMainText.textContent = vi
-              ? `Giữ khuôn mặt trong khung... (${scanRemainingSec}s)`
-              : `Hold face steady in frame... (${scanRemainingSec}s)`;
+              ? `Giữ khuôn mặt tự nhiên trong khung... (${scanRemainingSec}s)`
+              : `Keep your natural face in frame... (${scanRemainingSec}s)`;
           }
           if (elapsed >= durationMs) {
             clearInterval(scanTimerId);
             scanTimerId = null;
             resolve();
           }
-        }, 120);
+        }, 100);
       });
 
       if (!stream) return;
@@ -1242,42 +2040,44 @@
       btnScan.style.display = 'inline-flex';
       btnScan.disabled = false;
 
-      if (scanVectors.length === 0 && emaProbs) {
-        scanVectors.push(emaProbs);
-      }
-
-      if (scanVectors.length === 0) {
+      if (scanSamples.length === 0) {
         const single = await analyzeFrame(video, { isStaticPhoto: false });
-        if (!single.noFace) scanVectors.push(single.probs);
+        if (!single.noFace) {
+          scanSamples.push({ tMs: 2500, probs: single.probs, telemetry: single.telemetry });
+        }
       }
 
-      if (scanVectors.length === 0) {
+      if (scanSamples.length === 0) {
+        phaseRow.style.display = 'none';
         showError(
           vi
-            ? 'Chưa nhận diện rõ khuôn mặt trong 3 giây qua. Hãy nhìn thẳng vào camera ở nơi đủ ánh sáng rồi bấm Quét lại (3s).'
-            : 'Face not clearly detected during the 3s scan. Face the camera in good lighting and tap Rescan (3s).'
+            ? 'Chưa nhận diện rõ khuôn mặt trong 5 giây qua. Hãy nhìn thẳng vào camera ở nơi đủ ánh sáng rồi bấm Quét lại (5s).'
+            : 'Face not clearly detected during the 5s scan. Face the camera in good lighting and tap Rescan (5s).'
         );
         return;
       }
 
-      // Temporal consensus average (giving higher weight to settled frames over the 3s window)
-      const avg = {};
-      for (const k of CLASSES) avg[k] = 0;
-      let wTotal = 0;
-      scanVectors.forEach((vec, idx) => {
-        const w = 0.75 + (idx / Math.max(1, scanVectors.length)) * 0.5;
-        wTotal += w;
-        for (const k of CLASSES) avg[k] += (vec[k] || 0) * w;
-      });
-      for (const k of CLASSES) avg[k] /= Math.max(1e-5, wTotal);
-
-      renderSpectrumHud(avg);
-      const finalAssessment = buildAssessmentFromProbs(avg);
+      // Run strict 5-second full-timeline authenticity & anti-masking evaluation
+      const finalAssessment = evaluate5sTimeline(scanSamples);
+      // Lock phase chips to final 3-phase summary
+      if (finalAssessment.timelinePhases && finalAssessment.timelinePhases.length === 3) {
+        for (let i = 0; i < 3; i++) {
+          const ph = finalAssessment.timelinePhases[i];
+          phaseChips[i].classList.remove('active');
+          phaseChips[i].classList.add('done');
+          phaseChips[i].textContent = `${vi ? ph.stageVi.split(' ')[0] : ph.stageEn}: ${ph.emoji} ${vi ? ph.emotionVi : ph.emotionEn}`;
+        }
+      }
+      renderSpectrumHud(
+        Object.fromEntries(finalAssessment.ranked.map(r => [r.key, r.p])),
+        null,
+        finalAssessment
+      );
       emitResult(finalAssessment);
     }
 
     btnStart.addEventListener('click', startCamera);
-    btnScan.addEventListener('click', () => runScan(3000));
+    btnScan.addEventListener('click', () => runScan(SCAN_DURATION_MS));
     btnUpload.addEventListener('click', () => fileInput.click());
 
     fileInput.addEventListener('change', async (e) => {
@@ -1291,9 +2091,10 @@
       placeholder.style.display = 'none';
       scanLine.classList.add('active');
       hudBottom.style.display = 'flex';
+      phaseRow.style.display = 'none';
       liveMainText.textContent = vi
-        ? 'Đang nạp mô hình CNN + FACS và quét ảnh khuôn mặt...'
-        : 'Loading CNN + FACS models and scanning face photo...';
+        ? 'Đang nạp 4 mô hình AI (AffectNet + CNN + FACS) quét ảnh...'
+        : 'Loading 4 AI models (AffectNet + CNN + FACS) to scan photo...';
       liveSubScore.textContent = '';
 
       photoPreview.onload = async () => {
@@ -1311,9 +2112,20 @@
           return;
         }
 
+        const tel = res.telemetry;
+        const isForced = Boolean(tel.isForcedSmile);
+        const finalAssessment = buildAssessmentFromProbs(res.probs, {
+          authenticityStatus: isForced ? 'forced_smile' : 'static_photo',
+          authenticityScore: isForced ? Math.max(32, Math.round(30 + Math.max(0, tel.duchenneScore) * 65)) : 78,
+          forcedSmileDetected: isForced,
+          perclosPct: tel.perclosHit ? 100 : 0,
+          duchennePct: tel.duchenneScore >= 0 ? Math.round(tel.duchenneScore * 100) : -1,
+          sampleCount: 1,
+          scanDurationSec: 0,
+        });
+
         drawHud(res.overlayData);
-        renderSpectrumHud(res.probs);
-        const finalAssessment = buildAssessmentFromProbs(res.probs, res.cues);
+        renderSpectrumHud(res.probs, tel, finalAssessment);
         emitResult(finalAssessment);
       };
       fileInput.value = '';
