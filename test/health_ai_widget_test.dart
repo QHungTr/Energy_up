@@ -1225,13 +1225,14 @@ void main() {
     Navigator.of(tester.element(find.text('1000'))).pop();
     await tester.pumpAndSettle();
 
-    // 5. Privacy & Data opens stats + backup/clear buttons & clears local data when confirmed
+    // 5. Privacy & Data opens user-friendly privacy commitments & clears local data when confirmed (no dev JSON/API jargon)
     await tester.ensureVisible(find.text(viStrings.profilePrivacy));
     await tester.tap(find.text(viStrings.profilePrivacy));
     await tester.pumpAndSettle();
-    expect(find.text('Sao chép bản sao lưu (JSON)'), findsOneWidget);
+    expect(find.text('Sao chép bản sao lưu (JSON)'), findsNothing);
+    expect(find.text('Máy chủ API (Vercel / Render)'), findsNothing);
+    expect(find.textContaining('Nhật ký & Trợ lý AI thuộc về riêng bạn'), findsOneWidget);
     expect(find.text('Xóa dữ liệu trên thiết bị'), findsOneWidget);
-    expect(state.exportLocalDataJson(), contains('540'));
     await tester.tap(find.text('Xóa dữ liệu trên thiết bị'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Xóa dữ liệu'));

@@ -303,8 +303,8 @@
     <div class="errBox" id="errBox"></div>
 
     <div class="controls">
-      <button class="btnPrimary" id="btnStart">📷 Bật Camera (Tự quét 5s)</button>
-      <button class="btnScan" id="btnScan" style="display:none;">🔄 Quét lại (5s)</button>
+      <button class="btnPrimary" id="btnStart">📷 Bật Camera (Tự quét 3s)</button>
+      <button class="btnScan" id="btnScan" style="display:none;">🔄 Quét lại (3s)</button>
       <button class="btnGhost" id="btnUpload">🖼 Tải ảnh mặt</button>
       <input type="file" id="fileInput" accept="image/*" />
     </div>
@@ -344,8 +344,8 @@
       document.getElementById('phTitle').textContent = 'Multi-Model Face Expression AI (Beta)';
       document.getElementById('phDesc').textContent = 'Fuses Deep CNNs (FaceExpressionNet + Mini-Xception), 68-point EAR/MAR biometrics, and 52 FACS facial muscles locally on-device.';
       engineText.textContent = 'Loading Multi-AI...';
-      btnStart.textContent = '📷 Start Camera (Auto-Scan 5s)';
-      btnScan.textContent = '🔄 Rescan (5s)';
+      btnStart.textContent = '📷 Start Camera (Auto-Scan 3s)';
+      btnScan.textContent = '🔄 Rescan (3s)';
       btnUpload.textContent = '🖼 Upload Face Photo';
     }
 
@@ -1154,15 +1154,15 @@
         btnStart.style.display = 'none';
         hudBottom.style.display = 'flex';
         liveMainText.textContent = vi
-          ? 'Camera đã bật — chuẩn bị tự động quét 5 giây...'
-          : 'Camera active — starting 5-second auto-scan...';
+          ? 'Camera đã bật — chuẩn bị tự động quét 3 giây...'
+          : 'Camera active — starting 3-second auto-scan...';
         liveSubScore.textContent = '';
 
         await ensureModelsLoaded();
         if (!stream) return; // User closed modal while loading
         loop();
-        // Automatically run a 5-second multi-frame scan right after camera turns on!
-        runScan(5000);
+        // Automatically run a 3-second multi-frame scan right after camera turns on!
+        runScan(3000);
       } catch (err) {
         btnStart.disabled = false;
         showError(
@@ -1188,7 +1188,7 @@
       );
     }
 
-    async function runScan(durationMs = 5000) {
+    async function runScan(durationMs = 3000) {
       if (!stream || scanning) return;
       clearError();
       btnScan.style.display = 'none';
@@ -1254,13 +1254,13 @@
       if (scanVectors.length === 0) {
         showError(
           vi
-            ? 'Chưa nhận diện rõ khuôn mặt trong 5 giây qua. Hãy nhìn thẳng vào camera ở nơi đủ ánh sáng rồi bấm Quét lại (5s).'
-            : 'Face not clearly detected during the 5s scan. Face the camera in good lighting and tap Rescan (5s).'
+            ? 'Chưa nhận diện rõ khuôn mặt trong 3 giây qua. Hãy nhìn thẳng vào camera ở nơi đủ ánh sáng rồi bấm Quét lại (3s).'
+            : 'Face not clearly detected during the 3s scan. Face the camera in good lighting and tap Rescan (3s).'
         );
         return;
       }
 
-      // Temporal consensus average (giving higher weight to settled frames over the 5s window)
+      // Temporal consensus average (giving higher weight to settled frames over the 3s window)
       const avg = {};
       for (const k of CLASSES) avg[k] = 0;
       let wTotal = 0;
@@ -1277,7 +1277,7 @@
     }
 
     btnStart.addEventListener('click', startCamera);
-    btnScan.addEventListener('click', () => runScan(5000));
+    btnScan.addEventListener('click', () => runScan(3000));
     btnUpload.addEventListener('click', () => fileInput.click());
 
     fileInput.addEventListener('change', async (e) => {

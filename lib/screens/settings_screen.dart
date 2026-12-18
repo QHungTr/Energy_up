@@ -435,13 +435,6 @@ class SettingsScreen extends StatelessWidget {
                       vi: vi,
                     ),
                   ),
-                  _SettingsRow(
-                    Icons.dns_outlined,
-                    vi ? 'Máy chủ API (Vercel / Render)' : 'Backend API URL',
-                    Uri.tryParse(app.apiBaseUrl)?.host ?? app.apiBaseUrl,
-                    AppColors.lavender,
-                    onTap: () => _editServerUrlDialog(context, vi, app),
-                  ),
                 ],
               ),
               const SizedBox(height: 16),
@@ -1356,10 +1349,44 @@ void _showPrivacyAndDataSheet(
         children: [
           Text(
             vi
-                ? 'Dữ liệu ghi nhận năng lượng, chiêm nghiệm và lịch sử trò chuyện AI của bạn được lưu riêng tư trên thiết bị và đồng bộ bảo mật qua tài khoản cá nhân khi đăng nhập.'
-                : 'Your energy check-ins, reflections, and AI conversations stay private on your device and sync securely to your account when signed in.',
+                ? 'Sự riêng tư của bạn luôn được đặt lên hàng đầu. Mọi ghi nhận cảm xúc, nhật ký và tâm sự của bạn được bảo vệ riêng tư và bạn luôn toàn quyền kiểm soát.'
+                : 'Your privacy always comes first. Your emotional check-ins, reflections, and personal notes stay private and under your full control.',
             style: AppText.sans(
                 size: 13.5, color: AppColors.textSoft, height: 1.55),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
+              color: AppColors.teal.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.teal.withOpacity(0.24)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _privacyPromiseRow(
+                  Icons.lock_outline_rounded,
+                  vi
+                      ? 'Nhật ký & Trợ lý AI thuộc về riêng bạn, không công khai.'
+                      : 'Your journal & AI chats remain strictly private.',
+                ),
+                const SizedBox(height: 8),
+                _privacyPromiseRow(
+                  Icons.no_photography_outlined,
+                  vi
+                      ? 'Quét khuôn mặt bằng Camera chỉ xử lý trên máy, không lưu hay gửi ảnh.'
+                      : 'Camera expression scan runs locally on-device — no photos are saved or uploaded.',
+                ),
+                const SizedBox(height: 8),
+                _privacyPromiseRow(
+                  Icons.group_outlined,
+                  vi
+                      ? 'Chỉ bạn mới quyết định việc chia sẻ điểm năng lượng với bạn bè.'
+                      : 'Only you choose whether friends can see your energy score.',
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           Container(
@@ -1389,40 +1416,6 @@ void _showPrivacyAndDataSheet(
             ),
           ),
           const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.teal,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-              ),
-              onPressed: () async {
-                final json = app.exportLocalDataJson();
-                await Clipboard.setData(ClipboardData(text: json));
-                if (!ctx.mounted) return;
-                Navigator.of(ctx).pop();
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      vi
-                          ? 'Đã sao chép bản sao lưu JSON vào bộ nhớ tạm!'
-                          : 'Copied JSON backup to clipboard!',
-                    ),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.copy_all_rounded, size: 18),
-              label: Text(
-                vi ? 'Sao chép bản sao lưu (JSON)' : 'Copy JSON Backup',
-                style: AppText.sans(
-                    size: 13, weight: FontWeight.w600, color: Colors.white),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
@@ -1496,6 +1489,26 @@ void _showPrivacyAndDataSheet(
         ],
       );
     },
+  );
+}
+
+Widget _privacyPromiseRow(IconData icon, String text) {
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Icon(icon, size: 17, color: AppColors.teal),
+      const SizedBox(width: 9),
+      Expanded(
+        child: Text(
+          text,
+          style: AppText.sans(
+            size: 12.6,
+            color: AppColors.textSoft,
+            height: 1.4,
+          ),
+        ),
+      ),
+    ],
   );
 }
 
