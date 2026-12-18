@@ -145,6 +145,61 @@ function computeDualXpGain(myScore, friendScore) {
   return Math.min(65, Math.max(25, 25 + Math.floor((avg - HONEST_PET_MIN_SCORE) / 15)));
 }
 
+function shiftDateStr(dateStr, deltaDays) {
+  const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return '';
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  dt.setUTCDate(dt.getUTCDate() + deltaDays);
+  return dt.toISOString().slice(0, 10);
+}
+
+function getPetStreakBonusXp(streakDays) {
+  const s = Math.max(0, Number(streakDays || 0));
+  if (s >= 30) return 80;
+  if (s >= 14) return 45;
+  if (s >= 7) return 25;
+  if (s >= 3) return 10;
+  return 0;
+}
+
+function getNextPetStreakMilestone(streakDays) {
+  const s = Math.max(0, Number(streakDays || 0));
+  if (s < 3) return { nextMilestoneDays: 3, nextMilestoneBonusXp: 10 };
+  if (s < 7) return { nextMilestoneDays: 7, nextMilestoneBonusXp: 25 };
+  if (s < 14) return { nextMilestoneDays: 14, nextMilestoneBonusXp: 45 };
+  if (s < 30) return { nextMilestoneDays: 30, nextMilestoneBonusXp: 80 };
+  return { nextMilestoneDays: 0, nextMilestoneBonusXp: 80 };
+}
+
+function computePetStreakState(petObj, todayStr) {
+  const lastDate = String(petObj?.lastDualFedDate || '');
+  const yesterdayStr = shiftDateStr(todayStr, -1);
+  const storedStreak = Math.max(0, Number(petObj?.streakDays || 0));
+  const storedBest = Math.max(storedStreak, Number(petObj?.bestStreak || 0));
+  const fedToday = lastDate === todayStr;
+
+  let activeStreak = 0;
+  if (fedToday || lastDate === yesterdayStr) {
+    activeStreak = storedStreak > 0 ? storedStreak : 1;
+  }
+
+  const nextStreakDays = fedToday
+    ? activeStreak
+    : (lastDate === yesterdayStr ? activeStreak + 1 : 1);
+  const streakBonusXp = getPetStreakBonusXp(nextStreakDays);
+  const milestone = getNextPetStreakMilestone(activeStreak);
+
+  return {
+    fedToday,
+    streakDays: activeStreak,
+    bestStreak: Math.max(storedBest, activeStreak),
+    nextStreakDays,
+    streakBonusXp,
+    nextMilestoneDays: milestone.nextMilestoneDays,
+    nextMilestoneBonusXp: milestone.nextMilestoneBonusXp,
+  };
+}
+
 function evaluateSharedPet(linkDoc, myStats, otherStats, otherUser, todayStr) {
   const petRaw = linkDoc?.pet || {};
   const xp = Math.max(0, Number(petRaw.xp || 0));
@@ -157,7 +212,8 @@ function evaluateSharedPet(linkDoc, myStats, otherStats, otherUser, todayStr) {
   const friendQualified220 =
     typeof friendScore === 'number' && friendScore >= HONEST_PET_MIN_SCORE;
   const bothQualified220 = myQualified220 && friendQualified220;
-  const fedToday = petRaw.lastDualFedDate === todayStr;
+  const streakState = computePetStreakState(petRaw, todayStr);
+  const fedToday = streakState.fedToday;
   const span = Math.max(1, stageMeta.nextLevelXp - stageMeta.minXp);
   const progress = xp >= 900 ? 1.0 : Math.min(1, Math.max(0, (xp - stageMeta.minXp) / span));
 
@@ -165,6 +221,9 @@ function evaluateSharedPet(linkDoc, myStats, otherStats, otherUser, todayStr) {
   if (bothQualified220) honestStatus = 'BOTH_QUALIFIED';
   else if (myQualified220 && !friendQualified220) honestStatus = 'FRIEND_SCORE_LOW';
   else if (!myQualified220 && friendQualified220) honestStatus = 'MY_SCORE_LOW';
+
+  const baseDailyXp = bothQualified220 ? computeDualXpGain(myScore, friendScore) : 0;
+  const streakBonusXp = bothQualified220 ? streakState.streakBonusXp : 0;
 
   return {
     name: String(petRaw.name || 'Mầm Nắng').trim() || 'Mầm Nắng',
@@ -176,6 +235,13 @@ function evaluateSharedPet(linkDoc, myStats, otherStats, otherUser, todayStr) {
     nextLevelXp: stageMeta.nextLevelXp,
     progress: Number(progress.toFixed(3)),
     dualFedDays: Number(petRaw.dualFedDays || 0),
+    streakDays: streakState.streakDays,
+    bestStreak: streakState.bestStreak,
+    nextStreakDays: streakState.nextStreakDays,
+    streakBonusXp,
+    baseDailyXp,
+    nextMilestoneDays: streakState.nextMilestoneDays,
+    nextMilestoneBonusXp: streakState.nextMilestoneBonusXp,
     totalFeedCount: Number(petRaw.totalFeedCount || 0),
     lastDualFedDate: petRaw.lastDualFedDate || '',
     fedToday,
@@ -186,7 +252,7 @@ function evaluateSharedPet(linkDoc, myStats, otherStats, otherUser, todayStr) {
     friendQualified220,
     bothQualified220,
     honestStatus,
-    dailyPotentialXp: bothQualified220 ? computeDualXpGain(myScore, friendScore) : 0,
+    dailyPotentialXp: bothQualified220 ? baseDailyXp + streakBonusXp : 0,
   };
 }
 
@@ -227,9 +293,12 @@ function evaluateGroupPet(groupDoc, userMap, statsMap, todayStr, myUserId) {
   const avgScore = qualifiedScores.length
     ? qualifiedScores.reduce((a, b) => a + b, 0) / qualifiedScores.length
     : 0;
-  const dailyPotentialXp = allQualified220
+  const streakState = computePetStreakState(groupDoc, todayStr);
+  const baseDailyXp = allQualified220
     ? Math.min(75, Math.max(25, 25 + Math.floor((avgScore - HONEST_PET_MIN_SCORE) / 15) + Math.max(0, members.length - 2) * 3))
     : 0;
+  const streakBonusXp = allQualified220 ? streakState.streakBonusXp : 0;
+  const dailyPotentialXp = allQualified220 ? baseDailyXp + streakBonusXp : 0;
 
   const span = Math.max(1, stageMeta.nextLevelXp - stageMeta.minXp);
   const progress = xp >= 900 ? 1.0 : Math.min(1, Math.max(0, (xp - stageMeta.minXp) / span));
@@ -246,9 +315,16 @@ function evaluateGroupPet(groupDoc, userMap, statsMap, todayStr, myUserId) {
     nextLevelXp: stageMeta.nextLevelXp,
     progress: Number(progress.toFixed(3)),
     dualFedDays: Number(groupDoc.dualFedDays || 0),
+    streakDays: streakState.streakDays,
+    bestStreak: streakState.bestStreak,
+    nextStreakDays: streakState.nextStreakDays,
+    streakBonusXp,
+    baseDailyXp,
+    nextMilestoneDays: streakState.nextMilestoneDays,
+    nextMilestoneBonusXp: streakState.nextMilestoneBonusXp,
     totalFeedCount: Number(groupDoc.totalFeedCount || 0),
     lastDualFedDate: groupDoc.lastDualFedDate || '',
-    fedToday: groupDoc.lastDualFedDate === todayStr,
+    fedToday: streakState.fedToday,
     minRequiredScore: HONEST_PET_MIN_SCORE,
     minMembers: MIN_PET_MEMBERS,
     maxMembers: MAX_PET_MEMBERS,
@@ -823,11 +899,18 @@ router.post('/pet-groups/:groupId/nurture', requireAuth, async (req, res, next) 
     }
 
     const xpGained = petEval.dailyPotentialXp;
+    const nextStreak = petEval.nextStreakDays || 1;
+    const nextBestStreak = Math.max(Number(group.bestStreak || 0), nextStreak);
+    const bonusXp = petEval.streakBonusXp || 0;
     const updated = await PetGroup.findByIdAndUpdate(
       group._id,
       {
         $inc: { xp: xpGained, dualFedDays: 1, totalFeedCount: 1 },
-        $set: { lastDualFedDate: todayStr },
+        $set: {
+          lastDualFedDate: todayStr,
+          streakDays: nextStreak,
+          bestStreak: nextBestStreak,
+        },
       },
       { new: true }
     ).lean();
@@ -838,9 +921,14 @@ router.post('/pet-groups/:groupId/nurture', requireAuth, async (req, res, next) 
       fed: true,
       reason: 'FED',
       xpGained,
+      streakBonusXp: bonusXp,
       petGroup: petEval,
-      messageVi: `Cả nhóm ${memberIds.length} bạn đều đạt 220+! Pet ${petEval.name} nhận +${xpGained} XP chân thật.`,
-      messageEn: `All ${memberIds.length} members reached 220+! ${petEval.name} gained +${xpGained} XP.`,
+      messageVi: bonusXp > 0
+        ? `Cả nhóm ${memberIds.length} bạn đều đạt 220+! Pet ${petEval.name} nhận +${xpGained} XP (gồm +${bonusXp} XP thưởng Streak ${nextStreak} ngày 🔥).`
+        : `Cả nhóm ${memberIds.length} bạn đều đạt 220+! Pet ${petEval.name} nhận +${xpGained} XP chân thật (Streak ${nextStreak} ngày 🔥).`,
+      messageEn: bonusXp > 0
+        ? `All ${memberIds.length} members reached 220+! ${petEval.name} gained +${xpGained} XP (includes +${bonusXp} XP ${nextStreak}-day streak bonus 🔥).`
+        : `All ${memberIds.length} members reached 220+! ${petEval.name} gained +${xpGained} XP (${nextStreak}-day streak 🔥).`,
     });
   } catch (err) {
     next(err);
@@ -918,10 +1006,10 @@ router.post('/pet/nurture', requireAuth, async (req, res, next) => {
       });
     }
 
-    const myScore = myStats?.todayAverageScore ?? myStats?.latestScore ?? HONEST_PET_MIN_SCORE;
-    const friendScore =
-      otherStats?.todayAverageScore ?? otherStats?.latestScore ?? HONEST_PET_MIN_SCORE;
-    const xpGained = computeDualXpGain(myScore, friendScore);
+    const xpGained = petEval.dailyPotentialXp;
+    const nextStreak = petEval.nextStreakDays || 1;
+    const nextBestStreak = Math.max(Number(link.pet?.bestStreak || 0), nextStreak);
+    const bonusXp = petEval.streakBonusXp || 0;
 
     const updated = await Friendship.findByIdAndUpdate(
       link._id,
@@ -933,6 +1021,8 @@ router.post('/pet/nurture', requireAuth, async (req, res, next) => {
         },
         $set: {
           'pet.lastDualFedDate': todayStr,
+          'pet.streakDays': nextStreak,
+          'pet.bestStreak': nextBestStreak,
         },
       },
       { new: true }
@@ -944,9 +1034,14 @@ router.post('/pet/nurture', requireAuth, async (req, res, next) => {
       fed: true,
       reason: 'FED',
       xpGained,
+      streakBonusXp: bonusXp,
       pet: updatedPet,
-      messageVi: `Cả 2 bạn đều đạt 220+! Pet ${updatedPet.name} vừa nhận +${xpGained} XP chân thật.`,
-      messageEn: `Both of you reached 220+! ${updatedPet.name} gained +${xpGained} XP.`,
+      messageVi: bonusXp > 0
+        ? `Cả 2 bạn đều đạt 220+! Pet ${updatedPet.name} nhận +${xpGained} XP (gồm +${bonusXp} XP thưởng Streak ${nextStreak} ngày 🔥).`
+        : `Cả 2 bạn đều đạt 220+! Pet ${updatedPet.name} nhận +${xpGained} XP chân thật (Streak ${nextStreak} ngày 🔥).`,
+      messageEn: bonusXp > 0
+        ? `Both of you reached 220+! ${updatedPet.name} gained +${xpGained} XP (includes +${bonusXp} XP ${nextStreak}-day streak bonus 🔥).`
+        : `Both of you reached 220+! ${updatedPet.name} gained +${xpGained} XP (${nextStreak}-day streak 🔥).`,
     });
   } catch (err) {
     next(err);

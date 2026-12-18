@@ -10,6 +10,13 @@ class SharedEnergyPet {
   final int nextLevelXp;
   final double progress;
   final int dualFedDays;
+  final int streakDays;
+  final int bestStreak;
+  final int nextStreakDays;
+  final int streakBonusXp;
+  final int baseDailyXp;
+  final int nextMilestoneDays;
+  final int nextMilestoneBonusXp;
   final int totalFeedCount;
   final String lastDualFedDate;
   final bool fedToday;
@@ -32,6 +39,13 @@ class SharedEnergyPet {
     this.nextLevelXp = 100,
     this.progress = 0.0,
     this.dualFedDays = 0,
+    this.streakDays = 0,
+    this.bestStreak = 0,
+    this.nextStreakDays = 1,
+    this.streakBonusXp = 0,
+    this.baseDailyXp = 0,
+    this.nextMilestoneDays = 3,
+    this.nextMilestoneBonusXp = 10,
     this.totalFeedCount = 0,
     this.lastDualFedDate = '',
     this.fedToday = false,
@@ -58,6 +72,14 @@ class SharedEnergyPet {
         nextLevelXp: (json['nextLevelXp'] as num?)?.toInt() ?? 100,
         progress: (json['progress'] as num?)?.toDouble() ?? 0.0,
         dualFedDays: (json['dualFedDays'] as num?)?.toInt() ?? 0,
+        streakDays: (json['streakDays'] as num?)?.toInt() ?? 0,
+        bestStreak: (json['bestStreak'] as num?)?.toInt() ?? 0,
+        nextStreakDays: (json['nextStreakDays'] as num?)?.toInt() ?? 1,
+        streakBonusXp: (json['streakBonusXp'] as num?)?.toInt() ?? 0,
+        baseDailyXp: (json['baseDailyXp'] as num?)?.toInt() ?? 0,
+        nextMilestoneDays: (json['nextMilestoneDays'] as num?)?.toInt() ?? 3,
+        nextMilestoneBonusXp:
+            (json['nextMilestoneBonusXp'] as num?)?.toInt() ?? 10,
         totalFeedCount: (json['totalFeedCount'] as num?)?.toInt() ?? 0,
         lastDualFedDate: (json['lastDualFedDate'] as String?) ?? '',
         fedToday: (json['fedToday'] as bool?) ?? false,
@@ -150,6 +172,13 @@ class GroupEnergyPet {
   final int nextLevelXp;
   final double progress;
   final int dualFedDays;
+  final int streakDays;
+  final int bestStreak;
+  final int nextStreakDays;
+  final int streakBonusXp;
+  final int baseDailyXp;
+  final int nextMilestoneDays;
+  final int nextMilestoneBonusXp;
   final int totalFeedCount;
   final String lastDualFedDate;
   final bool fedToday;
@@ -172,6 +201,13 @@ class GroupEnergyPet {
     this.nextLevelXp = 100,
     this.progress = 0.0,
     this.dualFedDays = 0,
+    this.streakDays = 0,
+    this.bestStreak = 0,
+    this.nextStreakDays = 1,
+    this.streakBonusXp = 0,
+    this.baseDailyXp = 0,
+    this.nextMilestoneDays = 3,
+    this.nextMilestoneBonusXp = 10,
     this.totalFeedCount = 0,
     this.lastDualFedDate = '',
     this.fedToday = false,
@@ -197,6 +233,14 @@ class GroupEnergyPet {
         nextLevelXp: (json['nextLevelXp'] as num?)?.toInt() ?? 100,
         progress: (json['progress'] as num?)?.toDouble() ?? 0.0,
         dualFedDays: (json['dualFedDays'] as num?)?.toInt() ?? 0,
+        streakDays: (json['streakDays'] as num?)?.toInt() ?? 0,
+        bestStreak: (json['bestStreak'] as num?)?.toInt() ?? 0,
+        nextStreakDays: (json['nextStreakDays'] as num?)?.toInt() ?? 1,
+        streakBonusXp: (json['streakBonusXp'] as num?)?.toInt() ?? 0,
+        baseDailyXp: (json['baseDailyXp'] as num?)?.toInt() ?? 0,
+        nextMilestoneDays: (json['nextMilestoneDays'] as num?)?.toInt() ?? 3,
+        nextMilestoneBonusXp:
+            (json['nextMilestoneBonusXp'] as num?)?.toInt() ?? 10,
         totalFeedCount: (json['totalFeedCount'] as num?)?.toInt() ?? 0,
         lastDualFedDate: (json['lastDualFedDate'] as String?) ?? '',
         fedToday: (json['fedToday'] as bool?) ?? false,

@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:angel/i18n/strings.dart';
 import 'package:angel/models/chat_conversation.dart';
 import 'package:angel/models/check_in.dart';
+import 'package:angel/models/friend_profile.dart';
 import 'package:angel/models/hawkins.dart';
 import 'package:angel/screens/admin_dashboard_screen.dart';
 import 'package:angel/screens/auth_screen.dart';
@@ -42,6 +43,7 @@ import 'package:angel/widgets/bottom_nav.dart';
 import 'package:angel/widgets/chibi_3d_view.dart';
 import 'package:angel/widgets/chibi_messenger_bubble.dart';
 import 'package:angel/widgets/lang_toggle.dart';
+import 'package:angel/widgets/shared_energy_pet_card.dart';
 import 'package:angel/widgets/streak_flame.dart';
 import 'package:angel/widgets/user_avatar.dart';
 
@@ -3420,6 +3422,109 @@ void main() {
     expect(state2.rememberMe, isFalse);
     expect(state2.rememberedIdentifier, isEmpty);
     expect(state2.rememberedPassword, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Shared & Group Energy Pet cards display daily nurture streak, milestone XP bonus tiers, and progress cleanly',
+      (tester) async {
+    const petWith7DayStreak = SharedEnergyPet(
+      name: 'Mầm Nắng',
+      xp: 310,
+      level: 3,
+      stage: 'fox',
+      stageVi: 'Cáo Nắng Tích Cực',
+      stageEn: 'Radiant Fox',
+      nextLevelXp: 500,
+      progress: 0.24,
+      dualFedDays: 7,
+      streakDays: 7,
+      bestStreak: 10,
+      nextStreakDays: 8,
+      streakBonusXp: 25,
+      baseDailyXp: 35,
+      nextMilestoneDays: 14,
+      nextMilestoneBonusXp: 45,
+      myScore: 540,
+      friendScore: 500,
+      myQualified220: true,
+      friendQualified220: true,
+      bothQualified220: true,
+      dailyPotentialXp: 60,
+    );
+    const friendWithPet = FriendProfile(
+      id: 'f-streak',
+      name: 'An Nhiên',
+      friendCode: 'EU-STRK07',
+      todayAverageScore: 500,
+      pet: petWith7DayStreak,
+    );
+
+    const groupWith3DayStreak = GroupEnergyPet(
+      id: 'g-streak',
+      name: 'Nhóm Nắng',
+      xp: 160,
+      level: 2,
+      stage: 'sprout',
+      stageVi: 'Bé Mầm Năng Lượng',
+      stageEn: 'Energy Sprout',
+      nextLevelXp: 250,
+      progress: 0.4,
+      dualFedDays: 3,
+      streakDays: 3,
+      bestStreak: 3,
+      nextStreakDays: 4,
+      streakBonusXp: 10,
+      baseDailyXp: 30,
+      nextMilestoneDays: 7,
+      nextMilestoneBonusXp: 25,
+      allQualified220: true,
+      dailyPotentialXp: 40,
+      members: [
+        PetGroupMember(id: 'u1', name: 'Hưng', score: 540, qualified220: true, isSelf: true),
+        PetGroupMember(id: 'u2', name: 'An Nhiên', score: 500, qualified220: true),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Column(
+              children: [
+                SharedEnergyPetCard(
+                  friend: friendWithPet,
+                  myAvatar: '',
+                  myName: 'Hưng',
+                  myScore: 540,
+                  vi: true,
+                  onNurture: () {},
+                  onRename: () {},
+                ),
+                GroupEnergyPetCard(
+                  group: groupWith3DayStreak,
+                  vi: true,
+                  onNurture: () {},
+                  onRename: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Streak nuôi Pet: 7 ngày'), findsOneWidget);
+    expect(find.text('(Kỷ lục 10)'), findsOneWidget);
+    expect(find.text('+25 XP'), findsOneWidget);
+    expect(find.text('✓ 3ng +10 XP'), findsWidgets);
+    expect(find.text('✓ 7ng +25 XP'), findsOneWidget);
+    expect(find.textContaining('Còn 7 ngày liên tiếp nữa đạt mốc 14 ngày (+45 XP/ngày)'), findsOneWidget);
+
+    expect(find.text('Streak nuôi Pet: 3 ngày'), findsOneWidget);
+    expect(find.text('+10 XP'), findsOneWidget);
+    expect(find.textContaining('Còn 4 ngày liên tiếp nữa đạt mốc 7 ngày (+25 XP/ngày)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
