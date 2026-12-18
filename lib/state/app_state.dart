@@ -48,6 +48,11 @@ class AppState extends ChangeNotifier {
   static const _kFriendLowEnergyAlertsEnabled = 'angel.friendLowEnergyAlertsEnabled';
   static const _kLastGreetingSlotKey = 'angel.lastGreetingSlotKey';
   static const _kTextScale = 'angel.textScale';
+  static const _kRememberMe = 'angel.rememberMe';
+  static const _kRememberMethod = 'angel.rememberMethod';
+  static const _kRememberIdentifier = 'angel.rememberIdentifier';
+  static const _kRememberPassword = 'angel.rememberPassword';
+  static const _kRememberPhone = 'angel.rememberPhone';
 
   SharedPreferences? _prefs;
   late final ApiService _api;
@@ -74,6 +79,11 @@ class AppState extends ChangeNotifier {
   bool _friendLowEnergyAlertsEnabled = true;
   double _textScale = 1.0;
   String _lastGreetingSlotKey = '';
+  bool _rememberMe = false;
+  String _rememberedMethod = 'email';
+  String _rememberedIdentifier = '';
+  String _rememberedPassword = '';
+  String _rememberedPhone = '';
   final List<AppNotificationItem> _notifications = [];
   AppNotificationItem? _activeBannerNotification;
   final Set<String> _notifiedLowFriendKeys = {};
@@ -115,6 +125,11 @@ class AppState extends ChangeNotifier {
   String get customDoctorName => _doctorName;
   String get avatarDataUrl =>
       _avatarDataUrl.isNotEmpty ? _avatarDataUrl : (_user?.avatar ?? '');
+  bool get rememberMe => _rememberMe;
+  String get rememberedMethod => _rememberedMethod;
+  String get rememberedIdentifier => _rememberedIdentifier;
+  String get rememberedPassword => _rememberedPassword;
+  String get rememberedPhone => _rememberedPhone;
   CompanionPersona get companionPersona => _companionPersona;
   bool get dailyReminderEnabled => _dailyReminderEnabled;
   int get dailyReminderHour => _dailyReminderHour;
@@ -333,6 +348,17 @@ class AppState extends ChangeNotifier {
         prefs.getBool(_kFriendLowEnergyAlertsEnabled) ?? true;
     _textScale = (prefs.getDouble(_kTextScale) ?? 1.0).clamp(0.85, 1.30);
     _lastGreetingSlotKey = prefs.getString(_kLastGreetingSlotKey) ?? '';
+    _rememberMe = prefs.getBool(_kRememberMe) ?? false;
+    _rememberedMethod = prefs.getString(_kRememberMethod) ?? 'email';
+    if (_rememberMe) {
+      _rememberedIdentifier = prefs.getString(_kRememberIdentifier) ?? '';
+      _rememberedPassword = prefs.getString(_kRememberPassword) ?? '';
+      _rememberedPhone = prefs.getString(_kRememberPhone) ?? '';
+    } else {
+      _rememberedIdentifier = '';
+      _rememberedPassword = '';
+      _rememberedPhone = '';
+    }
 
     _token = prefs.getString(_kAuthToken);
     final rawUser = prefs.getString(_kAuthUser);
@@ -559,6 +585,44 @@ class AppState extends ChangeNotifier {
     await _prefs?.setBool(_kGuestMode, true);
     await _prefs?.setBool(_kOnboarded, true);
     _loadLocalDataForCurrentScope();
+    notifyListeners();
+  }
+
+  Future<void> saveRememberedLogin({
+    required bool remember,
+    String method = 'email',
+    String identifier = '',
+    String password = '',
+    String phone = '',
+  }) async {
+    _rememberMe = remember;
+    if (remember) {
+      _rememberedMethod = method == 'phone' ? 'phone' : 'email';
+      if (identifier.trim().isNotEmpty) {
+        _rememberedIdentifier = identifier.trim();
+      }
+      if (password.isNotEmpty) {
+        _rememberedPassword = password;
+      }
+      if (phone.trim().isNotEmpty) {
+        _rememberedPhone = phone.trim();
+      }
+      await _prefs?.setBool(_kRememberMe, true);
+      await _prefs?.setString(_kRememberMethod, _rememberedMethod);
+      await _prefs?.setString(_kRememberIdentifier, _rememberedIdentifier);
+      await _prefs?.setString(_kRememberPassword, _rememberedPassword);
+      await _prefs?.setString(_kRememberPhone, _rememberedPhone);
+    } else {
+      _rememberedMethod = 'email';
+      _rememberedIdentifier = '';
+      _rememberedPassword = '';
+      _rememberedPhone = '';
+      await _prefs?.setBool(_kRememberMe, false);
+      await _prefs?.remove(_kRememberMethod);
+      await _prefs?.remove(_kRememberIdentifier);
+      await _prefs?.remove(_kRememberPassword);
+      await _prefs?.remove(_kRememberPhone);
+    }
     notifyListeners();
   }
 

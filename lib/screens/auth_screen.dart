@@ -40,6 +40,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirm = true;
   bool _submitting = false;
+  bool _rememberMe = false;
 
   String? _error;
   String? _infoMessage;
@@ -55,6 +56,27 @@ class _AuthScreenState extends State<AuthScreen> {
 
   static final _emailRe = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
   static final _phoneRe = RegExp(r'^(\+?\d{9,15}|0\d{9,10})$');
+
+  @override
+  void initState() {
+    super.initState();
+    final app = context.read<AppState>();
+    _rememberMe = app.rememberMe;
+    if (app.rememberMe) {
+      if (app.rememberedMethod == 'phone') {
+        _method = _AuthMethod.phone;
+      }
+      if (app.rememberedIdentifier.isNotEmpty) {
+        _emailCtrl.text = app.rememberedIdentifier;
+      }
+      if (app.rememberedPassword.isNotEmpty) {
+        _passwordCtrl.text = app.rememberedPassword;
+      }
+      if (app.rememberedPhone.isNotEmpty) {
+        _phoneCtrl.text = app.rememberedPhone;
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -199,10 +221,21 @@ class _AuthScreenState extends State<AuthScreen> {
           });
         }
       } else {
+        final identifier = _emailCtrl.text.trim();
+        final password = _passwordCtrl.text;
         await app.login(
-          email: _emailCtrl.text.trim(),
-          password: _passwordCtrl.text,
+          email: identifier,
+          password: password,
         );
+        await app.saveRememberedLogin(
+          remember: _rememberMe,
+          method: 'email',
+          identifier: identifier,
+          password: password,
+        );
+        if (_rememberMe) {
+          TextInput.finishAutofillContext();
+        }
       }
     } catch (e) {
       if (!mounted) return;
@@ -333,6 +366,11 @@ class _AuthScreenState extends State<AuthScreen> {
       await app.verifyPhoneOtp(
         phone: _pendingPhoneOtp!.phone,
         otp: otp,
+      );
+      await app.saveRememberedLogin(
+        remember: _rememberMe,
+        method: 'phone',
+        phone: _pendingPhoneOtp!.phone,
       );
     } catch (e) {
       if (!mounted) return;
@@ -664,12 +702,64 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  Widget _buildRememberMeRow(bool vi) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: _submitting
+            ? null
+            : () => setState(() => _rememberMe = !_rememberMe),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 22,
+                height: 22,
+                child: Checkbox(
+                  key: const Key('remember_account_checkbox'),
+                  value: _rememberMe,
+                  activeColor: AppColors.lavender,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  side: BorderSide(
+                    color: AppColors.muted.withValues(alpha: 0.7),
+                    width: 1.5,
+                  ),
+                  onChanged: _submitting
+                      ? null
+                      : (val) => setState(() => _rememberMe = val ?? false),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  vi
+                      ? 'Ghi nhớ tài khoản cho lần đăng nhập sau'
+                      : 'Remember account for next sign-in',
+                  style: AppText.sans(
+                    size: 13,
+                    weight: FontWeight.w500,
+                    color: AppColors.textSoft,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildEmailForm(bool vi) {
     return Form(
       key: _formKey,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+      child: AutofillGroup(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
           if (_isRegister) ...[
             _fieldLabel(vi ? 'Tên người dùng (Username)' : 'Username'),
             const SizedBox(height: 6),
@@ -734,6 +824,9 @@ class _AuthScreenState extends State<AuthScreen> {
                 ? TextInputType.emailAddress
                 : TextInputType.text,
             autocorrect: false,
+            autofillHints: _isRegister
+                ? const [AutofillHints.email]
+                : const [AutofillHints.username, AutofillHints.email],
             textInputAction: TextInputAction.next,
             style: AppText.sans(size: 15, color: AppColors.text),
             decoration: _fieldDecoration(
@@ -771,6 +864,9 @@ class _AuthScreenState extends State<AuthScreen> {
           TextFormField(
             controller: _passwordCtrl,
             obscureText: _obscurePassword,
+            autofillHints: _isRegister
+                ? const [AutofillHints.newPassword]
+                : const [AutofillHints.password],
             textInputAction:
                 _isRegister ? TextInputAction.next : TextInputAction.done,
             onFieldSubmitted: (_) {
@@ -846,7 +942,8 @@ class _AuthScreenState extends State<AuthScreen> {
                   : 'After signing up, we will email you a verification link.',
               style: AppText.sans(size: 12, color: AppColors.muted, height: 1.45),
             ),
-          ],
+          ] else
+            _buildRememberMeRow(vi),
 
           if (_infoMessage != null) ...[
             const SizedBox(height: 12),
@@ -876,6 +973,7 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
           ),
         ],
+      ),
       ),
     );
   }
@@ -942,6 +1040,7 @@ class _AuthScreenState extends State<AuthScreen> {
             TextFormField(
               controller: _phoneCtrl,
               keyboardType: TextInputType.phone,
+              autofillHints: const [AutofillHints.telephoneNumber],
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) {
                 if (!_submitting) _requestPhoneOtp();
@@ -968,6 +1067,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   : 'We will send a 6-digit SMS OTP code to verify your phone number.',
               style: AppText.sans(size: 12, color: AppColors.muted, height: 1.45),
             ),
+            if (!_isRegister) _buildRememberMeRow(vi),
 
             if (_error != null) ...[
               const SizedBox(height: 12),

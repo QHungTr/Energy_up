@@ -3300,6 +3300,128 @@ void main() {
     expect(find.textContaining('Mí nặng (PERCLOS)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'AuthScreen Remember Account checkbox persists credentials across logout/reload and clears when unchecked',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+
+    final mockClient = MockClient((req) async {
+      final headers = {'content-type': 'application/json; charset=utf-8'};
+      if (req.url.path == '/api/auth/login') {
+        return http.Response(
+          jsonEncode({
+            'token': 'jwt-remember-test',
+            'user': {
+              'id': 'u-rem',
+              'name': 'Trần Quang Hưng',
+              'fullName': 'Trần Quang Hưng',
+              'username': 'hung',
+              'role': 'user',
+              'email': 'hung@example.com',
+              'emailVerified': true,
+              'lang': 'vi',
+              'friendCode': 'EU-REM123',
+            },
+          }),
+          200,
+          headers: headers,
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'checkIns': [],
+          'dailyReflections': {},
+          'chatConversations': [],
+          'friends': [],
+          'incomingRequests': [],
+          'outgoingRequests': [],
+          'encouragements': [],
+          'petGroups': [],
+        }),
+        200,
+        headers: headers,
+      );
+    });
+
+    final state1 = AppState(
+      apiService: ApiService(
+        baseUrl: 'https://energyup-api.vercel.app',
+        client: mockClient,
+      ),
+    );
+    await state1.load();
+
+    tester.view.physicalSize = const Size(900, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state1,
+        child: const MaterialApp(home: AuthScreen()),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(
+      find.text('Ghi nhớ tài khoản cho lần đăng nhập sau'),
+      findsOneWidget,
+    );
+    final checkboxFinder = find.byKey(const Key('remember_account_checkbox'));
+    expect(tester.widget<Checkbox>(checkboxFinder).value, isFalse);
+
+    // Fill identifier & password and tick Remember Account
+    await tester.enterText(find.byType(TextFormField).at(0), 'hung');
+    await tester.enterText(find.byType(TextFormField).at(1), 'secret123');
+    await tester.tap(checkboxFinder);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.widget<Checkbox>(checkboxFinder).value, isTrue);
+
+    await tester.tap(find.text('Đăng nhập').last);
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(state1.isAuthenticated, isTrue);
+    expect(state1.rememberMe, isTrue);
+    expect(state1.rememberedIdentifier, 'hung');
+    expect(state1.rememberedPassword, 'secret123');
+
+    // Logout and mount a fresh AppState + AuthScreen -> credentials stay pre-filled!
+    await state1.logout();
+    final state2 = AppState(
+      apiService: ApiService(
+        baseUrl: 'https://energyup-api.vercel.app',
+        client: mockClient,
+      ),
+    );
+    await state2.load();
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state2,
+        child: const MaterialApp(home: AuthScreen(key: ValueKey('auth_2'))),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(tester.widget<Checkbox>(checkboxFinder).value, isTrue);
+    expect(find.text('hung'), findsOneWidget);
+    expect(find.text('secret123'), findsOneWidget);
+
+    // Uncheck Remember Account and sign in -> clears saved credentials
+    await tester.tap(checkboxFinder);
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(tester.widget<Checkbox>(checkboxFinder).value, isFalse);
+
+    await tester.ensureVisible(find.text('Đăng nhập').last);
+    await tester.tap(find.text('Đăng nhập').last);
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(state2.rememberMe, isFalse);
+    expect(state2.rememberedIdentifier, isEmpty);
+    expect(state2.rememberedPassword, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Map<String, Object> _mockMemberPrefs() => {
