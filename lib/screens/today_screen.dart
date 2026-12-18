@@ -504,7 +504,7 @@ class TodayScreen extends StatelessWidget {
                           Text('$currentScore',
                               style: AppText.serif(
                                   size: 36, weight: FontWeight.w600, color: AppColors.text)),
-                          Text('— ${s.levelName(currentLevel.name)}',
+                          Text('— ${s.emotionLabel(latest.emotion)}',
                               style: AppText.sans(size: 16, color: AppColors.muted)),
                         ],
                       ),
@@ -727,7 +727,7 @@ class TodayScreen extends StatelessWidget {
                             color: getLevelForScore(sorted[i].score).auraInner),
                         const SizedBox(width: 4),
                         Text(
-                          s.levelName(getLevelForScore(sorted[i].score).name),
+                          s.emotionLabel(sorted[i].emotion),
                           style: AppText.sans(
                               size: 13,
                               weight: FontWeight.w500,
@@ -997,7 +997,7 @@ class TodayScreen extends StatelessWidget {
                           style: AppText.serif(size: 16, weight: FontWeight.w600)),
                       const SizedBox(width: 6),
                       Expanded(
-                        child: Text('— ${s.levelName(lv.name)}',
+                        child: Text('— ${s.emotionLabel(c.emotion)}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: AppText.sans(size: 13, color: AppColors.muted)),

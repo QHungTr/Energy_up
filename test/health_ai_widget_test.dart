@@ -20,6 +20,7 @@ import 'package:angel/screens/energy_screen.dart';
 import 'package:angel/screens/friends_screen.dart';
 import 'package:angel/screens/health_ai_screen.dart';
 import 'package:angel/screens/home_shell.dart';
+import 'package:angel/screens/insights_screen.dart';
 import 'package:angel/screens/journal_screen.dart';
 import 'package:angel/screens/journey_screen.dart';
 import 'package:angel/screens/onboarding_screen.dart';
@@ -2946,6 +2947,128 @@ void main() {
     await tester.tap(find.text('Lớn'));
     await tester.pump(const Duration(milliseconds: 120));
     expect(state.textScale, closeTo(1.12, 0.01));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'TodayScreen preserves exact recorded emotion label (Mệt mỏi != Thờ ơ), InsightsScreen persists permanently across Day/Week/Month/Year, and EnergyScreen browses past days',
+      (tester) async {
+    final now = DateTime.now();
+    final todayStr = dateKey(now);
+    final yesterdayStr = dateKey(now.subtract(const Duration(days: 1)));
+    final lastMonthDt = DateTime(now.year, now.month - 1, 15);
+    final lastMonthStr = dateKey(lastMonthDt);
+
+    SharedPreferences.setMockInitialValues({'angel-onboarded-v1': true});
+    final state = AppState(
+      apiService: ApiService(baseUrl: 'https://example.com', client: _noopApiClient()),
+    );
+    await state.load();
+    await state.continueAsGuest();
+
+    // Add a past check-in from yesterday (Fatigue = 60) and last month (Joy = 540),
+    // leaving TODAY empty first to verify Insights & Energy still show permanent history!
+    await state.addCheckIn(CheckIn(
+      id: 'hist-yesterday',
+      date: yesterdayStr,
+      time: '19:05',
+      timeOfDay: 'Evening',
+      emotion: 'Fatigue',
+      emotionEmoji: '😮‍💨',
+      score: 60,
+      triggers: const ['Work'],
+      reflection: '',
+    ));
+    await state.addCheckIn(CheckIn(
+      id: 'hist-lastmonth',
+      date: lastMonthStr,
+      time: '09:00',
+      timeOfDay: 'Morning',
+      emotion: 'Joy',
+      emotionEmoji: '☀️',
+      score: 540,
+      triggers: const ['Health'],
+      reflection: '',
+    ));
+
+    // 1. InsightsScreen shows permanent history across Ngày / Tuần / Tháng / Năm even with 0 check-ins today
+    tester.view.physicalSize = const Size(1000, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: Scaffold(body: InsightsScreen())),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(find.text('Ngày'), findsOneWidget);
+    expect(find.text('Tuần'), findsOneWidget);
+    expect(find.text('Tháng'), findsOneWidget);
+    expect(find.text('Năm'), findsOneWidget);
+    expect(find.textContaining('2 lần ghi nhận đã lưu'), findsOneWidget);
+
+    // Switch to Năm -> shows both check-ins in permanent history
+    await tester.tap(find.text('Năm'));
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(find.textContaining('LỊCH SỬ BIẾN ĐỘNG (2 MỐC)'), findsOneWidget);
+
+    // 2. EnergyScreen lets user pick previous day chip and see past Fatigue (Mệt mỏi) check-in
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(
+          home: Scaffold(body: EnergyScreen(isActive: true, visitSeq: 1)),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 3000));
+    expect(find.text('Ngày'), findsOneWidget);
+    expect(find.text('Năm'), findsOneWidget);
+    final yesterdayChip = find.textContaining(yesterdayStr.substring(5));
+    expect(yesterdayChip, findsOneWidget);
+    await tester.tap(yesterdayChip);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 2600));
+    await tester.scrollUntilVisible(
+      find.text('Ghi nhận ngày $yesterdayStr'),
+      250,
+      scrollable: find.byType(Scrollable).last,
+    );
+    expect(find.text('Ghi nhận ngày $yesterdayStr'), findsOneWidget);
+    expect(find.text('Mệt mỏi'), findsWidgets);
+
+    // 3. TodayScreen displays exact recorded emotion '— Mệt mỏi' (NOT '— Thờ ơ') when Fatigue (60) is logged today
+    await state.addCheckIn(CheckIn(
+      id: 'today-fatigue',
+      date: todayStr,
+      time: '19:05',
+      timeOfDay: 'Afternoon',
+      emotion: 'Fatigue',
+      emotionEmoji: '😮‍💨',
+      score: 60,
+      triggers: const ['Work'],
+      reflection: '',
+    ));
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: MaterialApp(
+          home: Scaffold(
+            body: TodayScreen(
+              onStartCheckIn: () {},
+              onCloseTheDay: () {},
+              onOpenProfile: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(find.text('— Mệt mỏi'), findsWidgets);
+    expect(find.text('— Thờ ơ'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }

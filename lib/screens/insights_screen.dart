@@ -17,46 +17,82 @@ class InsightsScreen extends StatefulWidget {
 }
 
 class _InsightsScreenState extends State<InsightsScreen> {
-  int _periodIndex = 0; // 0 = Week, 1 = Month
+  // 0 = Day, 1 = Week, 2 = Month, 3 = Year
+  int _periodIndex = 1;
+  int _offset = 0; // 0 = current period, -1 = previous period, etc.
+
+  static String _fmtDate(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppState>();
     final s = app.s;
     final vi = s.lang == Lang.vi;
-    final allCheckIns = [...mockHistoryCheckIns, ...app.todayCheckIns];
+    // Use ALL permanent persisted check-ins across every day/week/month/year
+    final allCheckIns = [...app.checkIns]
+      ..sort((a, b) => a.date.compareTo(b.date));
 
-    // Get check-ins for the selected period
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     final List<CheckIn> periodCheckIns;
     String periodLabel;
 
     if (_periodIndex == 0) {
-      // This week (last 7 days)
-      final sevenDaysAgo = now.subtract(const Duration(days: 7));
+      // Day
+      final targetDay = today.add(Duration(days: _offset));
+      final targetKey = _fmtDate(targetDay);
+      periodCheckIns = allCheckIns.where((c) => c.date == targetKey).toList();
+      if (_offset == 0) {
+        periodLabel = vi ? 'Hôm nay ($targetKey)' : 'Today ($targetKey)';
+      } else if (_offset == -1) {
+        periodLabel = vi ? 'Hôm qua ($targetKey)' : 'Yesterday ($targetKey)';
+      } else {
+        periodLabel = targetKey;
+      }
+    } else if (_periodIndex == 1) {
+      // Week (7-day window)
+      final endDay = today.add(Duration(days: _offset * 7));
+      final startDay = endDay.subtract(const Duration(days: 6));
+      final startKey = _fmtDate(startDay);
+      final endKey = _fmtDate(endDay);
       periodCheckIns = allCheckIns
-          .where((c) => DateTime.parse('${c.date}T00:00').isAfter(sevenDaysAgo))
+          .where((c) => c.date.compareTo(startKey) >= 0 && c.date.compareTo(endKey) <= 0)
           .toList();
-      periodLabel = vi ? 'Tuần này' : 'This week';
+      periodLabel = _offset == 0
+          ? (vi ? '7 ngày qua ($startKey → $endKey)' : 'Last 7 days ($startKey → $endKey)')
+          : '$startKey → $endKey';
+    } else if (_periodIndex == 2) {
+      // Month
+      final targetMonth = DateTime(now.year, now.month + _offset, 1);
+      final ym =
+          '${targetMonth.year}-${targetMonth.month.toString().padLeft(2, '0')}';
+      periodCheckIns =
+          allCheckIns.where((c) => c.date.startsWith(ym)).toList();
+      periodLabel = _offset == 0
+          ? (vi ? 'Tháng ${targetMonth.month}/${targetMonth.year}' : 'Month ${targetMonth.month}/${targetMonth.year}')
+          : '${targetMonth.month}/${targetMonth.year}';
     } else {
-      // This month (last 30 days)
-      final thirtyDaysAgo = now.subtract(const Duration(days: 30));
-      periodCheckIns = allCheckIns
-          .where((c) => DateTime.parse('${c.date}T00:00').isAfter(thirtyDaysAgo))
-          .toList();
-      periodLabel = vi ? 'Tháng này' : 'This month';
+      // Year
+      final targetYear = now.year + _offset;
+      final yPrefix = '$targetYear-';
+      periodCheckIns =
+          allCheckIns.where((c) => c.date.startsWith(yPrefix)).toList();
+      periodLabel = vi ? 'Năm $targetYear' : 'Year $targetYear';
     }
 
-    // Calculate metrics
-    if (periodCheckIns.isEmpty) {
-      return _buildEmptyState(context, s);
-    }
-
+    final hasDataInPeriod = periodCheckIns.isNotEmpty;
     final scores = periodCheckIns.map((c) => c.score).toList();
-    final avgScore = (scores.reduce((a, b) => a + b) / scores.length).round();
-    final minScore = scores.reduce((a, b) => a < b ? a : b);
-    final maxScore = scores.reduce((a, b) => a > b ? a : b);
-    final avgLevel = getLevelForScore(avgScore);
+    final avgScore = hasDataInPeriod
+        ? (scores.reduce((a, b) => a + b) / scores.length).round()
+        : 0;
+    final minScore = hasDataInPeriod
+        ? scores.reduce((a, b) => a < b ? a : b)
+        : 0;
+    final maxScore = hasDataInPeriod
+        ? scores.reduce((a, b) => a > b ? a : b)
+        : 0;
+    final avgLevel = getLevelForScore(avgScore > 0 ? avgScore : 200);
 
     // Emotion frequency
     final emotionCounts = <String, int>{};
@@ -91,14 +127,34 @@ class _InsightsScreenState extends State<InsightsScreen> {
       });
 
     // Trend direction
-    final firstHalf = periodCheckIns.take((periodCheckIns.length / 2).ceil()).toList();
-    final secondHalf = periodCheckIns.skip((periodCheckIns.length / 2).toInt()).toList();
-    final firstAvg = (firstHalf.fold<int>(0, (s, c) => s + c.score) / firstHalf.length).round();
-    final secondAvg = (secondHalf.fold<int>(0, (s, c) => s + c.score) / secondHalf.length).round();
-    final trend = secondAvg > firstAvg ? 'up' : secondAvg < firstAvg ? 'down' : 'stable';
-    final trendLabel = vi
-        ? (trend == 'up' ? '📈 Tăng' : trend == 'down' ? '📉 Giảm' : '➡️ Ổn định')
-        : (trend == 'up' ? '📈 Rising' : trend == 'down' ? '📉 Declining' : '➡️ Stable');
+    String trendLabel = vi ? '➡️ Ổn định' : '➡️ Stable';
+    if (periodCheckIns.length >= 2) {
+      final half = (periodCheckIns.length / 2).ceil();
+      final firstHalf = periodCheckIns.take(half).toList();
+      final secondHalf = periodCheckIns.skip(half).toList();
+      final firstAvg =
+          (firstHalf.fold<int>(0, (s, c) => s + c.score) / firstHalf.length).round();
+      final secondAvg = secondHalf.isEmpty
+          ? firstAvg
+          : (secondHalf.fold<int>(0, (s, c) => s + c.score) / secondHalf.length)
+              .round();
+      final trend = secondAvg > firstAvg + 8
+          ? 'up'
+          : secondAvg < firstAvg - 8
+              ? 'down'
+              : 'stable';
+      trendLabel = vi
+          ? (trend == 'up' ? '📈 Tăng' : trend == 'down' ? '📉 Giảm' : '➡️ Ổn định')
+          : (trend == 'up' ? '📈 Rising' : trend == 'down' ? '📉 Declining' : '➡️ Stable');
+    }
+
+    // Build timeline buckets (by month for Year view, by date for Day/Week/Month)
+    final bucketMap = <String, List<CheckIn>>{};
+    for (final c in periodCheckIns) {
+      final bucketKey = _periodIndex == 3 ? c.date.substring(0, 7) : c.date;
+      bucketMap.putIfAbsent(bucketKey, () => []).add(c);
+    }
+    final bucketKeys = bucketMap.keys.toList()..sort((a, b) => b.compareTo(a));
 
     return PaperBackground(
       tint: const Color(0xFFF0E8DC),
@@ -111,7 +167,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
           children: [
             // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -121,14 +177,22 @@ class _InsightsScreenState extends State<InsightsScreen> {
                       children: [
                         Text(
                             vi
-                                ? 'GHI NHẬN & BIỂU ĐỒ'
-                                : 'INSIGHTS & TRENDS',
+                                ? 'XU HƯỚNG VĨNH VIỄN'
+                                : 'PERMANENT TRENDS',
                             style: AppText.sans(
-                                size: 11, color: AppColors.lavender, letterSpacing: 1.2)),
+                                size: 11,
+                                weight: FontWeight.w700,
+                                color: AppColors.lavender,
+                                letterSpacing: 1.2)),
                         Text(vi ? 'Xu hướng Năng lượng' : 'Energy Trends',
                             style: AppText.serif(size: 26, color: AppColors.text)),
-                        Text(periodLabel,
-                            style: AppText.sans(size: 14, color: AppColors.muted)),
+                        const SizedBox(height: 2),
+                        Text(
+                          vi
+                              ? '${allCheckIns.length} lần ghi nhận đã lưu · $periodLabel'
+                              : '${allCheckIns.length} saved check-ins · $periodLabel',
+                          style: AppText.sans(size: 13, color: AppColors.muted),
+                        ),
                       ],
                     ),
                   ),
@@ -136,30 +200,135 @@ class _InsightsScreenState extends State<InsightsScreen> {
               ),
             ),
 
-            // Period toggle
+            // 4 Period Tabs: Day · Week · Month · Year
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 20),
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: AppColors.paper.withOpacity(0.75),
-                borderRadius: BorderRadius.circular(12),
+                color: AppColors.paper.withOpacity(0.85),
+                borderRadius: BorderRadius.circular(14),
               ),
               child: Row(
                 children: [
                   _PeriodTab(
-                    label: vi ? 'Tuần' : 'Week',
+                    label: vi ? 'Ngày' : 'Day',
                     isActive: _periodIndex == 0,
-                    onTap: () => setState(() => _periodIndex = 0),
+                    onTap: () => setState(() {
+                      _periodIndex = 0;
+                      _offset = 0;
+                    }),
+                  ),
+                  _PeriodTab(
+                    label: vi ? 'Tuần' : 'Week',
+                    isActive: _periodIndex == 1,
+                    onTap: () => setState(() {
+                      _periodIndex = 1;
+                      _offset = 0;
+                    }),
                   ),
                   _PeriodTab(
                     label: vi ? 'Tháng' : 'Month',
-                    isActive: _periodIndex == 1,
-                    onTap: () => setState(() => _periodIndex = 1),
+                    isActive: _periodIndex == 2,
+                    onTap: () => setState(() {
+                      _periodIndex = 2;
+                      _offset = 0;
+                    }),
+                  ),
+                  _PeriodTab(
+                    label: vi ? 'Năm' : 'Year',
+                    isActive: _periodIndex == 3,
+                    onTap: () => setState(() {
+                      _periodIndex = 3;
+                      _offset = 0;
+                    }),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
+
+            // Period navigation (< Previous | Label | Next >)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: vi ? 'Kỳ trước' : 'Previous',
+                    onPressed: () => setState(() => _offset--),
+                    icon: const Icon(Icons.chevron_left_rounded,
+                        color: AppColors.lavender),
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.paper.withOpacity(0.85),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: Text(
+                        periodLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.sans(
+                          size: 13,
+                          weight: FontWeight.w700,
+                          color: AppColors.text,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: vi ? 'Kỳ sau' : 'Next',
+                    onPressed:
+                        _offset < 0 ? () => setState(() => _offset++) : null,
+                    icon: Icon(
+                      Icons.chevron_right_rounded,
+                      color: _offset < 0
+                          ? AppColors.lavender
+                          : AppColors.muted3,
+                    ),
+                    style: IconButton.styleFrom(
+                      backgroundColor: AppColors.paper.withOpacity(0.85),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            if (!hasDataInPeriod)
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: AppColors.paper.withOpacity(0.86),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Column(
+                  children: [
+                    Icon(Icons.timeline_rounded,
+                        size: 38, color: AppColors.lavender.withOpacity(0.7)),
+                    const SizedBox(height: 10),
+                    Text(
+                      vi
+                          ? 'Chưa có ghi nhận trong $periodLabel'
+                          : 'No check-ins in $periodLabel',
+                      textAlign: TextAlign.center,
+                      style: AppText.serif(size: 17, color: AppColors.text),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      vi
+                          ? 'Dữ liệu cũ của bạn vẫn được lưu vĩnh viễn. Hãy bấm < Kỳ trước hoặc chuyển sang Tuần / Tháng / Năm để xem lại lịch sử nhé.'
+                          : 'Your past logs are saved permanently. Tap < Previous or switch to Week / Month / Year to inspect history.',
+                      textAlign: TextAlign.center,
+                      style: AppText.sans(
+                          size: 12.5, color: AppColors.muted, height: 1.45),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
 
             // Main metrics
             Padding(
@@ -366,6 +535,98 @@ class _InsightsScreenState extends State<InsightsScreen> {
               ),
             const SizedBox(height: 16),
 
+            // Permanent timeline history across days / months
+            if (bucketKeys.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      vi
+                          ? 'LỊCH SỬ BIẾN ĐỘNG (${bucketKeys.length} MỐC)'
+                          : 'ENERGY HISTORY (${bucketKeys.length})',
+                      style: AppText.sans(
+                          size: 11, color: AppColors.muted, letterSpacing: 0.9),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.paper.withOpacity(0.88),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < bucketKeys.take(12).length; i++) ...[
+                            Builder(builder: (_) {
+                              final key = bucketKeys[i];
+                              final logs = bucketMap[key]!;
+                              final avg = getDailyEnergy(logs);
+                              final lastEmo = s.emotionLabel(logs.last.emotion);
+                              final col = avg >= 200
+                                  ? AppColors.teal
+                                  : AppColors.pink;
+                              return Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 4),
+                                child: Row(
+                                  children: [
+                                    SizedBox(
+                                      width: 86,
+                                      child: Text(
+                                        key,
+                                        style: AppText.sans(
+                                          size: 12,
+                                          weight: FontWeight.w600,
+                                          color: AppColors.textSoft,
+                                        ),
+                                      ),
+                                    ),
+                                    Expanded(
+                                      child: Text(
+                                        '$lastEmo · ${logs.length} ${vi ? 'lần' : 'logs'}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppText.sans(
+                                            size: 12.2, color: AppColors.muted),
+                                      ),
+                                    ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 9, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: col.withOpacity(0.14),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        '$avg',
+                                        style: AppText.sans(
+                                          size: 12,
+                                          weight: FontWeight.w700,
+                                          color: col,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }),
+                            if (i < bucketKeys.take(12).length - 1)
+                              Divider(
+                                  color: AppColors.muted3.withOpacity(0.25),
+                                  height: 10),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+
             // Info note
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 20),
@@ -377,10 +638,11 @@ class _InsightsScreenState extends State<InsightsScreen> {
               ),
               child: Text(
                   vi
-                      ? 'Những thống kê này dựa trên các ghi nhận của bạn. Càng ghi nhận nhiều, những xu hướng sẽ càng rõ ràng hơn.'
-                      : 'These insights are based on your check-ins. The more you check in, the clearer your patterns will be.',
+                      ? 'Những thống kê này dựa trên toàn bộ lịch sử ghi nhận vĩnh viễn của bạn qua từng ngày, tuần, tháng và năm.'
+                      : 'These insights reflect your permanent check-in history across days, weeks, months, and years.',
                   style: AppText.sans(size: 12, color: AppColors.textSoft, height: 1.6)),
             ),
+            ],
           ],
         ),
       ),

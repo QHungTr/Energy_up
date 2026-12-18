@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -255,10 +257,15 @@ class _EmotionStepState extends State<_EmotionStep> {
   int? _customScoreOverride;
   FaceAiScanResult? _faceScanResult;
   final _customCtrl = TextEditingController();
+  late List<Emotion> _shuffledLow;
+  late List<Emotion> _shuffledHigh;
 
   @override
   void initState() {
     super.initState();
+    final rng = Random();
+    _shuffledLow = emotions.where((e) => e.group == 'low').toList()..shuffle(rng);
+    _shuffledHigh = emotions.where((e) => e.group == 'high').toList()..shuffle(rng);
     final init = widget.initialEmotion;
     if (init != null) {
       final isPreset = emotions.any((e) => e.id == init.id);
@@ -351,8 +358,8 @@ class _EmotionStepState extends State<_EmotionStep> {
     final app = context.watch<AppState>();
     final s = app.s;
     final vi = app.lang == Lang.vi;
-    final low = emotions.where((e) => e.group == 'low').toList();
-    final high = emotions.where((e) => e.group == 'high').toList();
+    final low = _shuffledLow;
+    final high = _shuffledHigh;
     Emotion? selectedEmotion = _customEmotion;
     if (selectedEmotion == null && _selected != null) {
       for (final e in emotions) {

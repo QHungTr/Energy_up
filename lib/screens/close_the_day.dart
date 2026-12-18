@@ -127,7 +127,7 @@ class _CloseTheDayScreenState extends State<CloseTheDayScreen> {
                                               size: 13, weight: FontWeight.w500)),
                                       const SizedBox(width: 4),
                                       Expanded(
-                                        child: Text('— ${s.levelName(lv.name)}',
+                                        child: Text('— ${s.emotionLabel(c.emotion)}',
                                             style: AppText.sans(
                                                 size: 13, color: AppColors.muted)),
                                       ),

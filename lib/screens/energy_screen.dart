@@ -36,10 +36,39 @@ class _EnergyScreenState extends State<EnergyScreen>
   bool _revealAnalysis = false;
   int _lastVisitSeq = -1;
   int? _lastScore;
+  String? _selectedDateKey; // null = today
+  int _rangeIndex = 1; // 0 = Day, 1 = Week, 2 = Month, 3 = Year
 
   double _fromScore = 0;
   double? _midScore;
   double _toScore = 0;
+
+  static String _todayDateKey() {
+    final now = DateTime.now();
+    return '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+  }
+
+  List<CheckIn> _checkInsForActiveDate(AppState app) {
+    final key = _selectedDateKey ?? _todayDateKey();
+    return app.checkIns.where((c) => c.date == key).toList();
+  }
+
+  void _selectHistoryDate(String dateKey) {
+    final app = context.read<AppState>();
+    final prevScore = _lastScore ?? _toScore.round();
+    final dayLogs = app.checkIns.where((c) => c.date == dateKey).toList();
+    final nextScore = dayLogs.isNotEmpty ? dayLogs.last.score : null;
+    setState(() {
+      _selectedDateKey = dateKey == _todayDateKey() ? null : dateKey;
+      _lastScore = nextScore;
+      _prepareSequence(
+        dayLogs,
+        fromZero: false,
+        explicitFrom: prevScore,
+      );
+    });
+    _tubeCtrl.forward(from: 0);
+  }
 
   @override
   void initState() {
@@ -73,15 +102,15 @@ class _EnergyScreenState extends State<EnergyScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final todayCheckIns = context.read<AppState>().todayCheckIns;
-    final curr = todayCheckIns.isNotEmpty ? todayCheckIns.last.score : null;
+    final dayLogs = _checkInsForActiveDate(context.read<AppState>());
+    final curr = dayLogs.isNotEmpty ? dayLogs.last.score : null;
 
     if (!_initialized) {
       _initialized = true;
       _lastVisitSeq = widget.visitSeq;
       _lastScore = curr;
       if (widget.isActive) {
-        _prepareSequence(todayCheckIns, fromZero: true);
+        _prepareSequence(dayLogs, fromZero: true);
         _tubeCtrl.forward(from: 0);
       } else {
         _toScore = (curr ?? 0).toDouble();
@@ -98,7 +127,7 @@ class _EnergyScreenState extends State<EnergyScreen>
         if (!mounted) return;
         setState(() {
           _prepareSequence(
-            todayCheckIns,
+            dayLogs,
             fromZero: false,
             explicitFrom: prevScore ?? 0,
           );
@@ -121,9 +150,9 @@ class _EnergyScreenState extends State<EnergyScreen>
             (!oldWidget.isActive && widget.isActive);
     if (enteredTab) {
       _lastVisitSeq = widget.visitSeq;
-      final todayCheckIns = context.read<AppState>().todayCheckIns;
-      _lastScore = todayCheckIns.isNotEmpty ? todayCheckIns.last.score : null;
-      _prepareSequence(todayCheckIns, fromZero: true);
+      final dayLogs = _checkInsForActiveDate(context.read<AppState>());
+      _lastScore = dayLogs.isNotEmpty ? dayLogs.last.score : null;
+      _prepareSequence(dayLogs, fromZero: true);
       _tubeCtrl.forward(from: 0);
     }
   }
@@ -160,9 +189,9 @@ class _EnergyScreenState extends State<EnergyScreen>
   }
 
   void _replayAnimation() {
-    final todayCheckIns = context.read<AppState>().todayCheckIns;
+    final dayLogs = _checkInsForActiveDate(context.read<AppState>());
     setState(() {
-      _prepareSequence(todayCheckIns, fromZero: true);
+      _prepareSequence(dayLogs, fromZero: true);
     });
     _tubeCtrl.forward(from: 0);
   }
@@ -205,18 +234,64 @@ class _EnergyScreenState extends State<EnergyScreen>
     final app = context.watch<AppState>();
     final s = app.s;
     final vi = s.lang == Lang.vi;
-    final todayCheckIns = app.todayCheckIns;
-    final allCheckIns = [...mockHistoryCheckIns, ...todayCheckIns];
+    final todayKey = _todayDateKey();
+    final activeDateKey = _selectedDateKey ?? todayKey;
+    final activeDayCheckIns =
+        app.checkIns.where((c) => c.date == activeDateKey).toList();
 
-    final allCheckInsForStats = [...mockHistoryCheckIns, ...todayCheckIns];
-    final allScores = allCheckInsForStats.map((c) => c.score).toList();
+    // Permanent check-ins filtered by Day / Week / Month / Year
+    final now = DateTime.now();
+    final todayDt = DateTime(now.year, now.month, now.day);
+    final allSaved = [...app.checkIns]
+      ..sort((a, b) => a.date.compareTo(b.date));
+
+    late final List<CheckIn> rangeCheckIns;
+    late final String rangeSubtitle;
+    late final int daySpan;
+    if (_rangeIndex == 0) {
+      rangeCheckIns = activeDayCheckIns;
+      rangeSubtitle = activeDateKey == todayKey
+          ? (vi ? 'Hôm nay ($todayKey)' : 'Today ($todayKey)')
+          : activeDateKey;
+      daySpan = 1;
+    } else if (_rangeIndex == 1) {
+      final start = todayDt.subtract(const Duration(days: 6));
+      final startKey =
+          '${start.year.toString().padLeft(4, '0')}-${start.month.toString().padLeft(2, '0')}-${start.day.toString().padLeft(2, '0')}';
+      rangeCheckIns =
+          allSaved.where((c) => c.date.compareTo(startKey) >= 0).toList();
+      rangeSubtitle = vi ? '7 ngày qua' : 'Last 7 days';
+      daySpan = 7;
+    } else if (_rangeIndex == 2) {
+      final start = todayDt.subtract(const Duration(days: 29));
+      final startKey =
+          '${start.year.toString().padLeft(4, '0')}-${start.month.toString().padLeft(2, '0')}-${start.day.toString().padLeft(2, '0')}';
+      rangeCheckIns =
+          allSaved.where((c) => c.date.compareTo(startKey) >= 0).toList();
+      rangeSubtitle = vi ? '30 ngày qua' : 'Last 30 days';
+      daySpan = 30;
+    } else {
+      final yPrefix = '${now.year}-';
+      rangeCheckIns =
+          allSaved.where((c) => c.date.startsWith(yPrefix)).toList();
+      rangeSubtitle = vi ? 'Năm ${now.year}' : 'Year ${now.year}';
+      daySpan = 365;
+    }
+
+    // Distinct historical dates sorted newest -> oldest so users can jump to any past day
+    final availableDates = allSaved.map((c) => c.date).toSet().toList()
+      ..sort((a, b) => b.compareTo(a));
+
+    final allScores = rangeCheckIns.map((c) => c.score).toList();
     final weeklyAvg = allScores.isNotEmpty
         ? (allScores.reduce((a, b) => a + b) / allScores.length).round()
         : 0;
     final weeklyAvgLevel = getLevelForScore(weeklyAvg);
 
+    final activeDaysCount = rangeCheckIns.map((c) => c.date).toSet().length;
+    final denomDays = activeDaysCount > 0 ? activeDaysCount : daySpan;
     final avgCheckIns = allScores.isNotEmpty
-        ? (allCheckInsForStats.length / 7).toStringAsFixed(1)
+        ? (rangeCheckIns.length / denomDays).toStringAsFixed(1)
         : '0.0';
     final avgLow =
         allScores.isNotEmpty ? allScores.reduce((a, b) => a < b ? a : b) : 0;
@@ -224,13 +299,13 @@ class _EnergyScreenState extends State<EnergyScreen>
         allScores.isNotEmpty ? allScores.reduce((a, b) => a > b ? a : b) : 0;
 
     final emotionCounts = <String, int>{};
-    for (final c in allCheckIns) {
+    for (final c in rangeCheckIns) {
       emotionCounts[c.emotion] = (emotionCounts[c.emotion] ?? 0) + 1;
     }
     final mostCommonEmotion = _topEntry(emotionCounts);
 
     final timeGroups = <String, List<int>>{};
-    for (final c in allCheckIns) {
+    for (final c in rangeCheckIns) {
       timeGroups.putIfAbsent(c.timeOfDay, () => []).add(c.score);
     }
     final timeAvgs = timeGroups.entries
@@ -241,7 +316,7 @@ class _EnergyScreenState extends State<EnergyScreen>
     final lowestTime = timeAvgs.isNotEmpty ? timeAvgs.first : null;
 
     final triggerCounts = <String, int>{};
-    for (final c in allCheckIns) {
+    for (final c in rangeCheckIns) {
       for (final tr in c.triggers) {
         triggerCounts[tr] = (triggerCounts[tr] ?? 0) + 1;
       }
@@ -249,14 +324,14 @@ class _EnergyScreenState extends State<EnergyScreen>
     final mostCommonTrigger = _topEntry(triggerCounts);
 
     final currentScore =
-        todayCheckIns.isNotEmpty ? todayCheckIns.last.score : null;
+        activeDayCheckIns.isNotEmpty ? activeDayCheckIns.last.score : null;
     final todayAvgScore =
-        todayCheckIns.isNotEmpty ? getDailyEnergy(todayCheckIns) : null;
+        activeDayCheckIns.isNotEmpty ? getDailyEnergy(activeDayCheckIns) : null;
 
     final points = <EnergyPoint>[];
-    if (allCheckInsForStats.isNotEmpty) {
+    if (rangeCheckIns.isNotEmpty) {
       final checkInsByDate = <String, List<CheckIn>>{};
-      for (final c in allCheckInsForStats) {
+      for (final c in rangeCheckIns) {
         checkInsByDate.putIfAbsent(c.date, () => []).add(c);
       }
       for (final date in checkInsByDate.keys.toList()..sort()) {
@@ -275,7 +350,7 @@ class _EnergyScreenState extends State<EnergyScreen>
               bottom: 24 + MediaQuery.paddingOf(context).bottom),
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 16),
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 10),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -291,15 +366,114 @@ class _EnergyScreenState extends State<EnergyScreen>
                         Text(s.energyTitle,
                             style: AppText.serif(
                                 size: 26, color: AppColors.text)),
-                        Text(s.energySub,
-                            style:
-                                AppText.sans(size: 14, color: AppColors.muted)),
+                        Text(
+                          '${s.energySub} · $rangeSubtitle',
+                          style: AppText.sans(size: 13.5, color: AppColors.muted),
+                        ),
                       ],
                     ),
                   ),
                 ],
               ),
             ),
+
+            // Period selector: Day / Week / Month / Year + History date chips
+            Container(
+              margin: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: AppColors.paper.withOpacity(0.85),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  for (final entry in [
+                    (0, vi ? 'Ngày' : 'Day'),
+                    (1, vi ? 'Tuần' : 'Week'),
+                    (2, vi ? 'Tháng' : 'Month'),
+                    (3, vi ? 'Năm' : 'Year'),
+                  ])
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => setState(() => _rangeIndex = entry.$1),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 160),
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          decoration: BoxDecoration(
+                            color: _rangeIndex == entry.$1
+                                ? AppColors.teal
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Center(
+                            child: Text(
+                              entry.$2,
+                              style: AppText.sans(
+                                size: 12.5,
+                                weight: _rangeIndex == entry.$1
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: _rangeIndex == entry.$1
+                                    ? Colors.white
+                                    : AppColors.textSoft,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+
+            if (availableDates.isNotEmpty)
+              SizedBox(
+                height: 36,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  itemCount: availableDates.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (_, idx) {
+                    final dKey = availableDates[idx];
+                    final selected = dKey == activeDateKey;
+                    final label = dKey == todayKey
+                        ? (vi ? 'Hôm nay' : 'Today')
+                        : dKey.substring(5); // MM-DD
+                    final dayAvg = getDailyEnergy(
+                      app.checkIns.where((c) => c.date == dKey).toList(),
+                    );
+                    return GestureDetector(
+                      onTap: () => _selectHistoryDate(dKey),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 150),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 11, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? AppColors.teal
+                              : AppColors.paper.withOpacity(0.88),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: selected
+                                ? AppColors.teal
+                                : AppColors.teal.withOpacity(0.25),
+                          ),
+                        ),
+                        child: Text(
+                          '$label · $dayAvg',
+                          style: AppText.sans(
+                            size: 11.8,
+                            weight: FontWeight.w700,
+                            color: selected ? Colors.white : AppColors.textSoft,
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            if (availableDates.isNotEmpty) const SizedBox(height: 12),
 
             LayoutBuilder(
               builder: (context, constraints) {
@@ -322,11 +496,15 @@ class _EnergyScreenState extends State<EnergyScreen>
                       final statusText = _revealAnalysis
                           ? (currentScore == null
                               ? (vi
-                                  ? 'Ống nghiệm đang trống · Hãy ghi nhận hôm nay'
-                                  : 'Tube is empty · Check in today')
+                                  ? 'Ống nghiệm đang trống · Chưa ghi nhận ngày $activeDateKey'
+                                  : 'Tube is empty · No logs on $activeDateKey')
                               : (vi
-                                  ? 'Mực năng lượng hiện tại: $currentScore (${s.levelName(getLevelForScore(currentScore).name)})'
-                                  : 'Current liquid level: $currentScore (${s.levelName(getLevelForScore(currentScore).name)})'))
+                                  ? (activeDateKey == todayKey
+                                      ? 'Mực năng lượng hiện tại: $currentScore (${s.emotionLabel(activeDayCheckIns.last.emotion)})'
+                                      : 'Mực năng lượng $activeDateKey: $currentScore (${s.emotionLabel(activeDayCheckIns.last.emotion)})')
+                                  : (activeDateKey == todayKey
+                                      ? 'Current liquid level: $currentScore (${s.emotionLabel(activeDayCheckIns.last.emotion)})'
+                                      : 'Level on $activeDateKey: $currentScore (${s.emotionLabel(activeDayCheckIns.last.emotion)})')))
                           : (pourDir > 0
                               ? (vi
                                   ? 'Đang rót năng lượng lên mức ${animScore.round()}...'
@@ -520,7 +698,7 @@ class _EnergyScreenState extends State<EnergyScreen>
                             Text(s.energyChartTitle,
                                 style: AppText.sans(
                                     size: 12, color: AppColors.muted)),
-                            Text(s.energyChartSub,
+                            Text(rangeSubtitle,
                                 style: AppText.sans(
                                     size: 11, color: AppColors.muted3)),
                             const SizedBox(height: 12),
@@ -640,7 +818,7 @@ class _EnergyScreenState extends State<EnergyScreen>
                   sub: s.energyAppearedIn(mostCommonTrigger.value),
                   color: AppColors.teal,
                 ),
-              if (todayCheckIns.isNotEmpty)
+              if (activeDayCheckIns.isNotEmpty)
                 Container(
                   margin: const EdgeInsets.fromLTRB(20, 8, 20, 16),
                   padding: const EdgeInsets.all(16),
@@ -651,11 +829,16 @@ class _EnergyScreenState extends State<EnergyScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(s.energyTodayCheckins,
-                          style:
-                              AppText.sans(size: 12, color: AppColors.muted)),
+                      Text(
+                        activeDateKey == todayKey
+                            ? s.energyTodayCheckins
+                            : (vi
+                                ? 'Ghi nhận ngày $activeDateKey'
+                                : 'Check-ins on $activeDateKey'),
+                        style: AppText.sans(size: 12, color: AppColors.muted),
+                      ),
                       const SizedBox(height: 10),
-                      ...todayCheckIns.map((c) {
+                      ...activeDayCheckIns.map((c) {
                         final lv = getLevelForScore(c.score);
                         final isAbove = c.score >= 200;
                         return Padding(
@@ -712,7 +895,7 @@ class _EnergyScreenState extends State<EnergyScreen>
                                       : const Color(0xFFF7ECDB),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
-                                child: Text(s.levelName(lv.name),
+                                child: Text(s.emotionLabel(c.emotion),
                                     style: AppText.sans(
                                         size: 11,
                                         weight: FontWeight.w600,
