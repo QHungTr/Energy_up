@@ -65385,7 +65385,7 @@ s===$&&A.b()
 return A.bx(A.agd(null,B.m_,s),365,1/0)}}
 A.aDO.prototype={
 $1(a){var s=A.b0D()
-s.src="./face_ai_beta.html?v=2&lang="+this.b
+s.src="./face_ai_beta.html?v=3&lang="+this.b
 s.style.border="none"
 s.style.width="100%"
 s.style.height="100%"

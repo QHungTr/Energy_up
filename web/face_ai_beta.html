@@ -194,6 +194,22 @@
       background: #7EF0A9;
       transition: width 0.18s ease;
     }
+    .countdownBarWrap {
+      display: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.18);
+      overflow: hidden;
+      margin-top: 2px;
+    }
+    .countdownBarFill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #7EF0A9, #FFD54F);
+      transition: width 0.12s linear;
+    }
     .controls {
       display: flex;
       flex-wrap: wrap;
@@ -277,6 +293,9 @@
           <span id="liveMainText">Đang căn chỉnh khuôn mặt...</span>
           <span id="liveSubScore" style="font-size:10.5px; opacity:0.86;"></span>
         </div>
+        <div class="countdownBarWrap" id="countdownBarWrap">
+          <div class="countdownBarFill" id="countdownBarFill"></div>
+        </div>
         <div class="spectrumRow" id="spectrumRow"></div>
       </div>
     </div>
@@ -284,8 +303,8 @@
     <div class="errBox" id="errBox"></div>
 
     <div class="controls">
-      <button class="btnPrimary" id="btnStart">📷 Bật Camera</button>
-      <button class="btnScan" id="btnScan" style="display:none;">✨ Quét &amp; Đánh giá chuẩn (Beta)</button>
+      <button class="btnPrimary" id="btnStart">📷 Bật Camera (Tự quét 5s)</button>
+      <button class="btnScan" id="btnScan" style="display:none;">🔄 Quét lại (5s)</button>
       <button class="btnGhost" id="btnUpload">🖼 Tải ảnh mặt</button>
       <input type="file" id="fileInput" accept="image/*" />
     </div>
@@ -310,6 +329,8 @@
     const hudBottom = document.getElementById('hudBottom');
     const liveMainText = document.getElementById('liveMainText');
     const liveSubScore = document.getElementById('liveSubScore');
+    const countdownBarWrap = document.getElementById('countdownBarWrap');
+    const countdownBarFill = document.getElementById('countdownBarFill');
     const spectrumRow = document.getElementById('spectrumRow');
     const engineDot = document.getElementById('engineDot');
     const engineText = document.getElementById('engineText');
@@ -323,8 +344,8 @@
       document.getElementById('phTitle').textContent = 'Multi-Model Face Expression AI (Beta)';
       document.getElementById('phDesc').textContent = 'Fuses Deep CNNs (FaceExpressionNet + Mini-Xception), 68-point EAR/MAR biometrics, and 52 FACS facial muscles locally on-device.';
       engineText.textContent = 'Loading Multi-AI...';
-      btnStart.textContent = '📷 Start Camera';
-      btnScan.textContent = '✨ Scan & Evaluate (Beta)';
+      btnStart.textContent = '📷 Start Camera (Auto-Scan 5s)';
+      btnScan.textContent = '🔄 Rescan (5s)';
       btnUpload.textContent = '🖼 Upload Face Photo';
     }
 
@@ -340,6 +361,8 @@
 
     let stream = null;
     let rafId = null;
+    let scanTimerId = null;
+    let scanRemainingSec = 0;
     let inferBusy = false;
     let scanning = false;
     let scanVectors = [];
@@ -441,6 +464,13 @@
     }
 
     function stopCamera() {
+      if (scanTimerId) {
+        clearInterval(scanTimerId);
+        scanTimerId = null;
+      }
+      scanning = false;
+      scanLine.classList.remove('active');
+      countdownBarWrap.style.display = 'none';
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = null;
@@ -971,8 +1001,15 @@
     function renderSpectrumHud(probs) {
       const assessment = buildAssessmentFromProbs(probs);
       hudBottom.style.display = 'flex';
-      liveMainText.textContent = `${assessment.emoji} ${vi ? assessment.labelVi : assessment.labelEn}`;
-      liveSubScore.textContent = `${assessment.score >= 200 ? (vi ? 'Cao' : 'High') : (vi ? 'Thấp' : 'Low')} · ${assessment.score} (${assessment.confidence}%)`;
+      if (scanning && scanRemainingSec > 0) {
+        liveMainText.textContent = vi
+          ? `Đang tự động quét biểu cảm... (${scanRemainingSec}s)`
+          : `Auto-scanning expression... (${scanRemainingSec}s)`;
+        liveSubScore.textContent = `${assessment.emoji} ${vi ? CLASS_META[assessment.topKey].shortVi : CLASS_META[assessment.topKey].shortEn}`;
+      } else {
+        liveMainText.textContent = `${assessment.emoji} ${vi ? assessment.labelVi : assessment.labelEn}`;
+        liveSubScore.textContent = `${assessment.score >= 200 ? (vi ? 'Cao' : 'High') : (vi ? 'Thấp' : 'Low')} · ${assessment.score} (${assessment.confidence}%)`;
+      }
 
       const top3 = assessment.ranked.slice(0, 3);
       spectrumRow.innerHTML = top3
@@ -1102,6 +1139,7 @@
       clearError();
       photoPreview.style.display = 'none';
       btnStart.disabled = true;
+      btnScan.style.display = 'none';
       try {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           throw new Error('NO_CAMERA_API');
@@ -1114,14 +1152,17 @@
         await video.play();
         placeholder.style.display = 'none';
         btnStart.style.display = 'none';
-        btnScan.style.display = 'inline-flex';
         hudBottom.style.display = 'flex';
         liveMainText.textContent = vi
-          ? 'Đang phân tích biểu cảm trực tiếp — bấm Quét khi sẵn sàng'
-          : 'Analyzing live expression — tap Scan when ready';
+          ? 'Camera đã bật — chuẩn bị tự động quét 5 giây...'
+          : 'Camera active — starting 5-second auto-scan...';
+        liveSubScore.textContent = '';
 
         await ensureModelsLoaded();
+        if (!stream) return; // User closed modal while loading
         loop();
+        // Automatically run a 5-second multi-frame scan right after camera turns on!
+        runScan(5000);
       } catch (err) {
         btnStart.disabled = false;
         showError(
@@ -1147,24 +1188,58 @@
       );
     }
 
-    async function runScan() {
+    async function runScan(durationMs = 5000) {
       if (!stream || scanning) return;
       clearError();
+      btnScan.style.display = 'none';
       btnScan.disabled = true;
       scanLine.classList.add('active');
       await ensureModelsLoaded();
+      if (!stream) return;
 
       scanning = true;
       scanVectors = [];
+      emaProbs = null;
+      const startTs = performance.now();
+      scanRemainingSec = Math.ceil(durationMs / 1000);
+      countdownBarWrap.style.display = 'block';
+      countdownBarFill.style.width = '0%';
       liveMainText.textContent = vi
-        ? 'Đang lấy mẫu đa khung hình qua tổ hợp CNN + FACS...'
-        : 'Sampling multi-frame expression across CNN + FACS...';
+        ? `Đang tự động quét biểu cảm... (${scanRemainingSec}s)`
+        : `Auto-scanning expression... (${scanRemainingSec}s)`;
 
-      // Collect ~1.75s of multi-frame probability distributions for stable, noise-free evaluation
-      await new Promise(r => setTimeout(r, 1750));
+      await new Promise((resolve) => {
+        if (scanTimerId) clearInterval(scanTimerId);
+        scanTimerId = setInterval(() => {
+          if (!stream) {
+            clearInterval(scanTimerId);
+            scanTimerId = null;
+            resolve();
+            return;
+          }
+          const elapsed = performance.now() - startTs;
+          const pct = Math.min(100, (elapsed / durationMs) * 100);
+          countdownBarFill.style.width = `${pct.toFixed(1)}%`;
+          scanRemainingSec = Math.max(0, Math.ceil((durationMs - elapsed) / 1000));
+          if (!emaProbs && scanRemainingSec > 0) {
+            liveMainText.textContent = vi
+              ? `Giữ khuôn mặt trong khung... (${scanRemainingSec}s)`
+              : `Hold face steady in frame... (${scanRemainingSec}s)`;
+          }
+          if (elapsed >= durationMs) {
+            clearInterval(scanTimerId);
+            scanTimerId = null;
+            resolve();
+          }
+        }, 120);
+      });
 
+      if (!stream) return;
       scanning = false;
+      scanRemainingSec = 0;
       scanLine.classList.remove('active');
+      countdownBarWrap.style.display = 'none';
+      btnScan.style.display = 'inline-flex';
       btnScan.disabled = false;
 
       if (scanVectors.length === 0 && emaProbs) {
@@ -1179,13 +1254,13 @@
       if (scanVectors.length === 0) {
         showError(
           vi
-            ? 'Chưa nhận diện rõ khuôn mặt trong khung hình. Hãy nhìn thẳng vào camera ở nơi đủ ánh sáng rồi bấm Quét lại.'
-            : 'Face not clearly detected in frame. Face the camera in good lighting and scan again.'
+            ? 'Chưa nhận diện rõ khuôn mặt trong 5 giây qua. Hãy nhìn thẳng vào camera ở nơi đủ ánh sáng rồi bấm Quét lại (5s).'
+            : 'Face not clearly detected during the 5s scan. Face the camera in good lighting and tap Rescan (5s).'
         );
         return;
       }
 
-      // Temporal consensus average (giving slightly higher weight to settled middle/late frames)
+      // Temporal consensus average (giving higher weight to settled frames over the 5s window)
       const avg = {};
       for (const k of CLASSES) avg[k] = 0;
       let wTotal = 0;
@@ -1202,7 +1277,7 @@
     }
 
     btnStart.addEventListener('click', startCamera);
-    btnScan.addEventListener('click', runScan);
+    btnScan.addEventListener('click', () => runScan(5000));
     btnUpload.addEventListener('click', () => fileInput.click());
 
     fileInput.addEventListener('change', async (e) => {
