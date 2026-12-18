@@ -21,10 +21,14 @@ class PersonalFaceBaseline {
   });
 }
 
-/// Raw multi-model sensor frame from the 4 AI engines (CNN probabilities + 52-FACS AUs + EAR/MAR/HeadPose).
+/// Raw multi-model sensor frame from the 6 AI engines
+/// (HSEmotion EfficientNet-B0 MTL + HSEmotion MobileFaceNet MTL + AffectNet +
+/// FaceExpressionNet + Mini-Xception + MediaPipe 52-FACS 3D + EAR/MAR/HeadPose).
 class FaceRawFrame {
   final int tMs;
   final Map<String, double> cnn; // happy, sad, angry, fearful, disgusted, surprised, neutral
+  final double? aiValence; // continuous Valence (-1..+1) from HSEmotion MTL ONNX
+  final double aiContempt; // Contempt (0..1) from HSEmotion MTL ONNX
   final double ear;
   final double mar;
   final double mouthCurve;
@@ -51,6 +55,8 @@ class FaceRawFrame {
   const FaceRawFrame({
     required this.tMs,
     required this.cnn,
+    this.aiValence,
+    this.aiContempt = 0.0,
     this.ear = 0.27,
     this.mar = 0.08,
     this.mouthCurve = 0.0,
@@ -107,11 +113,14 @@ class FaceFrameObservation {
   final double yawnCue;
   final double au12Smile;
   final double au6Cheek;
+  final double au7EyeSquint;
   final double au4BrowDown;
   final double au1BrowInner;
   final double au23MouthPress;
   final double au20MouthStretch;
   final double smileAsymmetry;
+  final double? duchenneScoreOverride;
+  final bool? isForcedSmileOverride;
   final double upperFatigue;
   final double upperDistress;
   final double fearFacs;
@@ -129,11 +138,14 @@ class FaceFrameObservation {
     this.yawnCue = 0.0,
     this.au12Smile = 0.0,
     this.au6Cheek = 0.0,
+    this.au7EyeSquint = 0.0,
     this.au4BrowDown = 0.0,
     this.au1BrowInner = 0.0,
     this.au23MouthPress = 0.0,
     this.au20MouthStretch = 0.0,
     this.smileAsymmetry = 0.0,
+    this.duchenneScoreOverride,
+    this.isForcedSmileOverride,
     this.upperFatigue = 0.0,
     this.upperDistress = 0.0,
     this.fearFacs = 0.0,
@@ -147,29 +159,36 @@ class FaceFrameObservation {
       au12Smile >= 0.22 ||
       (probs['joy'] ?? 0) + (probs['warm_smile'] ?? 0) >= 0.36;
 
-  /// Duchenne genuineness index (0..1) when smiling; -1 when not smiling.
+  /// Multi-AI + Duchenne genuineness index (0..1) when smiling; -1 when not smiling.
   double get duchenneScore {
+    if (duchenneScoreOverride != null) return duchenneScoreOverride!;
     if (!smileSignalPresent) return -1;
-    final eyeWarmth = au6Cheek * 0.78 + (ear > 0.22 ? 0.04 : 0.0);
-    final expected = math.max(0.16, au12Smile * 0.58);
-    final rawRatio = eyeWarmth / expected;
-    final tensionLeak = au4BrowDown * 0.95 +
-        au1BrowInner * 0.55 +
-        au23MouthPress * 0.55 +
-        au20MouthStretch * 0.50;
-    final asymPenalty = math.max(0.0, smileAsymmetry - 0.18) * 0.65;
-    return (rawRatio - tensionLeak - asymPenalty).clamp(0.0, 1.0);
+    final eyeWarmth = math.max(au6Cheek, au7EyeSquint * 0.82) * 0.62 +
+        (au6Cheek * 0.55 + au7EyeSquint * 0.45) * 0.38;
+    final expected = math.max(0.11, au12Smile * 0.34);
+    final ocularScore = (eyeWarmth / expected).clamp(0.0, 1.0);
+    final posHappy = ((probs['joy'] ?? 0) + (probs['warm_smile'] ?? 0)).clamp(0.0, 1.0);
+    final tensionLeak = au4BrowDown * 0.90 +
+        au1BrowInner * 0.50 +
+        au23MouthPress * 0.58 +
+        au20MouthStretch * 0.55 +
+        droopyEyes * 0.42;
+    final asymPenalty = math.max(0.0, smileAsymmetry - 0.24) * 0.75;
+    return (ocularScore * 0.55 + posHappy * 0.45 - tensionLeak - asymPenalty).clamp(0.0, 1.0);
   }
 
-  /// True when mouth pulls into a smile without genuine Duchenne cheek/eye warmth
-  /// or while upper-face fatigue/tension leaks through.
+  /// True when mouth pulls into a stiff/forced/tense smile without authentic warmth
+  /// or multi-AI positive consensus.
   bool get isForcedSmile {
+    if (isForcedSmileOverride != null) return isForcedSmileOverride!;
     if (!smileSignalPresent) return false;
     final d = duchenneScore;
-    return d < 0.42 ||
-        (au12Smile >= 0.26 && au6Cheek < 0.11) ||
-        (upperFatigue >= 0.40 && au6Cheek < 0.24) ||
-        (upperDistress >= 0.34 && au12Smile >= 0.22);
+    final eyeWarmth = math.max(au6Cheek, au7EyeSquint * 0.82) * 0.62 +
+        (au6Cheek * 0.55 + au7EyeSquint * 0.45) * 0.38;
+    return d < 0.40 ||
+        (au12Smile >= 0.36 && au6Cheek < 0.06 && au7EyeSquint < 0.07) ||
+        (upperFatigue >= 0.40 && eyeWarmth < 0.16) ||
+        (upperDistress >= 0.32 && au12Smile >= 0.24);
   }
 }
 
@@ -567,27 +586,74 @@ class FaceTimelineAnalyzer {
 
     final effectiveSmile = f.hasFacs ? au12Smile : math.max(bioSmile, e['happy']! * 0.65);
     final smileSignal = effectiveSmile >= 0.22 || e['happy']! >= 0.36;
+    final au7Adj = f.hasFacs
+        ? math.max(0.0, f.au7EyeSquint - (baseline?.baseFacs['au7EyeSquint'] ?? 0.0) * 0.5)
+        : 0.0;
 
     double duchenne = -1.0;
     bool isForcedSmile = false;
     if (smileSignal) {
       if (f.hasFacs) {
-        final eyeWarmth = au6Cheek * 0.74 +
-            math.max(0.0, f.au7EyeSquint - (baseline?.baseFacs['au7EyeSquint'] ?? 0.0) * 0.5) * 0.26;
-        final expected = math.max(0.16, effectiveSmile * 0.58);
-        final tensionLeak = au4Adj * 0.95 +
-            au1Adj * 0.55 +
-            au23Adj * 0.55 +
-            au20Adj * 0.50 +
-            au15Adj * 0.65;
-        final asymPenalty = math.max(0.0, f.smileAsymmetry - 0.18) * 0.65;
-        duchenne = (eyeWarmth / expected - tensionLeak - asymPenalty).clamp(0.0, 1.0);
-        isForcedSmile = duchenne < 0.42 ||
-            (effectiveSmile >= 0.26 && au6Cheek < 0.11) ||
-            (upperTension >= 0.34 && effectiveSmile >= 0.22);
+        final eyeWarmth = math.max(au6Cheek, au7Adj * 0.82) * 0.62 +
+            (au6Cheek * 0.55 + au7Adj * 0.45) * 0.38;
+        final expectedEyeWarmth = math.max(0.11, effectiveSmile * 0.34);
+        final ocularScore = (eyeWarmth / expectedEyeWarmth).clamp(0.0, 1.0);
+
+        final valenceSupport = f.aiValence != null
+            ? ((f.aiValence! + 0.05) / 0.75).clamp(0.0, 1.0)
+            : e['happy']!;
+        final aiSmileVerify =
+            (e['happy']! * 0.68 + valenceSupport * 0.32 - f.aiContempt * 0.75)
+                .clamp(0.0, 1.0);
+
+        final tensionLeak = au4Adj * 0.90 +
+            au1Adj * 0.50 +
+            au23Adj * 0.58 +
+            au20Adj * 0.55 +
+            au15Adj * 0.65 +
+            droopyEyes * 0.42;
+        final asymPenalty = math.max(0.0, f.smileAsymmetry - 0.24) * 0.75;
+
+        final aiRelaxedConfirm = (e['happy']! >= 0.70 &&
+                tensionLeak < 0.14 &&
+                droopyEyes < 0.22 &&
+                f.smileAsymmetry < 0.28 &&
+                f.aiContempt < 0.16)
+            ? (((e['happy']! - 0.60) * 1.4) +
+                    (f.aiValence != null && f.aiValence! >= 0.32 ? 0.18 : 0.0))
+                .clamp(0.0, 1.0)
+            : 0.0;
+
+        duchenne = (ocularScore * 0.55 +
+                aiSmileVerify * 0.45 +
+                aiRelaxedConfirm * 0.18 -
+                tensionLeak -
+                asymPenalty)
+            .clamp(0.0, 1.0);
+
+        final deadEyesStiffSmile = effectiveSmile >= 0.36 &&
+            au6Cheek < 0.06 &&
+            au7Adj < 0.07 &&
+            aiRelaxedConfirm < 0.22;
+        final tenseSmile = effectiveSmile >= 0.24 &&
+            (tensionLeak >= 0.24 ||
+                upperTension >= 0.32 ||
+                (droopyEyes >= 0.38 && eyeWarmth < 0.16));
+        final awkwardAsymSmile = effectiveSmile >= 0.28 &&
+            (f.smileAsymmetry >= 0.38 || f.aiContempt >= 0.26) &&
+            eyeWarmth < 0.16;
+
+        isForcedSmile = duchenne < 0.40 ||
+            deadEyesStiffSmile ||
+            tenseSmile ||
+            awkwardAsymSmile;
       } else {
-        duchenne = (0.68 - droopyEyes * 0.55).clamp(0.0, 1.0);
-        isForcedSmile = duchenne < 0.42;
+        final valenceBonus = f.aiValence != null
+            ? ((f.aiValence! + 0.05) / 0.75).clamp(0.0, 1.0) * 0.22
+            : e['happy']! * 0.18;
+        duchenne = (0.62 + valenceBonus - droopyEyes * 0.55 - f.aiContempt * 0.6)
+            .clamp(0.0, 1.0);
+        isForcedSmile = duchenne < 0.40;
       }
     }
 
@@ -619,11 +685,11 @@ class FaceTimelineAnalyzer {
             (genuineBrightSmile ? 0.25 : 1.0);
 
     final scores = <String, double>{
-      'joy': (rawHappy >= 0.46 && !isForcedSmile && (duchenne < 0 || duchenne >= 0.48))
-          ? rawHappy * 1.15
+      'joy': (rawHappy >= 0.44 && !isForcedSmile && (duchenne < 0 || duchenne >= 0.44))
+          ? rawHappy * 1.18
           : rawHappy * 0.34,
       'warm_smile': (!isForcedSmile && rawHappy >= 0.18 && rawHappy < 0.60)
-          ? (0.26 + rawHappy * 0.80)
+          ? (0.28 + rawHappy * 0.80)
           : (rawHappy * (isForcedSmile ? 0.26 : 0.50)),
       'surprise_clarity': rawSurprise,
       'anger': math.max(0.0, rawAnger * 1.12),
@@ -669,11 +735,14 @@ class FaceTimelineAnalyzer {
       yawnCue: yawnCue,
       au12Smile: effectiveSmile,
       au6Cheek: au6Cheek,
+      au7EyeSquint: au7Adj,
       au4BrowDown: au4Adj,
       au1BrowInner: au1Adj,
       au23MouthPress: au23Adj,
       au20MouthStretch: au20Adj,
       smileAsymmetry: f.smileAsymmetry,
+      duchenneScoreOverride: duchenne,
+      isForcedSmileOverride: isForcedSmile,
       upperFatigue: (droopyEyes * 0.68 + yawnCue * 0.50 + headSlumpCue * 0.38).clamp(0.0, 1.0),
       upperDistress: math.max(upperTension, math.max(upperSadness, upperAnxiety)),
       fearFacs: fearFacs,
@@ -1077,10 +1146,10 @@ class FaceTimelineAnalyzer {
 
     // 3. Persistent Forced / Non-Duchenne Smile
     final persistentForcedSmile =
-        smilingSamples.length >= math.max(2, (total * 0.22).floor()) &&
-            forcedSmileRatio >= 0.52 &&
+        smilingSamples.length >= math.max(2, (total * 0.24).floor()) &&
+            forcedSmileRatio >= 0.58 &&
             meanDuchenne >= 0 &&
-            meanDuchenne < 0.44;
+            meanDuchenne < 0.42;
 
     // 4. Volatile / Deliberate Expression Switching
     final volatileActing =

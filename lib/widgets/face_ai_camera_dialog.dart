@@ -429,9 +429,9 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
                             if (res.duchennePct >= 0)
                               _metricChip(
                                 vi
-                                    ? 'Cười thật (AU6): ${res.duchennePct}%'
-                                    : 'Duchenne (AU6): ${res.duchennePct}%',
-                                warn: res.duchennePct < 42,
+                                    ? 'Cười thật: ${res.duchennePct}%'
+                                    : 'Smile Auth: ${res.duchennePct}%',
+                                warn: res.duchennePct < 40,
                               ),
                           ],
                         ),
@@ -456,8 +456,8 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
               const SizedBox(height: 10),
               Text(
                 vi
-                    ? 'Lưu ý (Beta): Tổ hợp 4 AI (AffectNet + FaceExpressionNet + Mini-Xception + 52-FACS 3D) chạy cục bộ trên thiết bị, không lưu hình ảnh lên máy chủ. Hệ thống đánh giá toàn bộ 5 giây từ đầu đến cuối để tránh kết quả ảo.'
-                    : 'Beta notice: 4-Model AI (AffectNet + FaceExpressionNet + Mini-Xception + 52-FACS 3D) runs strictly on-device without uploading frames, auditing all 5 seconds to prevent false readings.',
+                    ? 'Lưu ý (Beta): Tổ hợp 6 AI (HSEmotion EfficientNet-MTL + MobileFaceNet-MTL Valence/Arousal + AffectNet + FaceAPI + Mini-Xception + 52-FACS 3D) chạy cục bộ trên thiết bị, không lưu hình ảnh lên máy chủ.'
+                    : 'Beta notice: 6-Model AI (HSEmotion EfficientNet-MTL + MobileFaceNet-MTL Valence/Arousal + AffectNet + FaceAPI + Mini-Xception + 52-FACS 3D) runs strictly on-device without uploading frames.',
                 style: AppText.sans(
                   size: 10.8,
                   color: AppColors.muted,

@@ -588,4 +588,132 @@ void main() {
       expect(res.authenticityStatus, 'authentic');
     });
   });
+
+  group('Face AI v7 — 6-AI Multi-Model Genuine vs. Forced Smile Verification', () {
+    test('23. Natural Asian/Vietnamese bright smile with low MediaPipe AU6 (0.09) + AU7 (0.15) + HSEmotion Valence reads Joy (540), NOT forced smile', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) {
+          final blink = i == 14 || i == 15;
+          return FaceRawFrame(
+            tMs: tMs,
+            cnn: const {'happy': 0.88, 'neutral': 0.08, 'surprised': 0.02, 'sad': 0.02},
+            aiValence: 0.64,
+            aiContempt: 0.02,
+            ear: blink ? 0.11 : 0.23,
+            au12Smile: 0.64,
+            au6Cheek: 0.09, // MediaPipe often under-reports cheekSquint on flatter cheeks!
+            au7EyeSquint: 0.15,
+            au4BrowDown: 0.04,
+            au43EyeBlink: blink ? 0.82 : 0.10,
+          );
+        },
+      );
+
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emotionKey, 'Joy');
+      expect(res.score, 540);
+      expect(res.isHigh, isTrue);
+      expect(res.authenticityStatus, 'authentic');
+      expect(res.forcedSmileDetected, isFalse);
+      expect(res.duchennePct, greaterThanOrEqualTo(65));
+    });
+
+    test('24. Glasses wearer natural smile (very low MediaPipe AU6=0.04/AU7=0.05) confirmed by 5-AI happy + HSEmotion Valence reads genuine Joy/Content', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'happy': 0.84, 'neutral': 0.12, 'sad': 0.02, 'angry': 0.02},
+          aiValence: 0.56,
+          aiContempt: 0.01,
+          ear: 0.25,
+          au12Smile: 0.52,
+          au6Cheek: 0.04, // Glasses frame occludes MediaPipe cheekSquint
+          au7EyeSquint: 0.05,
+          au4BrowDown: 0.03,
+        ),
+      );
+
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.isHigh, isTrue);
+      expect(res.emotionKey, anyOf('Joy', 'Content'));
+      expect(res.authenticityStatus, 'authentic');
+      expect(res.forcedSmileDetected, isFalse);
+    });
+
+    test('25. Gentle natural smile (au12=0.34, au6=0.08, au7=0.11, relaxed brows) reads genuine Content (360), NOT forced smile', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'happy': 0.56, 'neutral': 0.38, 'sad': 0.03, 'fearful': 0.03},
+          aiValence: 0.38,
+          aiContempt: 0.02,
+          ear: 0.26,
+          au12Smile: 0.34,
+          au6Cheek: 0.08,
+          au7EyeSquint: 0.11,
+          au4BrowDown: 0.04,
+        ),
+      );
+
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.emotionKey, 'Content');
+      expect(res.score, 360);
+      expect(res.authenticityStatus, 'authentic');
+      expect(res.forcedSmileDetected, isFalse);
+    });
+
+    test('26. Awkward asymmetric smirk with HSEmotion Contempt (0.34) & negative Valence still caught as forced_smile', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) => FaceRawFrame(
+          tMs: tMs,
+          cnn: const {'happy': 0.44, 'neutral': 0.34, 'angry': 0.12, 'disgusted': 0.10},
+          aiValence: -0.08,
+          aiContempt: 0.34,
+          ear: 0.26,
+          au12Smile: 0.44,
+          smileAsymmetry: 0.46,
+          au6Cheek: 0.04,
+          au7EyeSquint: 0.03,
+          au4BrowDown: 0.24,
+        ),
+      );
+
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.authenticityStatus, 'forced_smile');
+      expect(res.forcedSmileDetected, isTrue);
+      expect(res.emotionKey, isNot('Joy'));
+    });
+
+    test('27. Late masking with genuine bright smile at 3.5–5.0s after tired 0–2.5s STILL caught as masked_shift (Low)', () {
+      final frames = _buildRaw5sStream(
+        frameBuilder: (tMs, i) {
+          if (tMs < 2500) {
+            final slowClose = i >= 3 && i <= 6;
+            return FaceRawFrame(
+              tMs: tMs,
+              cnn: const {'sad': 0.52, 'neutral': 0.32, 'fearful': 0.10, 'happy': 0.06},
+              aiValence: -0.45,
+              ear: slowClose ? 0.10 : 0.195,
+              au43EyeBlink: slowClose ? 0.88 : 0.52,
+              headPitchDeg: 22.0,
+            );
+          }
+          return FaceRawFrame(
+            tMs: tMs,
+            cnn: const {'happy': 0.90, 'neutral': 0.07, 'sad': 0.03},
+            aiValence: 0.72,
+            ear: 0.27,
+            au12Smile: 0.65,
+            au6Cheek: 0.16,
+            au7EyeSquint: 0.20,
+          );
+        },
+      );
+
+      final res = FaceTimelineAnalyzer.evaluateRaw5sTimeline(frames);
+      expect(res.isHigh, isFalse);
+      expect(res.authenticityStatus, 'masked_shift');
+      expect(res.shiftDetected, isTrue);
+    });
+  });
 }
