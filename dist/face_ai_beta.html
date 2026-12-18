@@ -742,8 +742,8 @@
       const ctx = guideCanvas.getContext('2d');
       ctx.clearRect(0, 0, w, h);
 
-      const loopT = tMs % GUIDE_LOOP_MS;
-      const sceneIdx = Math.min(3, Math.floor(loopT / 3000));
+      const loopT = ((tMs % GUIDE_LOOP_MS) + GUIDE_LOOP_MS) % GUIDE_LOOP_MS;
+      const sceneIdx = Math.max(0, Math.min(3, Math.floor(loopT / 3000)));
       const localP = (loopT % 3000) / 3000; // 0..1 inside scene
 
       // Update caption, dots & progress track
@@ -944,7 +944,8 @@
           return;
         }
         if (!guidePaused) {
-          guideElapsedMs = (guideElapsedMs + Math.min(80, now - guideLastTick)) % GUIDE_LOOP_MS;
+          const dt = Math.max(0, Math.min(80, now - guideLastTick));
+          guideElapsedMs = (guideElapsedMs + dt) % GUIDE_LOOP_MS;
         }
         guideLastTick = now;
         drawGuideClipFrame(guideElapsedMs);
@@ -1016,7 +1017,7 @@
         if (personalBaseline) {
           calibPill.style.display = 'inline-flex';
           btnStart.textContent = vi ? '📷 Bật Camera (Tự quét sâu 5s)' : '📷 Start Camera (5s Auto-Scan)';
-          if (!stream && photoPreview.style.display === 'none') {
+          if (!stream && photoPreview.style.display !== 'block') {
             stopGuideClipAnimation();
             placeholder.style.display = 'block';
           }
@@ -1026,7 +1027,7 @@
           btnStart.textContent = vi
             ? '🎯 Hiệu chuẩn lần đầu (7s) & Quét ngay'
             : '🎯 First-Time Calibration (7s) & Scan';
-          if (!stream && photoPreview.style.display === 'none') {
+          if (!stream && photoPreview.style.display !== 'block') {
             startGuideClipAnimation();
           }
         }

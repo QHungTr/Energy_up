@@ -45,7 +45,7 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
 
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) {
       final el = web.HTMLIFrameElement()
-        ..src = './face_ai_beta.html?v=9&lang=$langParam&mode=$modeParam'
+        ..src = './face_ai_beta.html?v=10&lang=$langParam&mode=$modeParam'
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%'

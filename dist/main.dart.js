@@ -66276,7 +66276,7 @@ s===$&&A.b()
 return A.bp(A.agE(null,B.m7,s),445,1/0)}}
 A.aER.prototype={
 $1(a){var s=A.b2f()
-s.src="./face_ai_beta.html?v=9&lang="+this.b+"&mode="+this.c
+s.src="./face_ai_beta.html?v=10&lang="+this.b+"&mode="+this.c
 s.style.border="none"
 s.style.width="100%"
 s.style.height="100%"
