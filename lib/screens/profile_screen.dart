@@ -348,6 +348,10 @@ class ProfileScreen extends StatelessWidget {
             ),
             const SizedBox(height: 18),
 
+            // Vầng hào quang (moved from Friends tab)
+            _haloAuraShowcase(vi, app.avatarDataUrl),
+            const SizedBox(height: 18),
+
             // Achievements Grid
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -670,5 +674,82 @@ void _showAvatarOptionsSheet(
         ],
       );
     },
+  );
+}
+
+Widget _haloAuraShowcase(bool vi, String avatarUrl) {
+  const tiers = [200, 350, 500, 700, 1000];
+  return Container(
+    padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
+    decoration: BoxDecoration(
+      color: AppColors.paper.withOpacity(0.90),
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: AppColors.lavender.withOpacity(0.18)),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          vi ? 'VẦNG HÀO QUANG' : 'HALO AURA',
+          style: AppText.sans(
+            size: 11.2,
+            weight: FontWeight.w700,
+            color: AppColors.lavender,
+            letterSpacing: 1.0,
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceEvenly,
+            spacing: 8,
+            runSpacing: 12,
+            children: tiers.map((score) {
+              final aura = AuraFrameSpec.forScore(score)!;
+              final isPinnacle = score >= 1000;
+              return SizedBox(
+                width: isPinnacle ? 106 : 92,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: EdgeInsets.all(isPinnacle ? 6 : 8),
+                      child: UserAvatar(
+                        avatarDataUrl: avatarUrl,
+                        size: isPinnacle ? 42 : 38,
+                        energyScore: score,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      isPinnacle ? '1000' : '$score+',
+                      style: AppText.sans(
+                        size: isPinnacle ? 12.2 : 11.5,
+                        weight: FontWeight.w800,
+                        color: aura.glowColor,
+                      ),
+                    ),
+                    Text(
+                      isPinnacle
+                          ? (vi ? 'Đỉnh cao riêng' : 'Supreme Halo')
+                          : aura.hasSunbeams
+                              ? (vi ? 'Tia mặt trời' : 'Sunbeams')
+                              : (vi ? 'Tia sáng' : 'Light rays'),
+                      textAlign: TextAlign.center,
+                      style: AppText.sans(
+                        size: 9.8,
+                        weight:
+                            isPinnacle ? FontWeight.w700 : FontWeight.w500,
+                        color: isPinnacle ? aura.glowColor : AppColors.muted,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ],
+    ),
   );
 }

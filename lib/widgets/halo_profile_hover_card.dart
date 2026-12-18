@@ -54,10 +54,11 @@ class HaloProfileHoverCard extends StatefulWidget {
 
 class _HaloProfileHoverCardState extends State<HaloProfileHoverCard> {
   final OverlayPortalController _overlay = OverlayPortalController();
-  final LayerLink _link = LayerLink();
+  final GlobalKey _targetKey = GlobalKey();
   final Object _tapGroup = Object();
   Timer? _closeTimer;
   bool _open = false;
+  Rect? _targetRect;
 
   @override
   void dispose() {
@@ -70,8 +71,17 @@ class _HaloProfileHoverCardState extends State<HaloProfileHoverCard> {
     _closeTimer = null;
   }
 
+  void _measureTarget() {
+    final box = _targetKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize && box.attached) {
+      final topLeft = box.localToGlobal(Offset.zero);
+      _targetRect = topLeft & box.size;
+    }
+  }
+
   void _show() {
     _cancelClose();
+    _measureTarget();
     if (!_open) {
       _open = true;
       _overlay.show();
@@ -98,7 +108,9 @@ class _HaloProfileHoverCardState extends State<HaloProfileHoverCard> {
   @override
   Widget build(BuildContext context) {
     final screenW = MediaQuery.sizeOf(context).width;
-    final cardW = math.min(296.0, screenW - 28);
+    final screenH = MediaQuery.sizeOf(context).height;
+    final pad = MediaQuery.paddingOf(context);
+    final cardW = math.min(296.0, screenW - 24);
 
     return OverlayPortal(
       controller: _overlay,
@@ -122,23 +134,59 @@ class _HaloProfileHoverCardState extends State<HaloProfileHoverCard> {
         final achievements =
             allAchievements.where((a) => a.unlocked).toList();
 
+        // Compute smart viewport-safe position around the avatar so it never
+        // covers the avatar/row awkwardly or clips off mobile/desktop edges.
+        final rect = _targetRect ??
+            Rect.fromCenter(
+              center: Offset(screenW / 2, screenH * 0.35),
+              width: 52,
+              height: 52,
+            );
+        const estCardH = 295.0;
+        final isMobile = screenW < 600;
+        final bottomSafeReserve = isMobile ? 116.0 : 14.0;
+        final minTop = pad.top + 10.0;
+        final maxTop = math.max(
+          minTop,
+          screenH - pad.bottom - estCardH - bottomSafeReserve,
+        );
+
+        double left;
+        double top;
+        if (!isMobile) {
+          // Desktop: place cleanly to the right of the avatar (or left if near right edge)
+          if (rect.right + 14 + cardW <= screenW - 12) {
+            left = rect.right + 14;
+          } else if (rect.left - 14 - cardW >= 12) {
+            left = rect.left - 14 - cardW;
+          } else {
+            left = ((screenW - cardW) / 2).clamp(12.0, screenW - cardW - 12.0);
+          }
+          top = (rect.top - 16).clamp(minTop, maxTop);
+        } else {
+          // Mobile: center horizontally and place above or below the avatar cleanly
+          left = ((screenW - cardW) / 2).clamp(12.0, screenW - cardW - 12.0);
+          final spaceBelow = (screenH - pad.bottom - bottomSafeReserve) - (rect.bottom + 10);
+          if (spaceBelow >= estCardH * 0.72) {
+            top = (rect.bottom + 10).clamp(minTop, maxTop);
+          } else {
+            top = (rect.top - estCardH - 10).clamp(minTop, maxTop);
+          }
+        }
+
         return Positioned(
+          left: left,
+          top: top,
           width: cardW,
-          child: CompositedTransformFollower(
-            link: _link,
-            showWhenUnlinked: false,
-            targetAnchor: widget.targetAnchor,
-            followerAnchor: widget.followerAnchor,
-            offset: const Offset(0, 8),
-            child: TapRegion(
-              groupId: _tapGroup,
-              onTapOutside: (_) => _hide(),
-              child: MouseRegion(
-                onEnter: (_) => _cancelClose(),
-                onExit: (_) => _scheduleClose(),
-                child: Material(
-                  color: Colors.transparent,
-                  child: Container(
+          child: TapRegion(
+            groupId: _tapGroup,
+            onTapOutside: (_) => _hide(),
+            child: MouseRegion(
+              onEnter: (_) => _cancelClose(),
+              onExit: (_) => _scheduleClose(),
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
                     padding: const EdgeInsets.all(2.5),
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(22),
@@ -419,14 +467,15 @@ class _HaloProfileHoverCardState extends State<HaloProfileHoverCard> {
                   ),
                 ),
               ),
-            ),
           ),
         );
       },
       child: TapRegion(
         groupId: _tapGroup,
-        child: CompositedTransformTarget(
-          link: _link,
+        child: GestureDetector(
+          key: _targetKey,
+          behavior: HitTestBehavior.translucent,
+          onTap: () => _open ? _hide() : _show(),
           child: MouseRegion(
             onEnter: (_) => _show(),
             onExit: (_) => _scheduleClose(),

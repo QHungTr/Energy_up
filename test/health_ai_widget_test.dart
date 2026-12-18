@@ -34,6 +34,7 @@ import 'package:angel/services/rag_service.dart';
 import 'package:angel/services/voice_service.dart';
 import 'package:angel/state/app_state.dart';
 import 'package:angel/widgets/avatar_crop_dialog.dart';
+import 'package:angel/widgets/halo_profile_hover_card.dart';
 import 'package:angel/widgets/avatar_hover_menu.dart';
 import 'package:angel/widgets/bottom_nav.dart';
 import 'package:angel/widgets/chibi_3d_view.dart';
@@ -1372,7 +1373,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     // Tap "Tải ảnh / Chụp ảnh" -> verify both Camera and File Upload options appear
-    expect(find.byType(UserAvatar), findsOneWidget);
+    expect(find.byType(UserAvatar), findsWidgets);
+    expect(find.text('VẦNG HÀO QUANG'), findsOneWidget);
     await tester.tap(find.text('Tải ảnh / Chụp ảnh'));
     await tester.pumpAndSettle();
     expect(find.text('Chụp ảnh bằng Camera'), findsOneWidget);
@@ -1385,10 +1387,10 @@ void main() {
     await state.setAvatarDataUrl(samplePngDataUrl);
     await tester.pump(const Duration(milliseconds: 200));
     expect(state.avatarDataUrl, samplePngDataUrl);
-    expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(Image), findsWidgets);
 
     // Re-open avatar options sheet -> "Xóa ảnh hiện tại" now visible and resets cleanly
-    await tester.tap(find.byType(UserAvatar));
+    await tester.tap(find.byType(UserAvatar).first);
     await tester.pumpAndSettle();
     expect(find.text('Xóa ảnh hiện tại'), findsOneWidget);
     await tester.tap(find.text('Xóa ảnh hiện tại'));
@@ -1744,35 +1746,29 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
 
-    // Own share ID + high-score friend leaderboard + Aura label visible
+    // Own share ID + high-score friend leaderboard + Aura label visible right at the top (no KHUNG AURA ĐIỂM CAO on Friends)
     expect(find.text('ID: EU-A1B2C3'), findsOneWidget);
-    expect(find.text('An Nhien'), findsOneWidget);
-    // Own share ID + high-score friend leaderboard + Aura label visible
-    await tester.scrollUntilVisible(
-      find.text('700'),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
+    expect(find.text('An Nhien'), findsWidgets);
+    expect(find.text('KHUNG AURA ĐIỂM CAO'), findsNothing);
     expect(find.text('700'), findsOneWidget);
     expect(find.text('Hào quang Mặt trời Giác ngộ (700+)'), findsOneWidget);
 
-    // Hovering over An Nhien card opens HaloProfileHoverCard popup with achievements & Halo stats
+    // Hovering over An Nhien's avatar opens HaloProfileHoverCard popup cleanly beside it
     final hoverGesture =
         await tester.createGesture(kind: PointerDeviceKind.mouse);
     await hoverGesture.addPointer(location: Offset.zero);
     addTearDown(hoverGesture.removePointer);
-    await hoverGesture.moveTo(tester.getCenter(find.text('An Nhien').last));
+    await hoverGesture.moveTo(tester.getCenter(find.byType(HaloProfileHoverCard).first));
     await tester.pump(const Duration(milliseconds: 180));
     expect(find.text('720'), findsOneWidget); // best score inside Halo hover card
     expect(find.text('6/7'), findsOneWidget); // unlocked badges count (all except 1000 pinnacle)
     await hoverGesture.moveTo(Offset.zero);
     await tester.pump(const Duration(milliseconds: 220));
 
-    // Incoming friend request -> tap Accept -> moves Bao Tram into Friends list
+    // Incoming friend request -> scroll down & tap Accept -> moves Bao Tram into Friends list
     await tester.scrollUntilVisible(
       find.text('Chấp nhận'),
-      -300,
+      300,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
@@ -1780,12 +1776,17 @@ void main() {
     await tester.tap(find.text('Chấp nhận'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(state.friends.any((f) => f.name == 'Bao Tram'), isTrue);
+    await tester.scrollUntilVisible(
+      find.text('Tia sáng Mặt trời Rực rỡ (500+)'),
+      -300,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Tia sáng Mặt trời Rực rỡ (500+)'), findsOneWidget);
 
     // Direct 1-tap Add Friend by Email / ID ("Kết bạn ngay") works cleanly
     await tester.scrollUntilVisible(
       find.text('Kết bạn ngay'),
-      -300,
+      300,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
@@ -2091,8 +2092,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Cổ vũ bạn').first);
+    await tester.pumpAndSettle();
+    expect(manualCheerSent, isTrue);
+
+    await tester.scrollUntilVisible(
+      find.text('Mầm Nắng'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Mầm Nắng'), findsOneWidget);
-    expect(find.text('Tia mặt trời'), findsNWidgets(2)); // 500+ & 600+ tiers
     expect(find.text('Nuôi Pet (Chuẩn 220+)'), findsOneWidget);
 
     await tester.scrollUntilVisible(
@@ -2104,16 +2114,6 @@ void main() {
     await tester.tap(find.text('Nuôi Pet (Chuẩn 220+)'));
     await tester.pumpAndSettle();
     expect(nurturedPet, isTrue);
-
-    await tester.scrollUntilVisible(
-      find.text('Cổ vũ').first,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cổ vũ').first);
-    await tester.pumpAndSettle();
-    expect(manualCheerSent, isTrue);
     expect(tester.takeException(), isNull);
   });
 
@@ -2441,7 +2441,12 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Thêm bạn cùng nuôi Pet (2–10 người)'),
       300,
-      scrollable: find.byType(Scrollable).last,
+      scrollable: find
+          .descendant(
+            of: find.byType(FriendsScreen),
+            matching: find.byType(Scrollable),
+          )
+          .first,
     );
     await tester.pump(const Duration(milliseconds: 200));
     await tester.tap(find.text('Thêm bạn cùng nuôi Pet (2–10 người)'));

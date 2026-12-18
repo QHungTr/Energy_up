@@ -1093,10 +1093,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 14),
-
-            // Aura Frame Tier Showcase
-            _auraTierShowcase(vi, app.avatarDataUrl),
             const SizedBox(height: 16),
 
             if (!app.isAuthenticated)
@@ -1168,6 +1164,266 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 ),
               )
             else ...[
+              // Friends List & Leaderboard placed right at the top (replaces old Aura section)
+              _sectionLabel(
+                vi
+                    ? 'Bạn bè & Bảng điểm (${app.friends.length})'
+                    : 'Friends & Energy Board (${app.friends.length})',
+                AppColors.teal,
+              ),
+              const SizedBox(height: 8),
+              if (app.friendsError != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    app.friendsError!,
+                    style: AppText.sans(size: 12.5, color: AppColors.pink),
+                  ),
+                ),
+              if (app.friends.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: AppColors.paper.withOpacity(0.88),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    vi
+                        ? 'Chưa có bạn bè nào. Hãy tìm bạn ở ô phía dưới hoặc gửi mã $myCode cho bạn bè nhé!'
+                        : 'No friends yet. Search below or share your code $myCode to connect!',
+                    textAlign: TextAlign.center,
+                    style: AppText.sans(
+                      size: 13.5,
+                      color: AppColors.muted,
+                      height: 1.5,
+                    ),
+                  ),
+                )
+              else
+                ...List.generate(app.friends.length, (index) {
+                  final friend = app.friends[index];
+                  final score = friend.displayScore;
+                  final aura = AuraFrameSpec.forScore(score);
+                  final level = score != null && score > 0
+                      ? getLevelForScore(score)
+                      : null;
+
+                  return GestureDetector(
+                    onTap: () => _showFriendDetailSheet(friend, vi, s),
+                    child: Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: AppColors.paper.withOpacity(0.94),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: aura != null
+                              ? aura.glowColor.withOpacity(0.45)
+                              : (friend.isLowEnergy
+                                  ? AppColors.pink.withOpacity(0.35)
+                                  : AppColors.lavender.withOpacity(0.16)),
+                          width: aura != null ? 1.5 : 1.0,
+                        ),
+                        boxShadow: aura != null
+                            ? [
+                                BoxShadow(
+                                  color: aura.glowColor.withOpacity(
+                                      aura.hasSunbeams ? 0.22 : 0.12),
+                                  blurRadius: aura.hasSunbeams ? 18 : 14,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              SizedBox(
+                                width: 24,
+                                child: Text(
+                                  '#${index + 1}',
+                                  textAlign: TextAlign.center,
+                                  style: AppText.sans(
+                                    size: 13,
+                                    weight: FontWeight.w800,
+                                    color: index == 0 &&
+                                            score != null &&
+                                            score >= 200
+                                        ? AppColors.gold
+                                        : AppColors.muted,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              // Hover/tap ONLY on friend's avatar so the popup never covers the whole list
+                              HaloProfileHoverCard(
+                                name: friend.name,
+                                avatarDataUrl: friend.avatar,
+                                friendCode: friend.friendCode,
+                                energyScore: score,
+                                bestScore: friend.bestScore,
+                                streak: friend.streak,
+                                totalCheckIns: friend.totalCheckIns,
+                                scoreHidden: friend.scoreHidden,
+                                onCheer: () =>
+                                    _sendEncouragement(friend, 'cheer'),
+                                onComfort: () =>
+                                    _sendEncouragement(friend, 'comfort'),
+                                child: UserAvatar(
+                                  avatarDataUrl: friend.avatar,
+                                  fallbackName: friend.name,
+                                  size: 52,
+                                  energyScore: score,
+                                ),
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      friend.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppText.serif(
+                                        size: 16.5,
+                                        weight: FontWeight.w600,
+                                        color: AppColors.text,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    if (aura != null)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 2),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              aura.glowColor.withOpacity(0.13),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          vi ? aura.labelVi : aura.labelEn,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppText.sans(
+                                            size: 10.5,
+                                            weight: FontWeight.w700,
+                                            color: aura.glowColor,
+                                          ),
+                                        ),
+                                      )
+                                    else
+                                      Text(
+                                        vi
+                                            ? '${friend.totalCheckIns} lần ghi nhận · ${friend.streak} ngày'
+                                            : '${friend.totalCheckIns} check-ins · ${friend.streak}d streak',
+                                        style: AppText.sans(
+                                            size: 11.5, color: AppColors.muted),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    score != null && score > 0 ? '$score' : '—',
+                                    style: AppText.serif(
+                                      size: 22,
+                                      weight: FontWeight.w700,
+                                      color: aura?.glowColor ??
+                                          AppColors.textSoft,
+                                    ),
+                                  ),
+                                  if (level != null)
+                                    Text(
+                                      s.levelName(level.name),
+                                      style: AppText.sans(
+                                        size: 11,
+                                        color: AppColors.muted,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          if (!friend.scoreHidden) ...[
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                if (friend.isLowEnergy)
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.pink,
+                                        side: BorderSide(
+                                            color: AppColors.pink
+                                                .withOpacity(0.45)),
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 8),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                      onPressed: () =>
+                                          _sendEncouragement(friend, 'comfort'),
+                                      icon: const Icon(Icons.favorite_rounded,
+                                          size: 15, color: AppColors.pink),
+                                      label: Text(
+                                        vi ? 'An ủi bạn' : 'Comfort',
+                                        style: AppText.sans(
+                                          size: 12,
+                                          weight: FontWeight.w700,
+                                          color: AppColors.pink,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.teal,
+                                        side: BorderSide(
+                                            color: AppColors.teal
+                                                .withOpacity(0.45)),
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 8),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                        ),
+                                      ),
+                                      onPressed: () =>
+                                          _sendEncouragement(friend, 'cheer'),
+                                      icon: const Icon(
+                                          Icons.celebration_rounded,
+                                          size: 15,
+                                          color: AppColors.teal),
+                                      label: Text(
+                                        vi ? 'Cổ vũ bạn' : 'Cheer',
+                                        style: AppText.sans(
+                                          size: 12,
+                                          weight: FontWeight.w700,
+                                          color: AppColors.teal,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  );
+                }),
+              const SizedBox(height: 14),
+
               // Find / Add friend card
               Container(
                 padding: const EdgeInsets.all(16),
@@ -1797,264 +2053,6 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 }),
                 const SizedBox(height: 12),
               ],
-
-              // Friends Leaderboard
-              _sectionLabel(
-                vi
-                    ? 'Bạn bè & Bảng điểm (${app.friends.length})'
-                    : 'Friends & Energy Board (${app.friends.length})',
-                AppColors.teal,
-              ),
-              const SizedBox(height: 8),
-              if (app.friendsError != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Text(
-                    app.friendsError!,
-                    style: AppText.sans(size: 12.5, color: AppColors.pink),
-                  ),
-                ),
-              if (app.friends.isEmpty)
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: AppColors.paper.withOpacity(0.88),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    vi
-                        ? 'Chưa có bạn bè nào. Hãy tìm bạn ở ô phía trên hoặc gửi mã $myCode cho bạn bè nhé!'
-                        : 'No friends yet. Search above or share your code $myCode to connect!',
-                    textAlign: TextAlign.center,
-                    style: AppText.sans(
-                      size: 13.5,
-                      color: AppColors.muted,
-                      height: 1.5,
-                    ),
-                  ),
-                )
-              else
-                ...List.generate(app.friends.length, (index) {
-                  final friend = app.friends[index];
-                  final score = friend.displayScore;
-                  final aura = AuraFrameSpec.forScore(score);
-                  final level = score != null && score > 0
-                      ? getLevelForScore(score)
-                      : null;
-
-                  return HaloProfileHoverCard(
-                    name: friend.name,
-                    avatarDataUrl: friend.avatar,
-                    friendCode: friend.friendCode,
-                    energyScore: score,
-                    bestScore: friend.bestScore,
-                    streak: friend.streak,
-                    totalCheckIns: friend.totalCheckIns,
-                    scoreHidden: friend.scoreHidden,
-                    onCheer: () => _sendEncouragement(friend, 'cheer'),
-                    onComfort: () => _sendEncouragement(friend, 'comfort'),
-                    child: GestureDetector(
-                      onTap: () => _showFriendDetailSheet(friend, vi, s),
-                      child: Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppColors.paper.withOpacity(0.94),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: aura != null
-                              ? aura.glowColor.withOpacity(0.45)
-                              : (friend.isLowEnergy
-                                  ? AppColors.pink.withOpacity(0.35)
-                                  : AppColors.lavender.withOpacity(0.16)),
-                          width: aura != null ? 1.5 : 1.0,
-                        ),
-                        boxShadow: aura != null
-                            ? [
-                                BoxShadow(
-                                  color: aura.glowColor.withOpacity(
-                                      aura.hasSunbeams ? 0.22 : 0.12),
-                                  blurRadius: aura.hasSunbeams ? 18 : 14,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            children: [
-                              SizedBox(
-                                width: 24,
-                                child: Text(
-                                  '#${index + 1}',
-                                  textAlign: TextAlign.center,
-                                  style: AppText.sans(
-                                    size: 13,
-                                    weight: FontWeight.w800,
-                                    color: index == 0 && score != null && score >= 200
-                                        ? AppColors.gold
-                                        : AppColors.muted,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              UserAvatar(
-                                avatarDataUrl: friend.avatar,
-                                fallbackName: friend.name,
-                                size: 52,
-                                energyScore: score,
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      friend.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: AppText.serif(
-                                        size: 16.5,
-                                        weight: FontWeight.w600,
-                                        color: AppColors.text,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    if (aura != null)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 8, vertical: 2),
-                                        decoration: BoxDecoration(
-                                          color: aura.glowColor.withOpacity(0.13),
-                                          borderRadius: BorderRadius.circular(999),
-                                        ),
-                                        child: Text(
-                                          vi ? aura.labelVi : aura.labelEn,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: AppText.sans(
-                                            size: 10.5,
-                                            weight: FontWeight.w700,
-                                            color: aura.glowColor,
-                                          ),
-                                        ),
-                                      )
-                                    else
-                                      Text(
-                                        vi
-                                            ? '${friend.totalCheckIns} lần ghi nhận · ${friend.streak} ngày'
-                                            : '${friend.totalCheckIns} check-ins · ${friend.streak}d streak',
-                                        style: AppText.sans(
-                                            size: 11.5, color: AppColors.muted),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(
-                                    score != null && score > 0 ? '$score' : '—',
-                                    style: AppText.serif(
-                                      size: 22,
-                                      weight: FontWeight.w700,
-                                      color: aura?.glowColor ?? AppColors.textSoft,
-                                    ),
-                                  ),
-                                  if (level != null)
-                                    Text(
-                                      s.levelName(level.name),
-                                      style: AppText.sans(
-                                        size: 11,
-                                        color: AppColors.muted,
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.teal,
-                                    side: BorderSide(
-                                        color: AppColors.teal.withOpacity(0.35)),
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 6),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  onPressed: _busyId != null
-                                      ? null
-                                      : () => _sendEncouragement(friend, 'cheer'),
-                                  icon: const Icon(Icons.celebration_rounded,
-                                      size: 14, color: AppColors.teal),
-                                  label: Text(
-                                    vi ? 'Cổ vũ' : 'Cheer',
-                                    style: AppText.sans(
-                                      size: 11.8,
-                                      weight: FontWeight.w700,
-                                      color: AppColors.teal,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: friend.isLowEnergy
-                                        ? AppColors.pink
-                                        : AppColors.pink.withOpacity(0.14),
-                                    foregroundColor: friend.isLowEnergy
-                                        ? Colors.white
-                                        : AppColors.pink,
-                                    elevation: 0,
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 6),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  onPressed: _busyId != null
-                                      ? null
-                                      : () =>
-                                          _sendEncouragement(friend, 'comfort'),
-                                  icon: Icon(
-                                    Icons.favorite_rounded,
-                                    size: 14,
-                                    color: friend.isLowEnergy
-                                        ? Colors.white
-                                        : AppColors.pink,
-                                  ),
-                                  label: Text(
-                                    friend.isLowEnergy
-                                        ? (vi ? 'An ủi (Thấp)' : 'Comfort')
-                                        : (vi ? 'An ủi' : 'Comfort'),
-                                    style: AppText.sans(
-                                      size: 11.8,
-                                      weight: FontWeight.w700,
-                                      color: friend.isLowEnergy
-                                          ? Colors.white
-                                          : AppColors.pink,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-                }),
             ],
           ],
         ),
@@ -2074,80 +2072,4 @@ class _FriendsScreenState extends State<FriendsScreen> {
           ),
         ),
       );
-
-  Widget _auraTierShowcase(bool vi, String avatarUrl) {
-    final tiers = const [200, 350, 500, 700, 1000];
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-      decoration: BoxDecoration(
-        color: AppColors.paper.withOpacity(0.84),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.lavender.withOpacity(0.18)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            vi ? 'KHUNG AURA ĐIỂM CAO' : 'HIGH-SCORE AURA FRAMES',
-            style: AppText.sans(
-              size: 10.8,
-              weight: FontWeight.w700,
-              color: AppColors.lavender,
-              letterSpacing: 0.9,
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceEvenly,
-              spacing: 8,
-              runSpacing: 12,
-              children: tiers.map((score) {
-                final aura = AuraFrameSpec.forScore(score)!;
-                final isPinnacle = score >= 1000;
-                return SizedBox(
-                  width: isPinnacle ? 106 : 92,
-                  child: Column(
-                    children: [
-                      Padding(
-                        padding: EdgeInsets.all(isPinnacle ? 6 : 8),
-                        child: UserAvatar(
-                          avatarDataUrl: avatarUrl,
-                          size: isPinnacle ? 42 : 38,
-                          energyScore: score,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        isPinnacle ? '1000' : '$score+',
-                        style: AppText.sans(
-                          size: isPinnacle ? 12.2 : 11.5,
-                          weight: FontWeight.w800,
-                          color: aura.glowColor,
-                        ),
-                      ),
-                      Text(
-                        isPinnacle
-                            ? (vi ? 'Đỉnh cao riêng' : 'Supreme Halo')
-                            : aura.hasSunbeams
-                                ? (vi ? 'Tia mặt trời' : 'Sunbeams')
-                                : (vi ? 'Tia sáng' : 'Light rays'),
-                        textAlign: TextAlign.center,
-                        style: AppText.sans(
-                          size: 9.8,
-                          weight: isPinnacle ? FontWeight.w700 : FontWeight.w500,
-                          color: isPinnacle ? aura.glowColor : AppColors.muted,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
