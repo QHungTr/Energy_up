@@ -675,8 +675,8 @@ class _EmotionStepState extends State<_EmotionStep> {
                     const SizedBox(height: 2),
                     Text(
                       vi
-                          ? 'AI Face Recognition quét biểu cảm khuôn mặt để đánh giá trạng thái của bạn.'
-                          : 'AI Face Recognition scans your facial expression to evaluate your state.',
+                          ? '4 AI quét chuyên sâu 5 giây từ đầu đến cuối — kiểm tra biểu cảm thật, độ mệt mí mắt & phát hiện đổi nét mặt.'
+                          : '4-Model AI runs a strict 5-second timeline scan checking genuine expressions, eye fatigue, and sudden shifts.',
                       style: AppText.sans(
                           size: 11.5, color: AppColors.muted, height: 1.35),
                     ),
@@ -693,22 +693,43 @@ class _EmotionStepState extends State<_EmotionStep> {
                 color: accent.withOpacity(0.11),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(scan.emoji, style: const TextStyle(fontSize: 18)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      vi
-                          ? '${scan.labelVi} · ${scan.isHigh ? 'Mức Cao' : 'Mức Thấp'} (${scan.score} · ${scan.confidence}%)'
-                          : '${scan.labelEn} · ${scan.isHigh ? 'High' : 'Low'} (${scan.score} · ${scan.confidence}%)',
+                  Row(
+                    children: [
+                      Text(scan.emoji, style: const TextStyle(fontSize: 18)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          vi
+                              ? '${scan.labelVi} · ${scan.isHigh ? 'Mức Cao' : 'Mức Thấp'} (${scan.score} · Chân thực ${scan.authenticityScore}%)'
+                              : '${scan.labelEn} · ${scan.isHigh ? 'High' : 'Low'} (${scan.score} · Auth ${scan.authenticityScore}%)',
+                          style: AppText.sans(
+                            size: 12,
+                            weight: FontWeight.w700,
+                            color: accent,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if ((vi
+                          ? scan.authenticityBadgeVi
+                          : scan.authenticityBadgeEn)
+                      .isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      '${scan.hasAuthenticityWarning ? '⚠️ ' : '✓ '}${vi ? scan.authenticityBadgeVi : scan.authenticityBadgeEn}',
                       style: AppText.sans(
-                        size: 12,
-                        weight: FontWeight.w700,
-                        color: accent,
+                        size: 11,
+                        weight: FontWeight.w600,
+                        color: scan.hasAuthenticityWarning
+                            ? const Color(0xFFB45309)
+                            : AppColors.textSoft,
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

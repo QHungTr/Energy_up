@@ -7,8 +7,8 @@ import 'package:web/web.dart' as web;
 
 import '../models/face_ai_result.dart';
 
-/// Live Web Camera + Beta AI Face Recognition view embedded via iframe
-/// (`web/face_ai_beta.html`) with explicit `camera` permission.
+/// Live Web Camera + 4-Model 5-Second Strict AI Face Recognition view embedded
+/// via iframe (`web/face_ai_beta.html`) with explicit `camera` permission.
 class FaceAiCameraView extends StatefulWidget {
   final String lang;
   final ValueChanged<FaceAiScanResult> onResult;
@@ -38,7 +38,7 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
 
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) {
       final el = web.HTMLIFrameElement()
-        ..src = './face_ai_beta.html?v=4&lang=$langParam'
+        ..src = './face_ai_beta.html?v=5&lang=$langParam'
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%'
@@ -54,6 +54,32 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
         final score = (raw['score'] is num) ? (raw['score'] as num).round() : 250;
         final conf =
             (raw['confidence'] is num) ? (raw['confidence'] as num).round() : 75;
+        final authScore = (raw['authenticityScore'] is num)
+            ? (raw['authenticityScore'] as num).round().clamp(0, 100)
+            : 85;
+        final perclosPct = (raw['perclosPct'] is num)
+            ? (raw['perclosPct'] as num).round().clamp(0, 100)
+            : 0;
+        final duchennePct = (raw['duchennePct'] is num)
+            ? (raw['duchennePct'] as num).round().clamp(-1, 100)
+            : -1;
+        final sampleCount = (raw['sampleCount'] is num)
+            ? (raw['sampleCount'] as num).round().clamp(0, 999)
+            : 0;
+        final scanDurationSec = (raw['scanDurationSec'] is num)
+            ? (raw['scanDurationSec'] as num).round().clamp(0, 30)
+            : 5;
+
+        final rawPhases = raw['timelinePhases'];
+        final phases = <FaceTimelinePhase>[];
+        if (rawPhases is List) {
+          for (final item in rawPhases) {
+            if (item is Map) {
+              phases.add(FaceTimelinePhase.fromMap(item));
+            }
+          }
+        }
+
         widget.onResult(
           FaceAiScanResult(
             emotionKey: raw['emotionKey']?.toString() ?? 'Neutral',
@@ -65,6 +91,18 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
             summaryVi: raw['summaryVi']?.toString() ?? '',
             summaryEn: raw['summaryEn']?.toString() ?? '',
             engine: raw['engine']?.toString() ?? 'mediapipe',
+            authenticityScore: authScore,
+            authenticityStatus:
+                raw['authenticityStatus']?.toString() ?? 'authentic',
+            authenticityBadgeVi: raw['authenticityBadgeVi']?.toString() ?? '',
+            authenticityBadgeEn: raw['authenticityBadgeEn']?.toString() ?? '',
+            timelinePhases: phases,
+            shiftDetected: raw['shiftDetected'] == true,
+            forcedSmileDetected: raw['forcedSmileDetected'] == true,
+            scanDurationSec: scanDurationSec,
+            sampleCount: sampleCount,
+            perclosPct: perclosPct,
+            duchennePct: duchennePct,
           ),
         );
       }
@@ -74,7 +112,8 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
   @override
   void dispose() {
     try {
-      _iframe?.contentWindow?.postMessage({'type': 'stop_camera'}.jsify(), '*'.toJS);
+      _iframe?.contentWindow
+          ?.postMessage({'type': 'stop_camera'}.jsify(), '*'.toJS);
     } catch (_) {}
     _msgSub?.cancel();
     super.dispose();
@@ -83,7 +122,7 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 365,
+      height: 405,
       width: double.infinity,
       child: HtmlElementView(viewType: _viewType),
     );

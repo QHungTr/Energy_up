@@ -5,7 +5,7 @@ import '../models/face_ai_result.dart';
 import '../theme/app_theme.dart';
 import 'face_ai_camera_view.dart';
 
-/// Opens the experimental AI Face Recognition (Beta) camera modal dialog
+/// Opens the experimental AI Face Recognition (Beta) 5-second strict camera modal
 /// and returns the evaluated [FaceAiScanResult] when the user applies it.
 Future<FaceAiScanResult?> showFaceAiRecognitionDialog(
   BuildContext context, {
@@ -39,20 +39,21 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
     final accent = res == null
         ? AppColors.teal
         : (res.isHigh ? AppColors.teal : AppColors.pink);
+    const warnColor = Color(0xFFD97706);
 
     return Dialog(
       backgroundColor: AppColors.paper,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 520),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+        constraints: const BoxConstraints(maxWidth: 540),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header with Beta badge
+              // Header with Beta badge (pinned)
               Row(
                 children: [
                   Container(
@@ -78,9 +79,7 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             Text(
-                              vi
-                                  ? 'AI Face Recognition'
-                                  : 'AI Face Recognition',
+                              'AI Face Recognition',
                               style: AppText.serif(
                                 size: 17.5,
                                 weight: FontWeight.w700,
@@ -112,10 +111,10 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
                         const SizedBox(height: 2),
                         Text(
                           vi
-                              ? 'Xác nhận biểu cảm khuôn mặt qua camera để gợi ý trạng thái'
-                              : 'Read your facial expression via camera to estimate your state',
+                              ? 'Quét liên tục 5 giây từ đầu đến cuối · Đánh giá khắt khe biểu cảm thật & đổi nét mặt'
+                              : 'Continuous 5-second timeline scan · Strict check for genuine vs shifted expressions',
                           style: AppText.sans(
-                              size: 11.5, color: AppColors.muted),
+                              size: 11.4, color: AppColors.muted),
                         ),
                       ],
                     ),
@@ -127,9 +126,16 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
 
-              // Live Camera + AI Scanner View
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+
+              // Live Camera + 4-Model 5s Strict AI Scanner View
               ClipRRect(
                 borderRadius: BorderRadius.circular(16),
                 child: FaceAiCameraView(
@@ -148,14 +154,17 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
                   decoration: BoxDecoration(
                     color: accent.withOpacity(0.09),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: accent.withOpacity(0.35)),
+                    border: Border.all(
+                      color: (res.hasAuthenticityWarning ? warnColor : accent)
+                          .withOpacity(0.45),
+                    ),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
-                          Text(res.emoji, style: const TextStyle(fontSize: 24)),
+                          Text(res.emoji, style: const TextStyle(fontSize: 25)),
                           const SizedBox(width: 10),
                           Expanded(
                             child: Column(
@@ -164,12 +173,12 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
                                 Text(
                                   vi ? res.labelVi : res.labelEn,
                                   style: AppText.serif(
-                                    size: 16,
+                                    size: 15.8,
                                     weight: FontWeight.w700,
                                     color: AppColors.text,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
+                                const SizedBox(height: 3),
                                 Wrap(
                                   spacing: 6,
                                   runSpacing: 4,
@@ -214,6 +223,36 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
                                         ),
                                       ),
                                     ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: (res.hasAuthenticityWarning
+                                                ? warnColor
+                                                : AppColors.teal)
+                                            .withOpacity(0.15),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: (res.hasAuthenticityWarning
+                                                  ? warnColor
+                                                  : AppColors.teal)
+                                              .withOpacity(0.45),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        vi
+                                            ? 'Độ chân thực ${res.authenticityScore}%'
+                                            : 'Authenticity ${res.authenticityScore}%',
+                                        style: AppText.sans(
+                                          size: 10.3,
+                                          weight: FontWeight.w700,
+                                          color: res.hasAuthenticityWarning
+                                              ? warnColor
+                                              : AppColors.teal,
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ],
@@ -221,12 +260,167 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
                           ),
                         ],
                       ),
+
+                      // Authenticity / Anti-Masking Verdict Pill
+                      if ((vi
+                              ? res.authenticityBadgeVi
+                              : res.authenticityBadgeEn)
+                          .isNotEmpty) ...[
+                        const SizedBox(height: 9),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 7),
+                          decoration: BoxDecoration(
+                            color: (res.hasAuthenticityWarning
+                                    ? warnColor
+                                    : AppColors.teal)
+                                .withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(
+                              color: (res.hasAuthenticityWarning
+                                      ? warnColor
+                                      : AppColors.teal)
+                                  .withOpacity(0.35),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                res.hasAuthenticityWarning
+                                    ? Icons.warning_amber_rounded
+                                    : Icons.verified_rounded,
+                                size: 16,
+                                color: res.hasAuthenticityWarning
+                                    ? warnColor
+                                    : AppColors.teal,
+                              ),
+                              const SizedBox(width: 7),
+                              Expanded(
+                                child: Text(
+                                  vi
+                                      ? res.authenticityBadgeVi
+                                      : res.authenticityBadgeEn,
+                                  style: AppText.sans(
+                                    size: 11.4,
+                                    weight: FontWeight.w700,
+                                    color: res.hasAuthenticityWarning
+                                        ? const Color(0xFF9A4D10)
+                                        : AppColors.teal,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+
+                      // 3-Phase 5-Second Full Timeline Strip (Early -> Mid -> Late)
+                      if (res.timelinePhases.isNotEmpty) ...[
+                        const SizedBox(height: 9),
+                        Text(
+                          vi
+                              ? 'DIỄN BIẾN BIỂU CẢM 5 GIÂY (ĐẦU → CUỐI)'
+                              : '5-SECOND EXPRESSION TIMELINE (START → END)',
+                          style: AppText.sans(
+                            size: 9.8,
+                            weight: FontWeight.w800,
+                            color: AppColors.muted,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Row(
+                          children: [
+                            for (var i = 0;
+                                i < res.timelinePhases.length;
+                                i++) ...[
+                              if (i > 0)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(horizontal: 3),
+                                  child: Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 13,
+                                    color: AppColors.muted,
+                                  ),
+                                ),
+                              Expanded(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 7, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.paper,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: AppColors.muted.withOpacity(0.22),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        res.timelinePhases[i].timeRange,
+                                        style: AppText.sans(
+                                          size: 9.5,
+                                          weight: FontWeight.w700,
+                                          color: AppColors.muted,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${res.timelinePhases[i].emoji} ${vi ? res.timelinePhases[i].emotionVi : res.timelinePhases[i].emotionEn}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppText.sans(
+                                          size: 10.8,
+                                          weight: FontWeight.w700,
+                                          color: AppColors.text,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ],
+
+                      // Biometric Audit Metrics (Sample Count, PERCLOS, Duchenne AU6)
+                      if (res.sampleCount > 1 || res.duchennePct >= 0) ...[
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 5,
+                          children: [
+                            if (res.sampleCount > 0)
+                              _metricChip(
+                                vi
+                                    ? '${res.sampleCount} khung / ${res.scanDurationSec}s'
+                                    : '${res.sampleCount} frames / ${res.scanDurationSec}s',
+                              ),
+                            _metricChip(
+                              vi
+                                  ? 'Mí nặng (PERCLOS): ${res.perclosPct}%'
+                                  : 'Eye Fatigue (PERCLOS): ${res.perclosPct}%',
+                              warn: res.perclosPct >= 22,
+                            ),
+                            if (res.duchennePct >= 0)
+                              _metricChip(
+                                vi
+                                    ? 'Cười thật (AU6): ${res.duchennePct}%'
+                                    : 'Duchenne (AU6): ${res.duchennePct}%',
+                                warn: res.duchennePct < 42,
+                              ),
+                          ],
+                        ),
+                      ],
+
                       if ((vi ? res.summaryVi : res.summaryEn).isNotEmpty) ...[
                         const SizedBox(height: 8),
                         Text(
                           vi ? res.summaryVi : res.summaryEn,
                           style: AppText.sans(
-                            size: 12.2,
+                            size: 11.9,
                             color: AppColors.textSoft,
                             height: 1.45,
                           ),
@@ -240,16 +434,20 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
               const SizedBox(height: 10),
               Text(
                 vi
-                    ? 'Lưu ý (Beta): AI Face Recognition đang trong giai đoạn thử nghiệm, chỉ xử lý cục bộ trên thiết bị và không lưu ảnh mặt lên máy chủ. Bạn có thể tự chỉnh lại trạng thái nếu thấy chưa chính xác.'
-                    : 'Beta notice: AI Face Recognition is experimental, runs locally on-device without uploading camera frames, and you can adjust the result anytime.',
+                    ? 'Lưu ý (Beta): Tổ hợp 4 AI (AffectNet + FaceExpressionNet + Mini-Xception + 52-FACS 3D) chạy cục bộ trên thiết bị, không lưu hình ảnh lên máy chủ. Hệ thống đánh giá toàn bộ 5 giây từ đầu đến cuối để tránh kết quả ảo.'
+                    : 'Beta notice: 4-Model AI (AffectNet + FaceExpressionNet + Mini-Xception + 52-FACS 3D) runs strictly on-device without uploading frames, auditing all 5 seconds to prevent false readings.',
                 style: AppText.sans(
-                  size: 11,
+                  size: 10.8,
                   color: AppColors.muted,
                   height: 1.4,
                 ),
               ),
+                    ],
+                  ),
+                ),
+              ),
 
-              const SizedBox(height: 14),
+              const SizedBox(height: 12),
               Row(
                 children: [
                   Expanded(
@@ -300,6 +498,28 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _metricChip(String text, {bool warn = false}) {
+    final c = warn ? const Color(0xFFD97706) : AppColors.textSoft;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: warn ? c.withOpacity(0.12) : AppColors.paper,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: warn ? c.withOpacity(0.45) : AppColors.muted.withOpacity(0.22),
+        ),
+      ),
+      child: Text(
+        text,
+        style: AppText.sans(
+          size: 10.2,
+          weight: FontWeight.w600,
+          color: c,
         ),
       ),
     );

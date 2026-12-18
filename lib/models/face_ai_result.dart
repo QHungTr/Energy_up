@@ -1,6 +1,41 @@
 import '../models/hawkins.dart';
 
-/// Result returned by the Beta AI Face Recognition camera scanner.
+/// A chronological segment inside the 5-second strict face expression scan
+/// (e.g., Early 0–1.7s, Mid 1.7–3.4s, Late 3.4–5.0s).
+class FaceTimelinePhase {
+  final String stageVi;
+  final String stageEn;
+  final String timeRange;
+  final String emotionVi;
+  final String emotionEn;
+  final String emoji;
+  final int score;
+
+  const FaceTimelinePhase({
+    required this.stageVi,
+    required this.stageEn,
+    required this.timeRange,
+    required this.emotionVi,
+    required this.emotionEn,
+    required this.emoji,
+    required this.score,
+  });
+
+  factory FaceTimelinePhase.fromMap(Map<dynamic, dynamic> raw) {
+    return FaceTimelinePhase(
+      stageVi: raw['stageVi']?.toString() ?? '',
+      stageEn: raw['stageEn']?.toString() ?? '',
+      timeRange: raw['timeRange']?.toString() ?? '',
+      emotionVi: raw['emotionVi']?.toString() ?? '',
+      emotionEn: raw['emotionEn']?.toString() ?? '',
+      emoji: raw['emoji']?.toString() ?? '😌',
+      score: (raw['score'] is num) ? (raw['score'] as num).round().clamp(20, 1000) : 250,
+    );
+  }
+}
+
+/// Result returned by the Beta AI Face Recognition camera scanner
+/// with strict 5-second full-timeline authenticity & anti-masking audit.
 class FaceAiScanResult {
   final String emotionKey;
   final String labelVi;
@@ -10,7 +45,22 @@ class FaceAiScanResult {
   final int confidence;
   final String summaryVi;
   final String summaryEn;
-  final String engine; // 'mediapipe' | 'local_vision' | 'preview'
+  final String engine; // e.g. 'faceapi_cnn+xception_fer+affectnet_mobilenet+mediapipe_facs_3d'
+
+  /// 0–100 score indicating how genuine and temporally consistent the 5s scan was.
+  final int authenticityScore;
+
+  /// 'authentic' | 'masked_shift' | 'forced_smile' | 'volatile_shift' | 'static_photo'
+  final String authenticityStatus;
+  final String authenticityBadgeVi;
+  final String authenticityBadgeEn;
+  final List<FaceTimelinePhase> timelinePhases;
+  final bool shiftDetected;
+  final bool forcedSmileDetected;
+  final int scanDurationSec;
+  final int sampleCount;
+  final int perclosPct;
+  final int duchennePct; // -1 when no smile was present
 
   const FaceAiScanResult({
     required this.emotionKey,
@@ -22,9 +72,27 @@ class FaceAiScanResult {
     required this.summaryVi,
     required this.summaryEn,
     this.engine = 'mediapipe',
+    this.authenticityScore = 88,
+    this.authenticityStatus = 'authentic',
+    this.authenticityBadgeVi = '',
+    this.authenticityBadgeEn = '',
+    this.timelinePhases = const [],
+    this.shiftDetected = false,
+    this.forcedSmileDetected = false,
+    this.scanDurationSec = 5,
+    this.sampleCount = 0,
+    this.perclosPct = 0,
+    this.duchennePct = -1,
   });
 
   bool get isHigh => score >= 200;
+
+  bool get hasAuthenticityWarning =>
+      authenticityStatus == 'masked_shift' ||
+      authenticityStatus == 'forced_smile' ||
+      authenticityStatus == 'volatile_shift' ||
+      shiftDetected ||
+      forcedSmileDetected;
 
   HawkinsLevel get level => getLevelForScore(score);
 

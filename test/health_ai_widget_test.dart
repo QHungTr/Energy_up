@@ -30,9 +30,11 @@ import 'package:angel/screens/today_screen.dart';
 import 'package:angel/services/api_service.dart';
 import 'package:angel/services/emotion_analyzer.dart';
 import 'package:angel/services/emotion_evaluator.dart';
+import 'package:angel/services/face_timeline_analyzer.dart';
 import 'package:angel/services/rag_service.dart';
 import 'package:angel/services/voice_service.dart';
 import 'package:angel/state/app_state.dart';
+import 'package:angel/widgets/face_ai_camera_dialog.dart';
 import 'package:angel/widgets/avatar_crop_dialog.dart';
 import 'package:angel/widgets/halo_profile_hover_card.dart';
 import 'package:angel/widgets/avatar_hover_menu.dart';
@@ -2866,7 +2868,10 @@ void main() {
 
     await tester.tap(find.text('Dùng trạng thái này'));
     await tester.pumpAndSettle();
-    expect(find.text('Cười rạng rỡ · Niềm vui · Mức Cao (540 · 88%)'), findsOneWidget);
+    expect(
+      find.text('Cười rạng rỡ chân thực · Niềm vui · Mức Cao (540 · Chân thực 94%)'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -3074,6 +3079,225 @@ void main() {
     await tester.pump(const Duration(milliseconds: 160));
     expect(find.text('— Mệt mỏi'), findsWidgets);
     expect(find.text('— Thờ ơ'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      '5s Strict Face AI catches tired->late-smile masking, non-Duchenne forced smiles, volatility, and renders 3-phase timeline UI',
+      (tester) async {
+    // 1. Scenario A: Tired 0–3.2s -> Sudden forced smile 3.3–5.0s ("ban đầu mệt cuối cùng cười")
+    final tiredThenForcedSmile = <FaceFrameObservation>[
+      for (var i = 0; i < 30; i++)
+        if (i * 170 < 3300)
+          FaceFrameObservation(
+            tMs: i * 170,
+            probs: const {
+              'fatigue': 0.68,
+              'sadness': 0.14,
+              'calm_neutral': 0.12,
+              'joy': 0.02,
+            },
+            ear: 0.20,
+            perclosHit: true,
+            au12Smile: 0.04,
+            au6Cheek: 0.02,
+            upperFatigue: 0.65,
+          )
+        else
+          FaceFrameObservation(
+            tMs: i * 170,
+            probs: const {
+              'joy': 0.58,
+              'warm_smile': 0.20,
+              'fatigue': 0.12,
+              'calm_neutral': 0.08,
+            },
+            ear: 0.215,
+            perclosHit: true,
+            au12Smile: 0.56,
+            au6Cheek: 0.06,
+            upperFatigue: 0.44,
+          ),
+    ];
+    final resMasked =
+        FaceTimelineAnalyzer.evaluate5sTimeline(tiredThenForcedSmile);
+    expect(resMasked.isHigh, isFalse);
+    expect(resMasked.score, lessThan(200));
+    expect(resMasked.emotionKey, 'Fatigue');
+    expect(resMasked.authenticityStatus, 'masked_shift');
+    expect(resMasked.shiftDetected, isTrue);
+    expect(resMasked.authenticityScore, lessThan(60));
+    expect(resMasked.timelinePhases.length, 3);
+    expect(resMasked.timelinePhases.first.emotionVi, 'Mệt mỏi');
+    expect(resMasked.timelinePhases.last.emotionVi, 'Cười gượng');
+
+    // 2. Scenario B: Tired 0–1.5s -> Even a polished Duchenne smile 1.6–5.0s MUST NOT become High Energy!
+    final tiredThenPolishedSmile = <FaceFrameObservation>[
+      for (var i = 0; i < 30; i++)
+        if (i * 170 < 1600)
+          FaceFrameObservation(
+            tMs: i * 170,
+            probs: const {
+              'fatigue': 0.72,
+              'sadness': 0.14,
+              'calm_neutral': 0.10,
+            },
+            ear: 0.205,
+            perclosHit: true,
+            upperFatigue: 0.62,
+          )
+        else
+          FaceFrameObservation(
+            tMs: i * 170,
+            probs: const {
+              'joy': 0.78,
+              'warm_smile': 0.14,
+              'calm_neutral': 0.06,
+            },
+            ear: 0.275,
+            perclosHit: false,
+            au12Smile: 0.62,
+            au6Cheek: 0.44,
+            upperFatigue: 0.05,
+          ),
+    ];
+    final resPolishedShift =
+        FaceTimelineAnalyzer.evaluate5sTimeline(tiredThenPolishedSmile);
+    expect(resPolishedShift.isHigh, isFalse);
+    expect(resPolishedShift.authenticityStatus, 'masked_shift');
+    expect(resPolishedShift.shiftDetected, isTrue);
+
+    // 3. Scenario C: Opening posed smile collapses into sadness/fatigue at end (mask collapse)
+    final smileCollapsedToSad = <FaceFrameObservation>[
+      for (var i = 0; i < 30; i++)
+        if (i * 170 < 1800)
+          FaceFrameObservation(
+            tMs: i * 170,
+            probs: const {'joy': 0.62, 'warm_smile': 0.22, 'calm_neutral': 0.10},
+            ear: 0.26,
+            au12Smile: 0.48,
+            au6Cheek: 0.28,
+          )
+        else
+          FaceFrameObservation(
+            tMs: i * 170,
+            probs: const {'sadness': 0.66, 'fatigue': 0.20, 'calm_neutral': 0.10},
+            ear: 0.21,
+            perclosHit: true,
+            upperDistress: 0.55,
+            upperFatigue: 0.45,
+          ),
+    ];
+    final resCollapsed =
+        FaceTimelineAnalyzer.evaluate5sTimeline(smileCollapsedToSad);
+    expect(resCollapsed.isHigh, isFalse);
+    expect(resCollapsed.authenticityStatus, 'masked_shift');
+
+    // 4. Scenario D: Mouth-only non-Duchenne forced smile throughout all 5s (AU12 high, AU6 near 0, tired eyes)
+    final forcedSmileAll5s = <FaceFrameObservation>[
+      for (var i = 0; i < 30; i++)
+        FaceFrameObservation(
+          tMs: i * 170,
+          probs: const {'joy': 0.50, 'warm_smile': 0.24, 'fatigue': 0.12, 'calm_neutral': 0.12},
+          ear: 0.215,
+          perclosHit: true,
+          au12Smile: 0.54,
+          au6Cheek: 0.04,
+          au4BrowDown: 0.24,
+          upperFatigue: 0.42,
+          upperDistress: 0.30,
+        ),
+    ];
+    final resForced =
+        FaceTimelineAnalyzer.evaluate5sTimeline(forcedSmileAll5s);
+    expect(resForced.authenticityStatus, 'forced_smile');
+    expect(resForced.forcedSmileDetected, isTrue);
+    expect(resForced.isHigh, isFalse);
+
+    // 5. Scenario E: Volatile expression switching across every second of 5s
+    final volatileFrames = <FaceFrameObservation>[
+      for (var i = 0; i < 30; i++)
+        FaceFrameObservation(
+          tMs: i * 170,
+          probs: (i ~/ 6) == 0
+              ? const {'sadness': 0.72, 'calm_neutral': 0.20}
+              : (i ~/ 6) == 1
+                  ? const {'joy': 0.75, 'calm_neutral': 0.18}
+                  : (i ~/ 6) == 2
+                      ? const {'anger': 0.70, 'calm_neutral': 0.20}
+                      : (i ~/ 6) == 3
+                          ? const {'joy': 0.76, 'calm_neutral': 0.16}
+                          : const {'calm_neutral': 0.75, 'sadness': 0.15},
+          ear: 0.25,
+          au12Smile: ((i ~/ 6) == 1 || (i ~/ 6) == 3) ? 0.55 : 0.05,
+          au6Cheek: ((i ~/ 6) == 1 || (i ~/ 6) == 3) ? 0.38 : 0.02,
+        ),
+    ];
+    final resVolatile = FaceTimelineAnalyzer.evaluate5sTimeline(volatileFrames);
+    expect(resVolatile.shiftDetected, isTrue);
+    expect(resVolatile.authenticityScore, lessThanOrEqualTo(62));
+
+    // 6. Scenario F: Genuine, steady Duchenne Joy across all 5 seconds
+    final genuineJoy = <FaceFrameObservation>[
+      for (var i = 0; i < 30; i++)
+        FaceFrameObservation(
+          tMs: i * 170,
+          probs: const {'joy': 0.78, 'warm_smile': 0.14, 'calm_neutral': 0.05},
+          ear: 0.285,
+          perclosHit: false,
+          au12Smile: 0.62,
+          au6Cheek: 0.45,
+          upperFatigue: 0.04,
+          upperDistress: 0.02,
+          modelAgreement: 0.94,
+        ),
+    ];
+    final resGenuine = FaceTimelineAnalyzer.evaluate5sTimeline(genuineJoy);
+    expect(resGenuine.isHigh, isTrue);
+    expect(resGenuine.emotionKey, 'Joy');
+    expect(resGenuine.score, 540);
+    expect(resGenuine.authenticityStatus, 'authentic');
+    expect(resGenuine.authenticityScore, greaterThanOrEqualTo(85));
+    expect(resGenuine.shiftDetected, isFalse);
+    expect(resGenuine.forcedSmileDetected, isFalse);
+
+    // 7. Widget UI test: dialog renders strict 5s timeline + masking warning cleanly
+    tester.view.physicalSize = const Size(900, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (ctx) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => showFaceAiRecognitionDialog(
+                  ctx,
+                  vi: true,
+                  s: viStrings,
+                ),
+                child: const Text('Open 5s Dialog'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open 5s Dialog'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Test: Mệt → Cười cuối'));
+    await tester.pump(const Duration(milliseconds: 220));
+
+    expect(find.text('Mức Thấp · 60'), findsOneWidget);
+    expect(find.text('DIỄN BIẾN BIỂU CẢM 5 GIÂY (ĐẦU → CUỐI)'), findsOneWidget);
+    expect(
+      find.text('Phát hiện đổi biểu cảm cuối · Che giấu năng lượng thấp'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Độ chân thực'), findsOneWidget);
+    expect(find.textContaining('Mí nặng (PERCLOS)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
