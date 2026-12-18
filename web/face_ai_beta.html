@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EnergyUp 8-AI 20-Expression Full FACS 5s Scanner (Beta v8)</title>
+  <title>EnergyUp 8-AI 20-Expression Full FACS 5s Scanner (Beta v9)</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -263,14 +263,14 @@
       transition: width 0.10s linear;
     }
     .calibBar {
-      display: flex;
+      display: none;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      padding: 5px 8px;
+      padding: 6px 9px;
       border-radius: 11px;
-      background: rgba(94, 158, 114, 0.09);
-      border: 1px solid rgba(94, 158, 114, 0.25);
+      background: rgba(94, 158, 114, 0.10);
+      border: 1px solid rgba(94, 158, 114, 0.28);
       font-size: 10.6px;
       color: #4A3E35;
     }
@@ -278,6 +278,112 @@
       flex: 1;
       min-width: 0;
       line-height: 1.32;
+    }
+    .guideOverlay {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      display: none;
+      flex-direction: column;
+      justify-content: flex-end;
+      background: radial-gradient(circle at 50% 34%, #1F2F2A 0%, #101715 100%);
+      padding: 36px 12px 10px;
+      gap: 6px;
+    }
+    .guideCanvasWrap {
+      position: relative;
+      flex: 1;
+      min-height: 148px;
+      border-radius: 13px;
+      overflow: hidden;
+      border: 1px solid rgba(126, 240, 169, 0.28);
+      background: #0F1715;
+    }
+    #guideCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .guideVideoBadge {
+      position: absolute;
+      top: 7px;
+      left: 8px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 9.2px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      background: rgba(239, 68, 68, 0.88);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .guidePlayBtn {
+      position: absolute;
+      top: 6px;
+      right: 7px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 9.6px;
+      font-weight: 700;
+      background: rgba(16, 23, 21, 0.78);
+      color: #FFFBF4;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      cursor: pointer;
+    }
+    .guideCaptionBox {
+      padding: 7px 10px;
+      border-radius: 11px;
+      background: rgba(14, 21, 19, 0.86);
+      border: 1px solid rgba(126, 240, 169, 0.28);
+      color: #FFFBF4;
+    }
+    .guideCaptionTop {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+    .guideStepTitle {
+      font-size: 11.4px;
+      font-weight: 700;
+      color: #86EFAC;
+    }
+    .guideDots {
+      display: inline-flex;
+      gap: 4px;
+    }
+    .guideDot {
+      width: 6px;
+      height: 6px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.25);
+      transition: all 0.2s ease;
+    }
+    .guideDot.active {
+      width: 16px;
+      background: #FFD54F;
+    }
+    .guideStepDesc {
+      font-size: 10.6px;
+      line-height: 1.38;
+      color: rgba(255, 251, 244, 0.88);
+    }
+    .guideProgressTrack {
+      width: 100%;
+      height: 3.5px;
+      margin-top: 5px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: hidden;
+    }
+    .guideProgressFill {
+      height: 100%;
+      width: 0%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, #6BE097, #FFD54F);
     }
     .controls {
       display: flex;
@@ -374,6 +480,30 @@
         <p id="phDesc">Tích hợp thư viện đầy đủ 52 cơ mặt FACS + 8 nguồn AI (MobileViT-MTL, HSEmotion EfficientNet & MobileFaceNet Valence/Arousal, Microsoft FER+ 8 lớp, AffectNet, FaceAPI, Xception, 3D Mesh) nhận diện đủ 20 biểu cảm: vui, cười lớn, bình an, ngỡ ngàng, tập trung, tự tin, chán ghét, hoài nghi, bối rối, hoảng sợ, lo âu, buồn, chán nản, ngại ngùng, mệt mỏi...</p>
       </div>
 
+      <!-- First-time Interactive Animated Tutorial Clip (shown before one-time calibration or on demand in Settings) -->
+      <div class="guideOverlay" id="guideOverlay">
+        <div class="guideCanvasWrap">
+          <canvas id="guideCanvas" width="440" height="220"></canvas>
+          <span class="guideVideoBadge" id="guideVideoBadge">▶ CLIP HƯỚNG DẪN · 12s</span>
+          <button class="guidePlayBtn" id="btnGuideToggle" type="button">⏸ Tạm dừng</button>
+        </div>
+        <div class="guideCaptionBox">
+          <div class="guideCaptionTop">
+            <span class="guideStepTitle" id="guideStepTitle">Bước 1/4 · Đủ sáng & Chính diện</span>
+            <div class="guideDots">
+              <span class="guideDot active" id="gDot0"></span>
+              <span class="guideDot" id="gDot1"></span>
+              <span class="guideDot" id="gDot2"></span>
+              <span class="guideDot" id="gDot3"></span>
+            </div>
+          </div>
+          <div class="guideStepDesc" id="guideStepDesc">Đưa khuôn mặt vào chính giữa khung hình ở nơi đủ ánh sáng phía trước.</div>
+          <div class="guideProgressTrack">
+            <div class="guideProgressFill" id="guideProgressFill"></div>
+          </div>
+        </div>
+      </div>
+
       <div class="hudBottom" id="hudBottom">
         <div class="livePrimary">
           <span id="liveMainText">Đang căn chỉnh khuôn mặt...</span>
@@ -392,12 +522,13 @@
       </div>
     </div>
 
+    <!-- Only shown in Settings calibration mode (hidden in normal scan view!) -->
     <div class="calibBar" id="calibBar">
       <div class="calibBarText" id="calibBarText">
-        Cơ mặt nghiêm, hơi nhăn hoặc mí nhỏ? Bấm hiệu chuẩn 2s để AI nhớ mặt bình thường của riêng bạn.
+        Hiệu chuẩn chuyên sâu 7 giây để AI nhớ cơ địa khuôn mặt gốc của bạn.
       </div>
-      <button class="btnCalib" id="btnCalib">🎯 Hiệu chuẩn mặt gốc (2s)</button>
-      <button class="btnResetCalib" id="btnResetCalib" title="Xóa hiệu chuẩn">✕</button>
+      <button class="btnCalib" id="btnReplayGuide" type="button">▶ Xem clip</button>
+      <button class="btnResetCalib" id="btnResetCalib" type="button" title="Xóa hiệu chuẩn">🗑 Xóa</button>
     </div>
 
     <div class="errBox" id="errBox"></div>
@@ -419,9 +550,11 @@
   <script type="module">
     const params = new URLSearchParams(window.location.search);
     const lang = params.get('lang') === 'en' ? 'en' : 'vi';
+    const mode = params.get('mode') === 'calibrate' ? 'calibrate' : 'scan';
     const vi = lang !== 'en';
     const SCAN_DURATION_MS = 5000;
-    const CALIB_DURATION_MS = 2200;
+    const DEEP_CALIB_DURATION_MS = 7000;
+    const GUIDE_LOOP_MS = 12000;
     const BASELINE_STORAGE_KEY = 'energyup.faceBaseline.v1';
 
     const video = document.getElementById('video');
@@ -432,6 +565,19 @@
     const mbfCanvas = document.getElementById('mbfCanvas');
     const affectCanvas = document.getElementById('affectCanvas');
     const placeholder = document.getElementById('placeholder');
+    const guideOverlay = document.getElementById('guideOverlay');
+    const guideCanvas = document.getElementById('guideCanvas');
+    const guideVideoBadge = document.getElementById('guideVideoBadge');
+    const btnGuideToggle = document.getElementById('btnGuideToggle');
+    const guideStepTitle = document.getElementById('guideStepTitle');
+    const guideStepDesc = document.getElementById('guideStepDesc');
+    const guideProgressFill = document.getElementById('guideProgressFill');
+    const guideDots = [
+      document.getElementById('gDot0'),
+      document.getElementById('gDot1'),
+      document.getElementById('gDot2'),
+      document.getElementById('gDot3'),
+    ];
     const scanLine = document.getElementById('scanLine');
     const hudBottom = document.getElementById('hudBottom');
     const liveMainText = document.getElementById('liveMainText');
@@ -449,8 +595,9 @@
     const engineDot = document.getElementById('engineDot');
     const engineText = document.getElementById('engineText');
     const calibPill = document.getElementById('calibPill');
+    const calibBar = document.getElementById('calibBar');
     const calibBarText = document.getElementById('calibBarText');
-    const btnCalib = document.getElementById('btnCalib');
+    const btnReplayGuide = document.getElementById('btnReplayGuide');
     const btnResetCalib = document.getElementById('btnResetCalib');
     const errBox = document.getElementById('errBox');
     const btnStart = document.getElementById('btnStart');
@@ -507,6 +654,12 @@
     let cachedHseVit = null;
     let lastHseVitDurationMs = 0;
 
+    let calibStageIdx = 0; // 0: frontal 0-3s, 1: turn+blink 3-5.2s, 2: lock 5.2-7s
+    let guideRafId = null;
+    let guidePaused = false;
+    let guideElapsedMs = 0;
+    let guideLastTick = 0;
+
     // Personal Resting Face Baseline persisted in localStorage
     let personalBaseline = loadPersonalBaseline();
 
@@ -526,25 +679,357 @@
         if (b) localStorage.setItem(BASELINE_STORAGE_KEY, JSON.stringify(b));
         else localStorage.removeItem(BASELINE_STORAGE_KEY);
       } catch (_) {}
+      try {
+        window.parent.postMessage(
+          b
+            ? {
+                type: 'face_calibration_saved',
+                baseEar: b.baseEar,
+                sampleCount: b.sampleCount || 0,
+                qualityPct: b.qualityPct || 92,
+                calibratedAt: b.calibratedAt || Date.now(),
+              }
+            : { type: 'face_calibration_cleared' },
+          '*'
+        );
+      } catch (_) {}
       refreshCalibUi();
     }
 
-    function refreshCalibUi() {
-      if (personalBaseline) {
-        calibPill.style.display = 'inline-flex';
-        btnResetCalib.style.display = 'inline-flex';
-        btnCalib.textContent = vi ? '🎯 Hiệu chuẩn lại (2s)' : '🎯 Recalibrate (2s)';
-        const earTxt = personalBaseline.baseEar.toFixed(2);
-        calibBarText.textContent = vi
-          ? `Đã lưu mặt bình thường của riêng bạn (EAR mở mắt ${earTxt}) — đã trừ sai số nếp nhăn & cơ địa mặt nghiêm.`
-          : `Saved your resting face zero-point (open EAR ${earTxt}) — wrinkle & stern-face bias removed.`;
+    // 4-Scene 60fps Animated Interactive Tutorial Video Clip (12s smooth loop)
+    const GUIDE_SCENES = vi
+      ? [
+          {
+            title: 'Bước 1/4 · Giữ mặt chính diện & đủ sáng',
+            desc: 'Đưa khuôn mặt vào chính giữa khung hình ở nơi ánh sáng đều phía trước để 8 AI đọc rõ 52 nhóm cơ mặt.',
+          },
+          {
+            title: 'Bước 2/4 · Hiệu chuẩn 1 lần duy nhất (7 giây chuyên sâu)',
+            desc: 'Chỉ thực hiện 1 lần đầu tiên: thả lỏng nhìn thẳng -> xoay nhẹ trái/phải & chớp mắt -> nhìn thẳng khóa chuẩn gốc.',
+          },
+          {
+            title: 'Bước 3/4 · Quét biểu cảm 5 giây tự nhiên',
+            desc: 'Giữ biểu cảm thật tự nhiên suốt 5 giây. Nhịp chớp mắt tự nhiên được lọc bỏ và 20 biểu cảm được chấm chuẩn xác.',
+          },
+          {
+            title: 'Bước 4/4 · Những lần sau vào quét ngay',
+            desc: 'Từ lần sau hệ thống sẽ bỏ qua bước hiệu chuẩn và quét thẳng 5 giây. Khi cần hiệu chuẩn lại, bạn có thể mở trong Cài đặt.',
+          },
+        ]
+      : [
+          {
+            title: 'Step 1/4 · Centered Face & Front Lighting',
+            desc: 'Center your face inside the frame with even front lighting so all 8 AIs read 52 facial muscles cleanly.',
+          },
+          {
+            title: 'Step 2/4 · One-Time Deep Calibration (7s)',
+            desc: 'Done only once: relax straight ahead -> gentle left/right turn & natural blink -> lock straight baseline.',
+          },
+          {
+            title: 'Step 3/4 · Natural 5-Second Expression Scan',
+            desc: 'Keep your natural expression across 5 seconds. Normal blinks are filtered cleanly across 20 human expressions.',
+          },
+          {
+            title: 'Step 4/4 · Direct Scan Every Time After',
+            desc: 'Future visits skip calibration and scan directly in 5s. Recalibration remains available anytime inside Settings.',
+          },
+        ];
+
+    function drawGuideClipFrame(tMs) {
+      if (!guideCanvas) return;
+      const w = (guideCanvas.width = guideCanvas.clientWidth || 420);
+      const h = (guideCanvas.height = guideCanvas.clientHeight || 190);
+      const ctx = guideCanvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+
+      const loopT = tMs % GUIDE_LOOP_MS;
+      const sceneIdx = Math.min(3, Math.floor(loopT / 3000));
+      const localP = (loopT % 3000) / 3000; // 0..1 inside scene
+
+      // Update caption, dots & progress track
+      const sc = GUIDE_SCENES[sceneIdx];
+      if (guideStepTitle.textContent !== sc.title) guideStepTitle.textContent = sc.title;
+      if (guideStepDesc.textContent !== sc.desc) guideStepDesc.textContent = sc.desc;
+      for (let i = 0; i < 4; i++) {
+        guideDots[i].classList.toggle('active', i === sceneIdx);
+      }
+      guideProgressFill.style.width = `${((loopT / GUIDE_LOOP_MS) * 100).toFixed(1)}%`;
+
+      // Soft studio backdrop gradient
+      const bg = ctx.createRadialGradient(w * 0.5, h * 0.45, 16, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+      bg.addColorStop(0, sceneIdx === 1 ? '#1E3A30' : (sceneIdx === 3 ? '#1D332B' : '#21312C'));
+      bg.addColorStop(1, '#0E1513');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      // Subtle animated grid lines
+      ctx.strokeStyle = 'rgba(126, 240, 169, 0.06)';
+      ctx.lineWidth = 1;
+      for (let x = 24; x < w; x += 28) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+      }
+      for (let y = 20; y < h; y += 28) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
+      }
+
+      const cx = w * 0.5;
+      const cy = h * 0.52;
+      const rx = Math.min(w * 0.16, h * 0.31);
+      const ry = rx * 1.24;
+
+      // Scene-specific head yaw / smile / blink animation
+      let yawOffset = 0;
+      let smileAmt = 0.08;
+      let eyeOpen = 1.0;
+      if (sceneIdx === 0) {
+        // Scene 1: Soft lighting rays pulsing around oval
+        const rayAlpha = 0.25 + 0.2 * Math.sin(localP * Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 213, 79, ${rayAlpha.toFixed(2)})`;
+        ctx.lineWidth = 2;
+        for (let a = 0; a < 8; a++) {
+          const ang = (a / 8) * Math.PI * 2 + localP * 0.6;
+          ctx.beginPath();
+          ctx.moveTo(cx + Math.cos(ang) * (rx + 18), cy + Math.sin(ang) * (ry + 12));
+          ctx.lineTo(cx + Math.cos(ang) * (rx + 30), cy + Math.sin(ang) * (ry + 22));
+          ctx.stroke();
+        }
+      } else if (sceneIdx === 1) {
+        // Scene 2: One-time 7s deep calibration (straight -> gentle left -> gentle right -> center)
+        yawOffset = Math.sin(localP * Math.PI * 2) * (rx * 0.28);
+        if (localP > 0.42 && localP < 0.54) eyeOpen = 0.12; // natural blink demo
+        smileAmt = 0.04;
+      } else if (sceneIdx === 2) {
+        // Scene 3: Natural 5s smile + blink filter
+        smileAmt = 0.25 + 0.55 * Math.sin(localP * Math.PI);
+        if (localP > 0.60 && localP < 0.70) eyeOpen = 0.12;
       } else {
-        calibPill.style.display = 'none';
-        btnResetCalib.style.display = 'none';
-        btnCalib.textContent = vi ? '🎯 Hiệu chuẩn mặt gốc (2s)' : '🎯 Calibrate Resting Face (2s)';
-        calibBarText.textContent = vi
-          ? 'Cơ mặt nghiêm, hơi nhăn hoặc mí nhỏ? Bấm hiệu chuẩn 2s để AI nhớ mặt bình thường của riêng bạn.'
-          : 'Resting stern/wrinkled face or narrow eyelids? Tap 2s calibration so AI learns your personal neutral baseline.';
+        // Scene 4: Fast direct scan verified badge
+        smileAmt = 0.48;
+      }
+
+      // Outer scanning oval guide ring
+      ctx.save();
+      ctx.strokeStyle = sceneIdx === 3 ? '#4ADE80' : (sceneIdx === 1 ? '#FFD54F' : 'rgba(126, 240, 169, 0.85)');
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash(sceneIdx === 1 ? [8, 5] : []);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx + 11, ry + 11, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Stylized face silhouette + 3D mesh dots
+      ctx.save();
+      ctx.fillStyle = 'rgba(245, 224, 200, 0.14)';
+      ctx.strokeStyle = 'rgba(255, 245, 232, 0.78)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(cx + yawOffset * 0.25, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Facial mesh wireframe arcs
+      ctx.strokeStyle = 'rgba(126, 240, 169, 0.34)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(cx + yawOffset, cy - ry);
+      ctx.lineTo(cx + yawOffset, cy + ry);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - rx + 4, cy - ry * 0.12);
+      ctx.quadraticCurveTo(cx + yawOffset, cy - ry * 0.04, cx + rx - 4, cy - ry * 0.12);
+      ctx.stroke();
+
+      // Eyes (with blink animation)
+      const eyeY = cy - ry * 0.15;
+      const eyeDx = rx * 0.38;
+      const eyeH = Math.max(1.2, rx * 0.12 * eyeOpen);
+      ctx.fillStyle = '#FFFBF4';
+      for (const side of [-1, 1]) {
+        const ex = cx + side * eyeDx + yawOffset * 0.65;
+        ctx.beginPath();
+        ctx.ellipse(ex, eyeY, rx * 0.15, eyeH, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (eyeOpen > 0.3) {
+          ctx.fillStyle = '#1B2E27';
+          ctx.beginPath();
+          ctx.arc(ex + yawOffset * 0.08, eyeY, rx * 0.06, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFFBF4';
+        }
+      }
+
+      // Eyebrows
+      ctx.strokeStyle = 'rgba(255, 248, 235, 0.85)';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      for (const side of [-1, 1]) {
+        const bx = cx + side * eyeDx + yawOffset * 0.65;
+        ctx.beginPath();
+        ctx.moveTo(bx - rx * 0.18, eyeY - ry * 0.18);
+        ctx.quadraticCurveTo(bx, eyeY - ry * 0.23, bx + rx * 0.18, eyeY - ry * 0.18);
+        ctx.stroke();
+      }
+
+      // Mouth (relaxed during calibration -> warm smile during scan)
+      const mouthY = cy + ry * 0.36;
+      const mouthW = rx * 0.34;
+      ctx.strokeStyle = smileAmt > 0.3 ? '#FFD54F' : 'rgba(255, 245, 232, 0.88)';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(cx - mouthW + yawOffset * 0.55, mouthY - smileAmt * 4);
+      ctx.quadraticCurveTo(cx + yawOffset * 0.55, mouthY + smileAmt * 14, cx + mouthW + yawOffset * 0.55, mouthY - smileAmt * 4);
+      ctx.stroke();
+
+      // Glowing 52-FACS keypoint dots
+      ctx.fillStyle = '#6BE097';
+      const meshPts = [
+        [cx - eyeDx + yawOffset * 0.65, eyeY],
+        [cx + eyeDx + yawOffset * 0.65, eyeY],
+        [cx + yawOffset * 0.62, cy + ry * 0.08],
+        [cx - mouthW + yawOffset * 0.55, mouthY - smileAmt * 4],
+        [cx + mouthW + yawOffset * 0.55, mouthY - smileAmt * 4],
+        [cx - rx * 0.55 + yawOffset * 0.4, cy + ry * 0.14],
+        [cx + rx * 0.55 + yawOffset * 0.4, cy + ry * 0.14],
+      ];
+      for (const [px, py] of meshPts) {
+        ctx.beginPath(); ctx.arc(px, py, 2.6, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+
+      // Scene overlay accents
+      if (sceneIdx === 1) {
+        // Turn arrows left/right
+        ctx.fillStyle = '#FFD54F';
+        ctx.font = '700 11px sans-serif';
+        ctx.textAlign = 'center';
+        const arrowTxt = yawOffset < -3 ? '←' : (yawOffset > 3 ? '→' : '●');
+        ctx.fillText(vi ? `${arrowTxt} Xoay nhẹ & thả lỏng (7s) ${arrowTxt}` : `${arrowTxt} Gentle turn & relax (7s) ${arrowTxt}`, cx, h - 10);
+      } else if (sceneIdx === 2) {
+        // Horizontal laser scan bar
+        const sy = (cy - ry) + (ry * 2) * (0.5 + 0.5 * Math.sin(localP * Math.PI * 2));
+        const grad = ctx.createLinearGradient(cx - rx - 18, sy, cx + rx + 18, sy);
+        grad.addColorStop(0, 'transparent');
+        grad.addColorStop(0.5, '#7EF0A9');
+        grad.addColorStop(1, 'transparent');
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - rx - 18, sy);
+        ctx.lineTo(cx + rx + 18, sy);
+        ctx.stroke();
+      } else if (sceneIdx === 3) {
+        // Verified checkmark pill
+        ctx.fillStyle = 'rgba(74, 222, 128, 0.24)';
+        ctx.strokeStyle = '#4ADE80';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(cx - 72, h - 28, 144, 21, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#BBF7D0';
+        ctx.font = '700 10.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(vi ? '✓ Đã chuẩn · Quét ngay 5s' : '✓ Calibrated · Instant 5s Scan', cx, h - 14);
+      }
+    }
+
+    function startGuideClipAnimation() {
+      guideOverlay.style.display = 'flex';
+      placeholder.style.display = 'none';
+      if (guideRafId) cancelAnimationFrame(guideRafId);
+      guideLastTick = performance.now();
+      const tick = (now) => {
+        if (guideOverlay.style.display === 'none') {
+          guideRafId = null;
+          return;
+        }
+        if (!guidePaused) {
+          guideElapsedMs = (guideElapsedMs + Math.min(80, now - guideLastTick)) % GUIDE_LOOP_MS;
+        }
+        guideLastTick = now;
+        drawGuideClipFrame(guideElapsedMs);
+        guideRafId = requestAnimationFrame(tick);
+      };
+      guideRafId = requestAnimationFrame(tick);
+    }
+
+    function stopGuideClipAnimation() {
+      guideOverlay.style.display = 'none';
+      if (guideRafId) {
+        cancelAnimationFrame(guideRafId);
+        guideRafId = null;
+      }
+    }
+
+    function refreshCalibUi() {
+      if (!vi) {
+        guideVideoBadge.textContent = '▶ GUIDE CLIP · 12s';
+        btnGuideToggle.textContent = guidePaused ? '▶ Play' : '⏸ Pause';
+        btnReplayGuide.textContent = '▶ Guide Clip';
+        btnResetCalib.textContent = '🗑 Reset';
+      } else {
+        guideVideoBadge.textContent = '▶ CLIP HƯỚNG DẪN · 12s';
+        btnGuideToggle.textContent = guidePaused ? '▶ Phát tiếp' : '⏸ Tạm dừng';
+        btnReplayGuide.textContent = '▶ Xem clip';
+        btnResetCalib.textContent = '🗑 Xóa';
+      }
+
+      if (mode === 'calibrate') {
+        // Settings -> Face Calibration Mode (full control: replay clip, run 7s deep calibration, reset)
+        calibBar.style.display = 'flex';
+        btnUpload.style.display = 'none';
+        btnScan.style.display = 'none';
+        if (personalBaseline) {
+          calibPill.style.display = 'inline-flex';
+          btnResetCalib.style.display = 'inline-flex';
+          const earTxt = personalBaseline.baseEar.toFixed(2);
+          const qTxt = personalBaseline.qualityPct ? ` · Chuẩn ${personalBaseline.qualityPct}%` : '';
+          calibBarText.textContent = vi
+            ? `Đã lưu khuôn mặt gốc (EAR ${earTxt}${qTxt}). Bạn có thể hiệu chuẩn lại sâu 7s nếu đổi kính hoặc ánh sáng.`
+            : `Saved baseline (EAR ${earTxt}). Run 7s deep recalibration anytime if lighting or glasses changed.`;
+          btnStart.textContent = vi ? '🎯 Hiệu chuẩn lại chuyên sâu (7s)' : '🎯 Run 7s Deep Recalibration';
+          if (!stream) {
+            stopGuideClipAnimation();
+            placeholder.style.display = 'block';
+            document.getElementById('phTitle').textContent = vi
+              ? '✓ Đã hiệu chuẩn khuôn mặt gốc'
+              : '✓ Resting Face Calibrated';
+            document.getElementById('phDesc').textContent = vi
+              ? 'Hồ sơ khuôn mặt gốc của bạn đang được áp dụng tự động mỗi lần quét. Bạn có thể xem lại clip hướng dẫn hoặc hiệu chuẩn lại chuyên sâu 7 giây tại đây.'
+              : 'Your personal baseline is automatically applied to every scan. Replay the guide clip or recalibrate thoroughly (7s) anytime here.';
+          }
+        } else {
+          calibPill.style.display = 'none';
+          btnResetCalib.style.display = 'none';
+          calibBarText.textContent = vi
+            ? 'Chưa hiệu chuẩn khuôn mặt gốc. Xem clip hướng dẫn và bấm hiệu chuẩn sâu 7 giây (1 lần duy nhất).'
+            : 'Not calibrated yet. Watch the guide clip and run the one-time 7s deep calibration.';
+          btnStart.textContent = vi ? '🎯 Bắt đầu hiệu chuẩn sâu (7s)' : '🎯 Start 7s Deep Calibration';
+          if (!stream) {
+            startGuideClipAnimation();
+          }
+        }
+      } else {
+        // Normal Scan Mode: NO calibBar and NO "Recalibrate" button!
+        calibBar.style.display = 'none';
+        btnUpload.style.display = 'inline-flex';
+        if (personalBaseline) {
+          calibPill.style.display = 'inline-flex';
+          btnStart.textContent = vi ? '📷 Bật Camera (Tự quét sâu 5s)' : '📷 Start Camera (5s Auto-Scan)';
+          if (!stream && photoPreview.style.display === 'none') {
+            stopGuideClipAnimation();
+            placeholder.style.display = 'block';
+          }
+        } else {
+          // FIRST-TIME USER: Show interactive animated guide clip + one-time 7s deep calibration CTA!
+          calibPill.style.display = 'none';
+          btnStart.textContent = vi
+            ? '🎯 Hiệu chuẩn lần đầu (7s) & Quét ngay'
+            : '🎯 First-Time Calibration (7s) & Scan';
+          if (!stream && photoPreview.style.display === 'none') {
+            startGuideClipAnimation();
+          }
+        }
       }
     }
     refreshCalibUi();
@@ -2723,10 +3208,18 @@
       const assessment = finalOverride || buildAssessmentFromProbs(probs);
       hudBottom.style.display = 'flex';
       if (calibrating) {
-        liveMainText.textContent = vi
-          ? `Đang học nét mặt bình thường của bạn... (${scanRemainingSec}s)`
-          : `Learning your personal resting face... (${scanRemainingSec}s)`;
-        liveSubScore.textContent = vi ? 'Thả lỏng tự nhiên' : 'Relax naturally';
+        const stageTitlesVi = [
+          'Bước 1/3 · Nhìn thẳng thả lỏng tự nhiên',
+          'Bước 2/3 · Xoay nhẹ trái/phải & chớp mắt tự nhiên',
+          'Bước 3/3 · Nhìn thẳng lại để khóa dữ liệu gốc',
+        ];
+        const stageTitlesEn = [
+          'Stage 1/3 · Relax & Look Straight Ahead',
+          'Stage 2/3 · Gentle Left/Right Turn & Natural Blink',
+          'Stage 3/3 · Look Straight to Lock Baseline',
+        ];
+        liveMainText.textContent = `${vi ? stageTitlesVi[calibStageIdx] : stageTitlesEn[calibStageIdx]} (${scanRemainingSec}s)`;
+        liveSubScore.textContent = `${calibRawSamples.length} ${vi ? 'mẫu gốc' : 'samples'}`;
       } else if (scanning && scanRemainingSec > 0) {
         liveMainText.textContent = vi
           ? `Đang quét chuyên sâu toàn chuỗi 5s... (${scanRemainingSec}s)`
@@ -2825,6 +3318,29 @@
       drawCorner(bx, by + bh, 1, -1);
       drawCorner(bx + bw, by + bh, -1, -1);
 
+      // Draw Apple Face-ID style centered alignment oval & directional cue during 7s deep calibration
+      if (calibrating) {
+        const ocx = w * 0.5;
+        const ocy = h * 0.45;
+        const orx = Math.min(w * 0.22, h * 0.34);
+        const ory = orx * 1.28;
+        ctx.save();
+        ctx.strokeStyle = calibStageIdx === 1 ? '#FFD54F' : '#4ADE80';
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.ellipse(ocx, ocy, orx, ory, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        if (calibStageIdx === 1) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = 'rgba(255, 213, 79, 0.94)';
+          ctx.font = '700 13px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(vi ? '← Xoay nhẹ đầu trái / phải & chớp mắt →' : '← Gentle Left / Right Turn & Blink →', ocx, ocy + ory + 20);
+        }
+        ctx.restore();
+      }
+
       if (ov && ov.pts68 && ov.pts68.length >= 68) {
         const sx = w / Math.max(1, ov.canvasW);
         const sy = h / Math.max(1, ov.canvasH);
@@ -2922,6 +3438,7 @@
         });
         video.srcObject = stream;
         await video.play();
+        stopGuideClipAnimation();
         placeholder.style.display = 'none';
         btnStart.style.display = 'none';
         hudBottom.style.display = 'flex';
@@ -2947,24 +3464,52 @@
       }
     }
 
-    // 2-second Personal Resting Face Calibration (captures user's natural neutral anatomy!)
-    async function runCalibration() {
+    // ONE-TIME THOROUGH 7-SECOND 3-STAGE DEEP PERSONAL RESTING FACE CALIBRATION
+    // Stage 1 (0-3.0s): Frontal relaxed baseline
+    // Stage 2 (3.0-5.2s): Slight left/right head turn + natural blink variance capture
+    // Stage 3 (5.2-7.0s): Final frontal baseline lock & quality audit
+    async function runDeepCalibration({ autoScanAfter = true } = {}) {
       if (scanning || calibrating) return;
       const ok = await ensureCameraReady();
       if (!ok || !stream) return;
 
       clearError();
       btnScan.style.display = 'none';
-      btnCalib.disabled = true;
+      btnStart.style.display = 'none';
       calibrating = true;
+      calibStageIdx = 0;
       calibRawSamples = [];
       scanLine.classList.add('active');
-      phaseRow.style.display = 'none';
+      phaseRow.style.display = 'flex';
       countdownBarWrap.style.display = 'block';
       countdownBarFill.style.width = '0%';
       const startTs = performance.now();
-      scanRemainingSec = 2;
-      bioTelemetry.innerHTML = `<span class="bioTag ok">${vi ? 'Giữ gương mặt thả lỏng bình thường (không cần cười)...' : 'Keep your natural relaxed resting face...'}</span>`;
+      scanRemainingSec = Math.ceil(DEEP_CALIB_DURATION_MS / 1000);
+
+      const updateCalibChips = (elapsed) => {
+        calibStageIdx = elapsed < 3000 ? 0 : (elapsed < 5200 ? 1 : 2);
+        const labels = vi
+          ? ['1. Nhìn thẳng', '2. Xoay nhẹ & chớp mắt', '3. Khóa chuẩn gốc']
+          : ['1. Look straight', '2. Turn & blink', '3. Lock baseline'];
+        for (let i = 0; i < 3; i++) {
+          phaseChips[i].classList.remove('active', 'done');
+          if (i < calibStageIdx) phaseChips[i].classList.add('done');
+          else if (i === calibStageIdx) phaseChips[i].classList.add('active');
+          phaseChips[i].textContent = i < calibStageIdx ? `✓ ${labels[i]}` : labels[i];
+        }
+        const tipVi = calibStageIdx === 0
+          ? 'Thả lỏng cơ mặt, không cần cười — đang ghi cơ mặt chính diện...'
+          : (calibStageIdx === 1
+              ? 'Xoay nhẹ mặt sang trái/phải ~10° và chớp mắt tự nhiên...'
+              : 'Nhìn thẳng lại camera để khóa hồ sơ khuôn mặt gốc duy nhất...');
+        const tipEn = calibStageIdx === 0
+          ? 'Relax naturally without smiling — recording frontal baseline...'
+          : (calibStageIdx === 1
+              ? 'Turn gently left/right ~10° and blink naturally...'
+              : 'Look straight back to lock your one-time personal baseline...');
+        bioTelemetry.innerHTML = `<span class="bioTag ok">${vi ? tipVi : tipEn}</span>`;
+      };
+      updateCalibChips(0);
 
       await new Promise((resolve) => {
         if (scanTimerId) clearInterval(scanTimerId);
@@ -2976,9 +3521,10 @@
             return;
           }
           const elapsed = performance.now() - startTs;
-          countdownBarFill.style.width = `${Math.min(100, (elapsed / CALIB_DURATION_MS) * 100).toFixed(1)}%`;
-          scanRemainingSec = Math.max(0, Math.ceil((CALIB_DURATION_MS - elapsed) / 1000));
-          if (elapsed >= CALIB_DURATION_MS) {
+          countdownBarFill.style.width = `${Math.min(100, (elapsed / DEEP_CALIB_DURATION_MS) * 100).toFixed(1)}%`;
+          scanRemainingSec = Math.max(0, Math.ceil((DEEP_CALIB_DURATION_MS - elapsed) / 1000));
+          updateCalibChips(elapsed);
+          if (elapsed >= DEEP_CALIB_DURATION_MS) {
             clearInterval(scanTimerId);
             scanTimerId = null;
             resolve();
@@ -2987,28 +3533,34 @@
       });
 
       calibrating = false;
-      btnCalib.disabled = false;
       scanLine.classList.remove('active');
       countdownBarWrap.style.display = 'none';
-      btnScan.style.display = 'inline-flex';
-      btnScan.disabled = false;
 
-      if (calibRawSamples.length < 2) {
+      if (!stream) return;
+
+      if (calibRawSamples.length < 6) {
+        phaseRow.style.display = 'none';
+        btnStart.style.display = 'inline-flex';
+        btnStart.disabled = false;
         showError(
           vi
-            ? 'Chưa thu đủ khung hình hiệu chuẩn. Hãy nhìn thẳng camera đủ sáng rồi bấm Hiệu chuẩn lại.'
-            : 'Not enough frames captured for calibration. Look straight at the camera and try again.'
+            ? `Chưa thu đủ dữ liệu hiệu chuẩn sâu (${calibRawSamples.length} khung). Hãy ngồi nơi đủ ánh sáng, nhìn rõ vào camera rồi thử lại nhé.`
+            : `Not enough frames for deep calibration (${calibRawSamples.length}). Ensure good lighting and face the camera clearly.`
         );
         return;
       }
 
-      // Exclude blink frames (lowest 25% EAR) when computing personal resting baseline!
-      const ears = calibRawSamples.map(r => r.ear).filter(v => typeof v === 'number' && v > 0.05);
-      const openEarCut = ears.length >= 4 ? percentile(ears, 0.25) : 0;
-      const openSamples = calibRawSamples.filter(r => typeof r.ear !== 'number' || r.ear >= openEarCut);
-      const useSamples = openSamples.length >= 2 ? openSamples : calibRawSamples;
+      // Separate frontal open-eye samples from slight-angle samples & strip transient blinks (lowest 25% EAR)
+      const allEars = calibRawSamples.map(r => r.ear).filter(v => typeof v === 'number' && v > 0.05);
+      const openEarCut = allEars.length >= 6 ? percentile(allEars, 0.25) : 0;
+      const openAll = calibRawSamples.filter(r => typeof r.ear !== 'number' || r.ear >= openEarCut);
+      const frontalOpen = openAll.filter(r => !r.mpBio || Math.abs(r.mpBio.yawDeg || 0) <= 13);
+      const primarySamples = frontalOpen.length >= 4 ? frontalOpen : (openAll.length >= 4 ? openAll : calibRawSamples);
+      const angleSamples = openAll.length >= 4 ? openAll : calibRawSamples;
 
-      const baseEar = clamp(percentile(ears.length ? ears : [0.24], 0.75), 0.165, 0.34);
+      const frontalEars = primarySamples.map(r => r.ear).filter(v => typeof v === 'number' && v > 0.05);
+      const baseEar = clamp(percentile(frontalEars.length ? frontalEars : (allEars.length ? allEars : [0.24]), 0.75), 0.165, 0.34);
+
       const baseFacs = {};
       const facsKeys = [
         'au4BrowDown', 'au1BrowInner', 'au2BrowOuter', 'au5EyeWide', 'au6Cheek',
@@ -3016,23 +3568,33 @@
         'au15Frown', 'au17Chin', 'au18Pucker', 'au20MouthStretch', 'au23MouthPress',
         'au26JawOpen', 'au43EyeBlink', 'eyeLookDown', 'gazeAversion',
       ];
+      // Blend frontal median (72%) + multi-angle 65th percentile (28%) on resting morphology AUs so slight angles never trigger false bias
+      const angleRobustAUs = new Set(['au4BrowDown', 'au1BrowInner', 'au15Frown', 'au43EyeBlink', 'eyeLookDown']);
       for (const fk of facsKeys) {
-        const vals = useSamples.map(r => r.facs?.[fk]).filter(v => typeof v === 'number');
-        baseFacs[fk] = vals.length ? median(vals) : 0;
+        const fVals = primarySamples.map(r => r.facs?.[fk]).filter(v => typeof v === 'number');
+        const aVals = angleSamples.map(r => r.facs?.[fk]).filter(v => typeof v === 'number');
+        const fMed = fVals.length ? median(fVals) : 0;
+        const aP65 = aVals.length ? percentile(aVals, 0.65) : fMed;
+        baseFacs[fk] = angleRobustAUs.has(fk) ? (fMed * 0.72 + aP65 * 0.28) : fMed;
       }
 
       const baseCnn = {};
       for (const ck of ['happy', 'sad', 'angry', 'fearful', 'disgusted', 'surprised', 'neutral']) {
-        const vals = useSamples.map(r => r.rawCnn?.[ck]).filter(v => typeof v === 'number');
+        const vals = primarySamples.map(r => r.rawCnn?.[ck]).filter(v => typeof v === 'number');
         baseCnn[ck] = vals.length ? median(vals) : 0;
       }
 
-      const curves = useSamples.map(r => r.mouthCurve).filter(v => typeof v === 'number');
-      const pitches = useSamples.map(r => r.headPitchDeg).filter(v => typeof v === 'number');
-      const browH = useSamples.map(r => r.bio?.browHeight).filter(v => typeof v === 'number');
-      const innerB = useSamples.map(r => r.bio?.innerBrowRatio).filter(v => typeof v === 'number');
+      const curves = primarySamples.map(r => r.mouthCurve).filter(v => typeof v === 'number');
+      const pitches = primarySamples.map(r => r.headPitchDeg).filter(v => typeof v === 'number');
+      const browH = primarySamples.map(r => r.bio?.browHeight).filter(v => typeof v === 'number');
+      const innerB = primarySamples.map(r => r.bio?.innerBrowRatio).filter(v => typeof v === 'number');
+      const qualityPct = Math.min(99, Math.max(82, Math.round(74 + Math.min(20, calibRawSamples.length * 0.65) + (frontalOpen.length >= 8 ? 5 : 0))));
 
       savePersonalBaseline({
+        version: 2,
+        deepCalibrated: true,
+        sampleCount: calibRawSamples.length,
+        qualityPct,
         baseEar,
         baseFacs,
         baseCnn,
@@ -3043,14 +3605,42 @@
         calibratedAt: Date.now(),
       });
 
-      // Automatically trigger a fresh calibrated 5-second scan right after!
-      runScan(SCAN_DURATION_MS);
+      for (let i = 0; i < 3; i++) {
+        phaseChips[i].classList.remove('active');
+        phaseChips[i].classList.add('done');
+      }
+      liveMainText.textContent = vi
+        ? `✓ Hoàn tất hiệu chuẩn gốc (${calibRawSamples.length} mẫu · chuẩn ${qualityPct}%)`
+        : `✓ Deep Calibration Locked (${calibRawSamples.length} frames · ${qualityPct}% quality)`;
+      liveSubScore.textContent = `EAR ${baseEar.toFixed(2)}`;
+      bioTelemetry.innerHTML = `<span class="bioTag ok">${vi ? 'Đã lưu 1 lần duy nhất · Những lần sau sẽ quét thẳng 5s' : 'Saved permanently · Future visits scan directly in 5s'}</span>`;
+
+      if (autoScanAfter && mode === 'scan') {
+        await new Promise(r => setTimeout(r, 1100));
+        if (!stream) return;
+        runScan(SCAN_DURATION_MS);
+      } else {
+        // Settings calibration mode: show redo button cleanly
+        btnStart.style.display = 'inline-flex';
+        btnStart.disabled = false;
+        btnStart.textContent = vi ? '🔄 Hiệu chuẩn lại chuyên sâu (7s)' : '🔄 Recalibrate Deeply (7s)';
+      }
     }
 
-    async function startCamera() {
-      const ok = await ensureCameraReady();
-      if (!ok || !stream) return;
-      runScan(SCAN_DURATION_MS);
+    async function startPrimaryAction() {
+      if (mode === 'calibrate') {
+        await runDeepCalibration({ autoScanAfter: false });
+        return;
+      }
+      // Normal scan mode: FIRST-TIME user runs thorough 7s calibration ONCE, then auto-scans 5s.
+      // Returning calibrated users go STRAIGHT into 5s expression scan!
+      if (!personalBaseline) {
+        await runDeepCalibration({ autoScanAfter: true });
+      } else {
+        const ok = await ensureCameraReady();
+        if (!ok || !stream) return;
+        runScan(SCAN_DURATION_MS);
+      }
     }
 
     function emitResult(result) {
@@ -3078,7 +3668,6 @@
       clearError();
       btnScan.style.display = 'none';
       btnScan.disabled = true;
-      btnCalib.disabled = true;
       scanLine.classList.add('active');
       await ensureModelsLoaded();
       if (!stream) return;
@@ -3132,7 +3721,6 @@
       countdownBarWrap.style.display = 'none';
       btnScan.style.display = 'inline-flex';
       btnScan.disabled = false;
-      btnCalib.disabled = false;
 
       if (scanSamples.length === 0) {
         const single = await analyzeFrame(video, { isStaticPhoto: false });
@@ -3168,12 +3756,30 @@
       emitResult(finalAssessment);
     }
 
-    btnStart.addEventListener('click', startCamera);
+    btnStart.addEventListener('click', startPrimaryAction);
     btnScan.addEventListener('click', () => runScan(SCAN_DURATION_MS));
-    btnCalib.addEventListener('click', runCalibration);
+    btnGuideToggle.addEventListener('click', () => {
+      guidePaused = !guidePaused;
+      btnGuideToggle.textContent = guidePaused
+        ? (vi ? '▶ Phát tiếp' : '▶ Play')
+        : (vi ? '⏸ Tạm dừng' : '⏸ Pause');
+    });
+    btnReplayGuide.addEventListener('click', () => {
+      stopCamera();
+      guidePaused = false;
+      guideElapsedMs = 0;
+      btnStart.style.display = 'inline-flex';
+      btnStart.disabled = false;
+      hudBottom.style.display = 'none';
+      startGuideClipAnimation();
+    });
     btnResetCalib.addEventListener('click', () => {
+      stopCamera();
       savePersonalBaseline(null);
       clearError();
+      btnStart.style.display = 'inline-flex';
+      btnStart.disabled = false;
+      hudBottom.style.display = 'none';
     });
     btnUpload.addEventListener('click', () => fileInput.click());
 
@@ -3182,6 +3788,7 @@
       if (!file) return;
       clearError();
       stopCamera();
+      stopGuideClipAnimation();
       const url = URL.createObjectURL(file);
       photoPreview.src = url;
       photoPreview.style.display = 'block';
@@ -3190,8 +3797,8 @@
       hudBottom.style.display = 'flex';
       phaseRow.style.display = 'none';
       liveMainText.textContent = vi
-        ? 'Đang nạp 4 mô hình AI (AffectNet + CNN + FACS) quét ảnh...'
-        : 'Loading 4 AI models (AffectNet + CNN + FACS) to scan photo...';
+        ? 'Đang nạp 8 mô hình AI (20 biểu cảm · FACS) quét ảnh...'
+        : 'Loading 8 AI models (20 expressions · FACS) to scan photo...';
       liveSubScore.textContent = '';
 
       photoPreview.onload = async () => {

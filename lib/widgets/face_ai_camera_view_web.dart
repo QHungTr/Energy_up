@@ -7,16 +7,22 @@ import 'package:web/web.dart' as web;
 
 import '../models/face_ai_result.dart';
 
-/// Live Web Camera + 4-Model 5-Second Strict AI Face Recognition view embedded
+/// Live Web Camera + 8-AI 20-Expression 5-Second Strict AI Face Recognition view embedded
 /// via iframe (`web/face_ai_beta.html`) with explicit `camera` permission.
+/// Supports `mode = 'scan'` (first-time guide clip + one-time 7s calibration, then direct 5s scan)
+/// and `mode = 'calibrate'` (Settings recalibration & guide replay).
 class FaceAiCameraView extends StatefulWidget {
   final String lang;
+  final String mode;
   final ValueChanged<FaceAiScanResult> onResult;
+  final ValueChanged<bool>? onCalibrationChanged;
 
   const FaceAiCameraView({
     super.key,
     required this.lang,
+    this.mode = 'scan',
     required this.onResult,
+    this.onCalibrationChanged,
   });
 
   @override
@@ -35,10 +41,11 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
     _seq++;
     _viewType = 'energyup-face-ai-beta-$_seq';
     final langParam = widget.lang == 'en' ? 'en' : 'vi';
+    final modeParam = widget.mode == 'calibrate' ? 'calibrate' : 'scan';
 
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) {
       final el = web.HTMLIFrameElement()
-        ..src = './face_ai_beta.html?v=8&lang=$langParam'
+        ..src = './face_ai_beta.html?v=9&lang=$langParam&mode=$modeParam'
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%'
@@ -50,6 +57,14 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
 
     _msgSub = web.window.onMessage.listen((event) {
       final raw = event.data?.dartify();
+      if (raw is Map && raw['type']?.toString() == 'face_calibration_saved') {
+        widget.onCalibrationChanged?.call(true);
+        return;
+      }
+      if (raw is Map && raw['type']?.toString() == 'face_calibration_cleared') {
+        widget.onCalibrationChanged?.call(false);
+        return;
+      }
       if (raw is Map && raw['type']?.toString() == 'face_emotion_result') {
         final score = (raw['score'] is num) ? (raw['score'] as num).round() : 250;
         final conf =

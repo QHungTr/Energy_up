@@ -3540,6 +3540,57 @@ void main() {
     expect(find.text('7 NGÀY STREAK!'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'SettingsScreen houses Face AI Calibration dialog and persists calibrated state cleanly',
+      (tester) async {
+    SharedPreferences.setMockInitialValues(_mockMemberPrefs());
+    final state = AppState(
+      apiService: ApiService(
+        baseUrl: 'https://energyup-api.vercel.app',
+        client: _noopApiClient(),
+      ),
+    );
+    await state.load();
+    expect(state.faceCalibrated, isFalse);
+
+    await tester.binding.setSurfaceSize(const Size(900, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider.value(
+        value: state,
+        child: const MaterialApp(home: SettingsScreen()),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final calibRow = find.text('Hiệu chuẩn khuôn mặt (AI Face)');
+    await tester.scrollUntilVisible(calibRow, 200, scrollable: find.byType(Scrollable).first);
+    await tester.ensureVisible(calibRow);
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(calibRow, findsOneWidget);
+    expect(find.text('Chưa hiệu chuẩn'), findsOneWidget);
+
+    await tester.tap(calibRow);
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Hiệu chuẩn chuyên sâu (7s)'), findsOneWidget);
+    await tester.tap(find.text('Hiệu chuẩn chuyên sâu (7s)'));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(state.faceCalibrated, isTrue);
+    expect(find.textContaining('Đã lưu hồ sơ khuôn mặt gốc thành công'), findsOneWidget);
+
+    // Reset calibration from Settings dialog
+    await tester.tap(find.text('Xóa hiệu chuẩn'));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(state.faceCalibrated, isFalse);
+
+    await tester.tap(find.text('Đóng'));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.takeException(), isNull);
+  });
 }
 
 Map<String, Object> _mockMemberPrefs() => {

@@ -7,12 +7,16 @@ import '../theme/app_theme.dart';
 /// Non-web / test fallback view for Beta AI Face Recognition camera scanner.
 class FaceAiCameraView extends StatefulWidget {
   final String lang;
+  final String mode;
   final ValueChanged<FaceAiScanResult> onResult;
+  final ValueChanged<bool>? onCalibrationChanged;
 
   const FaceAiCameraView({
     super.key,
     required this.lang,
+    this.mode = 'scan',
     required this.onResult,
+    this.onCalibrationChanged,
   });
 
   @override
@@ -63,6 +67,75 @@ class _FaceAiCameraViewState extends State<FaceAiCameraView> {
   @override
   Widget build(BuildContext context) {
     final vi = widget.lang != 'en';
+    final isCalibMode = widget.mode == 'calibrate';
+    if (isCalibMode) {
+      return Container(
+        constraints: const BoxConstraints(minHeight: 230),
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF2B3431), Color(0xFF1E2321)],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.teal.withOpacity(0.45)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.face_retouching_natural_rounded,
+                size: 38, color: Color(0xFF8DE4AC)),
+            const SizedBox(height: 8),
+            Text(
+              vi
+                  ? 'Hiệu chuẩn khuôn mặt gốc chuyên sâu (7 giây · 3 giai đoạn)'
+                  : 'Deep Resting Face Calibration (7s · 3 Stages)',
+              textAlign: TextAlign.center,
+              style: AppText.sans(
+                  size: 12.5, weight: FontWeight.w700, color: Colors.white),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.teal,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => widget.onCalibrationChanged?.call(true),
+                  icon: const Icon(Icons.check_circle_outline_rounded, size: 16),
+                  label: Text(
+                    vi ? 'Hiệu chuẩn chuyên sâu (7s)' : 'Run 7s Calibration',
+                    style: AppText.sans(
+                        size: 12, weight: FontWeight.w700, color: Colors.white),
+                  ),
+                ),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFFFAB91),
+                    side: const BorderSide(color: Color(0xFFFFAB91)),
+                  ),
+                  onPressed: () => widget.onCalibrationChanged?.call(false),
+                  child: Text(
+                    vi ? 'Xóa hiệu chuẩn' : 'Reset calibration',
+                    style: AppText.sans(
+                        size: 11.5,
+                        weight: FontWeight.w700,
+                        color: const Color(0xFFFFAB91)),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
     return Container(
       constraints: const BoxConstraints(minHeight: 230),
       width: double.infinity,

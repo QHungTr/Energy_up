@@ -6,6 +6,7 @@ import '../i18n/strings.dart';
 import '../models/hawkins.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/face_ai_camera_dialog.dart';
 import '../widgets/paper_background.dart';
 import 'close_the_day.dart';
 
@@ -401,6 +402,20 @@ class SettingsScreen extends StatelessWidget {
                     color: AppColors.lavender,
                     value: app.showAuraFrame,
                     onChanged: (v) => app.setShowAuraFrame(v),
+                  ),
+                  _SettingsRow(
+                    Icons.face_retouching_natural_rounded,
+                    vi
+                        ? 'Hiệu chuẩn khuôn mặt (AI Face)'
+                        : 'Face AI Calibration',
+                    app.faceCalibrated
+                        ? (vi ? 'Đã hiệu chuẩn' : 'Calibrated')
+                        : (vi ? 'Chưa hiệu chuẩn' : 'Not set'),
+                    AppColors.teal,
+                    onTap: () => showFaceAiCalibrationDialog(
+                      context,
+                      vi: vi,
+                    ),
                   ),
                 ],
               ),

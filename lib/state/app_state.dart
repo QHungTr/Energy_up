@@ -53,6 +53,7 @@ class AppState extends ChangeNotifier {
   static const _kRememberIdentifier = 'angel.rememberIdentifier';
   static const _kRememberPassword = 'angel.rememberPassword';
   static const _kRememberPhone = 'angel.rememberPhone';
+  static const _kFaceCalibrated = 'angel.faceCalibrated';
 
   SharedPreferences? _prefs;
   late final ApiService _api;
@@ -84,6 +85,7 @@ class AppState extends ChangeNotifier {
   String _rememberedIdentifier = '';
   String _rememberedPassword = '';
   String _rememberedPhone = '';
+  bool _faceCalibrated = false;
   final List<AppNotificationItem> _notifications = [];
   AppNotificationItem? _activeBannerNotification;
   final Set<String> _notifiedLowFriendKeys = {};
@@ -141,6 +143,7 @@ class AppState extends ChangeNotifier {
   bool get autoSpeakEnabled => _autoSpeakEnabled;
   bool get hapticsEnabled => _hapticsEnabled;
   bool get showAuraFrame => _showAuraFrame;
+  bool get faceCalibrated => _faceCalibrated;
   bool get isAdmin => isAuthenticated && (_user?.isAdmin ?? false);
   AdminOverview? get adminOverview => _adminOverview;
   bool get adminLoading => _adminLoading;
@@ -347,6 +350,7 @@ class AppState extends ChangeNotifier {
     _friendLowEnergyAlertsEnabled =
         prefs.getBool(_kFriendLowEnergyAlertsEnabled) ?? true;
     _textScale = (prefs.getDouble(_kTextScale) ?? 1.0).clamp(0.85, 1.30);
+    _faceCalibrated = prefs.getBool(_kFaceCalibrated) ?? false;
     _lastGreetingSlotKey = prefs.getString(_kLastGreetingSlotKey) ?? '';
     _rememberMe = prefs.getBool(_kRememberMe) ?? false;
     _rememberedMethod = prefs.getString(_kRememberMethod) ?? 'email';
@@ -1108,6 +1112,13 @@ class AppState extends ChangeNotifier {
   Future<void> setShowAuraFrame(bool enabled) async {
     _showAuraFrame = enabled;
     await _prefs?.setBool(_kShowAuraFrame, enabled);
+    notifyListeners();
+  }
+
+  Future<void> setFaceCalibrated(bool calibrated) async {
+    if (_faceCalibrated == calibrated) return;
+    _faceCalibrated = calibrated;
+    await _prefs?.setBool(_kFaceCalibrated, calibrated);
     notifyListeners();
   }
 

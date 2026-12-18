@@ -1,9 +1,24 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../i18n/strings.dart';
 import '../models/face_ai_result.dart';
+import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'face_ai_camera_view.dart';
+
+/// Opens the Settings Face AI Calibration dialog (guide clip replay, 7s deep
+/// resting face calibration, and reset).
+Future<void> showFaceAiCalibrationDialog(
+  BuildContext context, {
+  required bool vi,
+}) {
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    builder: (_) => _FaceAiCalibrationDialog(vi: vi),
+  );
+}
 
 /// Opens the experimental AI Face Recognition (Beta) 5-second strict camera modal
 /// and returns the evaluated [FaceAiScanResult] when the user applies it.
@@ -135,11 +150,17 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
 
-              // Live Camera + 4-Model 5s Strict AI Scanner View
+              // Live Camera + 8-AI 20-Expression 5s Strict AI Scanner View
               ClipRRect(
                 borderRadius: BorderRadius.circular(16),
                 child: FaceAiCameraView(
                   lang: vi ? 'vi' : 'en',
+                  mode: 'scan',
+                  onCalibrationChanged: (done) {
+                    try {
+                      context.read<AppState>().setFaceCalibrated(done);
+                    } catch (_) {}
+                  },
                   onResult: (scan) {
                     if (!mounted) return;
                     setState(() => _result = scan);
@@ -593,6 +614,146 @@ class _FaceAiRecognitionDialogState extends State<_FaceAiRecognitionDialog> {
           size: 10.2,
           weight: FontWeight.w600,
           color: c,
+        ),
+      ),
+    );
+  }
+}
+
+class _FaceAiCalibrationDialog extends StatefulWidget {
+  final bool vi;
+  const _FaceAiCalibrationDialog({required this.vi});
+
+  @override
+  State<_FaceAiCalibrationDialog> createState() =>
+      _FaceAiCalibrationDialogState();
+}
+
+class _FaceAiCalibrationDialogState extends State<_FaceAiCalibrationDialog> {
+  String? _statusMsg;
+
+  @override
+  Widget build(BuildContext context) {
+    final vi = widget.vi;
+    return Dialog(
+      backgroundColor: AppColors.paper,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 540),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.teal.withOpacity(0.14),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.center_focus_strong_rounded,
+                      size: 20,
+                      color: AppColors.teal,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          vi
+                              ? 'Hiệu chuẩn khuôn mặt (AI Face)'
+                              : 'Face AI Calibration',
+                          style: AppText.serif(
+                            size: 17.5,
+                            weight: FontWeight.w700,
+                            color: AppColors.text,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          vi
+                              ? 'Hiệu chuẩn sâu 7 giây (nhìn thẳng · xoay nhẹ & chớp mắt · khóa chuẩn) để loại bỏ sai số cơ địa.'
+                              : 'Deep 7-second baseline calibration (frontal · slight turn & blink · lock) to eliminate resting-face bias.',
+                          style: AppText.sans(
+                              size: 11.4, color: AppColors.muted),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded,
+                        size: 20, color: AppColors.muted),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: FaceAiCameraView(
+                  lang: vi ? 'vi' : 'en',
+                  mode: 'calibrate',
+                  onResult: (_) {},
+                  onCalibrationChanged: (done) {
+                    try {
+                      context.read<AppState>().setFaceCalibrated(done);
+                    } catch (_) {}
+                    if (!mounted) return;
+                    setState(() {
+                      _statusMsg = done
+                          ? (vi
+                              ? '✓ Đã lưu hồ sơ khuôn mặt gốc thành công! Từ giờ quét mặt sẽ đi thẳng vào quét 5s.'
+                              : '✓ Resting face baseline saved! Future scans go directly to 5s expression scan.')
+                          : (vi
+                              ? 'Đã xóa dữ liệu hiệu chuẩn cũ. Lần quét mặt tiếp theo sẽ hiện lại clip hướng dẫn & hiệu chuẩn 1 lần.'
+                              : 'Calibration cleared. Next face scan will show the onboarding clip & one-time calibration.');
+                    });
+                  },
+                ),
+              ),
+              if (_statusMsg != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: AppColors.teal.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.teal.withOpacity(0.35)),
+                  ),
+                  child: Text(
+                    _statusMsg!,
+                    style: AppText.sans(
+                      size: 11.8,
+                      weight: FontWeight.w600,
+                      color: AppColors.teal,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.muted,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(
+                  vi ? 'Đóng' : 'Close',
+                  style: AppText.sans(size: 13, weight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
