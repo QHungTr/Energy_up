@@ -27,6 +27,12 @@ backend/.env
 # Deployment local state
 .netlify/
 
+# Apple signing secrets (never commit)
+*.p12
+*.mobileprovision
+*.p8
+p12-password.txt
+
 # Python RAG + Neural TTS Backend
 rag_backend/__pycache__/
 rag_backend/**/__pycache__/
