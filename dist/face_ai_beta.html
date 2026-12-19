@@ -632,7 +632,20 @@
     let mpVision = null;
     let mpVideoLandmarker = null; // 3D Mesh #8: MediaPipe 478-Mesh + ALL 52 FACS + Gaze + 3D Head Pose
     let mpImageLandmarker = null;
+    let mpDelegateUsed = 'GPU';
+    let lastMpTs = -1;
     let modelsInitPromise = null;
+
+    // Device capability profile to prevent OOM / WebGL2 context crashes on mobile & low-RAM browsers
+    const _ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/.test(_ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isMobileDevice = isIOS || /Android|Mobile|Silk|Kindle|BlackBerry|Opera Mini|IEMobile/i.test(_ua) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+    const isSafari = /^((?!chrome|android).)*safari/i.test(_ua);
+    const deviceMemGb = Number(navigator.deviceMemory || 0);
+    const isLowMemDevice = isMobileDevice || isIOS || (deviceMemGb > 0 && deviceMemGb <= 4);
+    const canLoadHeavyOnnx = !isMobileDevice && !isSafari && (deviceMemGb === 0 || deviceMemGb >= 6);
+    const canLoadViTOnnx = !isMobileDevice && !isSafari && deviceMemGb >= 8;
+    const yieldMain = (ms = 120) => new Promise(r => setTimeout(r, ms));
 
     let stream = null;
     let rafId = null;
@@ -737,8 +750,12 @@
 
     function drawGuideClipFrame(tMs) {
       if (!guideCanvas) return;
-      const w = (guideCanvas.width = guideCanvas.clientWidth || 420);
-      const h = (guideCanvas.height = guideCanvas.clientHeight || 190);
+      const targetGw = Math.max(240, Math.round(guideCanvas.clientWidth || 420));
+      const targetGh = Math.max(140, Math.round(guideCanvas.clientHeight || 190));
+      if (guideCanvas.width !== targetGw) guideCanvas.width = targetGw;
+      if (guideCanvas.height !== targetGh) guideCanvas.height = targetGh;
+      const w = guideCanvas.width;
+      const h = guideCanvas.height;
       const ctx = guideCanvas.getContext('2d');
       ctx.clearRect(0, 0, w, h);
 
@@ -1384,6 +1401,13 @@
         stream = null;
       }
       video.srcObject = null;
+      latestOverlay = null;
+      emaProbs = null;
+      cachedAffectNet = null;
+      cachedHseEnet = null;
+      cachedHseVit = null;
+      lastMpTs = -1;
+      inferBusy = false;
     }
 
     function updateEngineBadge() {
@@ -1403,10 +1427,11 @@
       if (xceptionModel) { active.push('Xception'); count += 1; }
       if (mpVideoLandmarker || mpImageLandmarker) { active.push('FACS-52'); count += 1; }
       engineDot.classList.remove('loading');
+      const modeTag = isLowMemDevice ? (vi ? ' · Mượt' : ' · Lite') : '';
       if (count >= 2) {
-        engineText.textContent = `${count} AI · 20 cảm xúc (${active.join('+')})`;
+        engineText.textContent = `${count} AI · 20 cảm xúc (${active.join('+')})${modeTag}`;
       } else if (count === 1) {
-        engineText.textContent = active[0];
+        engineText.textContent = `${active[0]}${modeTag}`;
       } else {
         engineText.textContent = 'Local Vision (Beta)';
       }
@@ -1429,39 +1454,86 @@
         const MP_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
         const MP_TASK = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
-        const loadTfModels = (async () => {
+        // Phase 1 (Core, crash-safe on ALL phones & laptops): FaceAPI + MediaPipe FACS-52
+        const loadFaceApiCore = (async () => {
           try {
             faceapi = await import(FACEAPI_JS);
             if (faceapi.tf && faceapi.tf.ready) {
+              // Avoid exhausting WebGL2 contexts on mobile Safari/Android inside Flutter CanvasKit iframe
+              if (isLowMemDevice && faceapi.tf.setBackend) {
+                try {
+                  await faceapi.tf.setBackend('webgl');
+                } catch (_) {
+                  try { await faceapi.tf.setBackend('cpu'); } catch (__) {}
+                }
+              }
               await faceapi.tf.ready();
             }
-            await Promise.all([
-              faceapi.nets.tinyFaceDetector.loadFromUri(FACEAPI_MODELS),
-              faceapi.nets.faceLandmark68Net.loadFromUri(FACEAPI_MODELS),
-              faceapi.nets.faceExpressionNet.loadFromUri(FACEAPI_MODELS),
-            ]);
+            await faceapi.nets.tinyFaceDetector.loadFromUri(FACEAPI_MODELS);
+            await faceapi.nets.faceLandmark68Net.loadFromUri(FACEAPI_MODELS);
+            await faceapi.nets.faceExpressionNet.loadFromUri(FACEAPI_MODELS);
             faceApiReady = true;
             updateEngineBadge();
-
-            await Promise.allSettled([
-              faceapi.nets.ssdMobilenetv1.loadFromUri(FACEAPI_MODELS).then(() => { ssdReady = true; }),
-              faceapi.tf.loadGraphModel(XCEPTION_URL).then((m) => {
-                xceptionModel = m;
-                updateEngineBadge();
-              }),
-              faceapi.tf.loadGraphModel(AFFECTNET_URL).then((m) => {
-                affectNetModel = m;
-                updateEngineBadge();
-              }),
-            ]);
           } catch (e) {
-            console.warn('FaceAPI/TF load fallback:', e);
+            console.warn('FaceAPI core load fallback:', e);
           }
         })();
 
-        // ONNX Runtime Web WASM: 4 SOTA Facial Expression Models (HSEmotion MBF/EffNet/MobileViT MTL + Microsoft FER+ 8-class!)
-        const loadHseOnnxModels = (async () => {
+        const loadMediaPipeCore = (async () => {
           try {
+            mpVision = await import(MP_JS);
+            const fileset = await mpVision.FilesetResolver.forVisionTasks(MP_WASM);
+            // On mobile / low-RAM (Flutter CanvasKit + TF.js already hold WebGL2 contexts), prefer CPU to prevent GPU process crash!
+            const preferredDelegate = isLowMemDevice ? 'CPU' : 'GPU';
+            try {
+              mpVideoLandmarker = await mpVision.FaceLandmarker.createFromOptions(fileset, {
+                baseOptions: { modelAssetPath: MP_TASK, delegate: preferredDelegate },
+                outputFaceBlendshapes: true,
+                outputFacialTransformationMatrixes: true,
+                runningMode: 'VIDEO',
+                numFaces: 1,
+              });
+              mpDelegateUsed = preferredDelegate;
+            } catch (gpuErr) {
+              console.warn('MediaPipe GPU delegate failed, falling back to CPU:', gpuErr);
+              mpVideoLandmarker = await mpVision.FaceLandmarker.createFromOptions(fileset, {
+                baseOptions: { modelAssetPath: MP_TASK, delegate: 'CPU' },
+                outputFaceBlendshapes: true,
+                outputFacialTransformationMatrixes: true,
+                runningMode: 'VIDEO',
+                numFaces: 1,
+              });
+              mpDelegateUsed = 'CPU';
+            }
+            updateEngineBadge();
+          } catch (e) {
+            console.warn('MediaPipe load fallback:', e);
+          }
+        })();
+
+        // Wait briefly for lightweight core so camera UI feels instant & never freezes
+        await Promise.race([
+          Promise.allSettled([loadFaceApiCore, loadMediaPipeCore]),
+          yieldMain(7500),
+        ]);
+        updateEngineBadge();
+
+        // Phase 2 (Sequential low-memory background load — NEVER instantiate 4 ONNX sessions in parallel!)
+        (async () => {
+          await Promise.allSettled([loadFaceApiCore, loadMediaPipeCore]);
+
+          // Lightweight TF.js Xception (~2MB)
+          if (faceapi && faceapi.tf) {
+            await yieldMain(180);
+            try {
+              xceptionModel = await faceapi.tf.loadGraphModel(XCEPTION_URL);
+              updateEngineBadge();
+            } catch (e) { console.warn('Xception skip:', e); }
+          }
+
+          // ONNX Runtime Web WASM (single-threaded, graphOptimizationLevel='basic' to prevent RAM spike!)
+          try {
+            await yieldMain(220);
             const ortMod = await import(ORT_JS);
             ort = ortMod.InferenceSession ? ortMod : ortMod.default;
             if (ort && ort.env && ort.env.wasm) {
@@ -1469,53 +1541,57 @@
               ort.env.wasm.numThreads = 1;
               ort.env.wasm.proxy = false;
             }
-            const sessOpts = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
-            await Promise.allSettled([
-              ort.InferenceSession.create(HSE_MBF_URL, sessOpts).then((s) => {
-                hseMbfSession = s;
+            const sessOpts = { executionProviders: ['wasm'], graphOptimizationLevel: 'basic' };
+
+            // Core SOTA AffectNet Valence/Arousal (7.87MB — runs cleanly even on modest laptops & modern phones)
+            try {
+              hseMbfSession = await ort.InferenceSession.create(HSE_MBF_URL, sessOpts);
+              updateEngineBadge();
+            } catch (e) { console.warn('HSE-MBF skip:', e); }
+
+            // Heavy desktop-only enhancers — loaded SEQUENTIALLY one at a time, skipped on mobile/low-RAM to prevent OOM crash!
+            if (canLoadHeavyOnnx) {
+              await yieldMain(350);
+              try {
+                if (faceapi && faceapi.tf) {
+                  affectNetModel = await faceapi.tf.loadGraphModel(AFFECTNET_URL);
+                  updateEngineBadge();
+                }
+              } catch (e) { console.warn('AffectNet skip:', e); }
+
+              await yieldMain(350);
+              try {
+                if (faceapi && faceapi.nets) {
+                  await faceapi.nets.ssdMobilenetv1.loadFromUri(FACEAPI_MODELS);
+                  ssdReady = true;
+                }
+              } catch (e) { console.warn('SSD skip:', e); }
+
+              await yieldMain(450);
+              try {
+                hseEnetSession = await ort.InferenceSession.create(HSE_ENET_URL, sessOpts);
                 updateEngineBadge();
-              }),
-              ort.InferenceSession.create(HSE_ENET_URL, sessOpts).then((s) => {
-                hseEnetSession = s;
+              } catch (e) { console.warn('HSE-EffNet skip:', e); }
+
+              await yieldMain(450);
+              try {
+                ferPlusSession = await ort.InferenceSession.create(FERPLUS_URL, sessOpts);
                 updateEngineBadge();
-              }),
-              ort.InferenceSession.create(FERPLUS_URL, sessOpts).then((s) => {
-                ferPlusSession = s;
+              } catch (e) { console.warn('FER+ skip:', e); }
+            }
+
+            // 37.6MB Vision Transformer: ONLY on high-RAM desktop (>= 8GB RAM) so it never crashes tabs!
+            if (canLoadViTOnnx) {
+              await yieldMain(550);
+              try {
+                hseVitSession = await ort.InferenceSession.create(HSE_VIT_URL, sessOpts);
                 updateEngineBadge();
-              }),
-              ort.InferenceSession.create(HSE_VIT_URL, sessOpts).then((s) => {
-                hseVitSession = s;
-                updateEngineBadge();
-              }),
-            ]);
+              } catch (e) { console.warn('MobileViT skip:', e); }
+            }
           } catch (e) {
-            console.warn('ONNX multi-model load fallback:', e);
+            console.warn('ONNX safe fallback:', e);
           }
         })();
-
-        const loadMediaPipe = (async () => {
-          try {
-            mpVision = await import(MP_JS);
-            const fileset = await mpVision.FilesetResolver.forVisionTasks(MP_WASM);
-            mpVideoLandmarker = await mpVision.FaceLandmarker.createFromOptions(fileset, {
-              baseOptions: { modelAssetPath: MP_TASK, delegate: 'GPU' },
-              outputFaceBlendshapes: true,
-              outputFacialTransformationMatrixes: true,
-              runningMode: 'VIDEO',
-              numFaces: 1,
-            });
-            updateEngineBadge();
-          } catch (e) {
-            console.warn('MediaPipe load fallback:', e);
-          }
-        })();
-
-        // Don't block camera startup longer than 9s — heavier ONNX/TF models finish seamlessly in background!
-        await Promise.race([
-          Promise.allSettled([loadTfModels, loadMediaPipe, loadHseOnnxModels]),
-          new Promise(r => setTimeout(r, 9500)),
-        ]);
-        updateEngineBadge();
       })();
       return modelsInitPromise;
     }
@@ -1682,9 +1758,23 @@
       };
     }
 
+    // Helper: safely dispose ONNX input/output tensors to prevent per-frame WASM heap leaks
+    function disposeOrtOutputs(out) {
+      if (!out) return;
+      try {
+        for (const k of Object.keys(out)) {
+          if (out[k] && typeof out[k].dispose === 'function') {
+            try { out[k].dispose(); } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
+
     // ONNX AI #4: HSEmotion MobileFaceNet MTL (112x112 RGB, mean=0.5 std=0.5, ultra-fast WASM)
     async function inferHseMbfOnBox(canvasEl, box) {
       if (!hseMbfSession || !ort || !box) return null;
+      let tensor = null;
+      let out = null;
       try {
         const ctx = mbfCanvas.getContext('2d', { willReadFrequently: true });
         const pad = Math.min(box.width, box.height) * 0.10;
@@ -1692,6 +1782,7 @@
         const sy = Math.max(0, box.y - pad);
         const sw = Math.min(canvasEl.width - sx, box.width + pad * 2);
         const sh = Math.min(canvasEl.height - sy, box.height + pad * 2);
+        if (sw < 8 || sh < 8) return null;
         ctx.drawImage(canvasEl, sx, sy, sw, sh, 0, 0, 112, 112);
 
         const pixels = ctx.getImageData(0, 0, 112, 112).data;
@@ -1702,14 +1793,17 @@
           chw[j + plane]     = (pixels[i + 1] / 255.0 - 0.5) / 0.5;
           chw[j + 2 * plane] = (pixels[i + 2] / 255.0 - 0.5) / 0.5;
         }
-        const tensor = new ort.Tensor('float32', chw, [1, 3, 112, 112]);
+        tensor = new ort.Tensor('float32', chw, [1, 3, 112, 112]);
         const feeds = {};
         feeds[hseMbfSession.inputNames[0]] = tensor;
-        const out = await hseMbfSession.run(feeds);
+        out = await hseMbfSession.run(feeds);
         const outTensor = out[hseMbfSession.outputNames[0]];
-        return decodeHseMtlOutput(outTensor.data);
+        return outTensor ? decodeHseMtlOutput(Array.from(outTensor.data)) : null;
       } catch (_) {
         return null;
+      } finally {
+        disposeOrtOutputs(out);
+        if (tensor && typeof tensor.dispose === 'function') try { tensor.dispose(); } catch (_) {}
       }
     }
 
@@ -1717,6 +1811,8 @@
     async function inferHseEnetOnBox(canvasEl, box) {
       if (!hseEnetSession || !ort || !box) return null;
       const t0 = performance.now();
+      let tensor = null;
+      let out = null;
       try {
         const actx = affectCanvas.getContext('2d', { willReadFrequently: true });
         const pad = Math.min(box.width, box.height) * 0.10;
@@ -1724,6 +1820,7 @@
         const sy = Math.max(0, box.y - pad);
         const sw = Math.min(canvasEl.width - sx, box.width + pad * 2);
         const sh = Math.min(canvasEl.height - sy, box.height + pad * 2);
+        if (sw < 8 || sh < 8) return null;
         actx.drawImage(canvasEl, sx, sy, sw, sh, 0, 0, 224, 224);
 
         const pixels = actx.getImageData(0, 0, 224, 224).data;
@@ -1734,15 +1831,18 @@
           chw[j + plane]     = (pixels[i + 1] / 255.0 - 0.456) / 0.224;
           chw[j + 2 * plane] = (pixels[i + 2] / 255.0 - 0.406) / 0.225;
         }
-        const tensor = new ort.Tensor('float32', chw, [1, 3, 224, 224]);
+        tensor = new ort.Tensor('float32', chw, [1, 3, 224, 224]);
         const feeds = {};
         feeds[hseEnetSession.inputNames[0]] = tensor;
-        const out = await hseEnetSession.run(feeds);
+        out = await hseEnetSession.run(feeds);
         lastHseEnetDurationMs = performance.now() - t0;
         const outTensor = out[hseEnetSession.outputNames[0]];
-        return decodeHseMtlOutput(outTensor.data);
+        return outTensor ? decodeHseMtlOutput(Array.from(outTensor.data)) : null;
       } catch (_) {
         return null;
+      } finally {
+        disposeOrtOutputs(out);
+        if (tensor && typeof tensor.dispose === 'function') try { tensor.dispose(); } catch (_) {}
       }
     }
 
@@ -1750,6 +1850,8 @@
     // Exact FERPlus label order: [0:neutral, 1:happiness, 2:surprise, 3:sadness, 4:anger, 5:disgust, 6:fear, 7:contempt]
     async function inferFerPlusOnBox(canvasEl, box) {
       if (!ferPlusSession || !ort || !box) return null;
+      let tensor = null;
+      let out = null;
       try {
         const cctx = cropCanvas.getContext('2d', { willReadFrequently: true });
         const pad = Math.min(box.width, box.height) * 0.08;
@@ -1757,6 +1859,7 @@
         const sy = Math.max(0, box.y - pad);
         const sw = Math.min(canvasEl.width - sx, box.width + pad * 2);
         const sh = Math.min(canvasEl.height - sy, box.height + pad * 2);
+        if (sw < 8 || sh < 8) return null;
         cctx.drawImage(canvasEl, sx, sy, sw, sh, 0, 0, 64, 64);
 
         const pixels = cctx.getImageData(0, 0, 64, 64).data;
@@ -1764,11 +1867,12 @@
         for (let i = 0, j = 0; i < pixels.length; i += 4, j++) {
           gray255[j] = 0.2989 * pixels[i] + 0.5870 * pixels[i + 1] + 0.1140 * pixels[i + 2];
         }
-        const tensor = new ort.Tensor('float32', gray255, [1, 1, 64, 64]);
+        tensor = new ort.Tensor('float32', gray255, [1, 1, 64, 64]);
         const feeds = {};
         feeds[ferPlusSession.inputNames[0]] = tensor;
-        const out = await ferPlusSession.run(feeds);
-        const logits = out[ferPlusSession.outputNames[0]].data;
+        out = await ferPlusSession.run(feeds);
+        const rawOut = out[ferPlusSession.outputNames[0]];
+        const logits = rawOut ? Array.from(rawOut.data) : null;
         if (!logits || logits.length < 8) return null;
         const p = softmax8(logits);
         return {
@@ -1783,6 +1887,9 @@
         };
       } catch (_) {
         return null;
+      } finally {
+        disposeOrtOutputs(out);
+        if (tensor && typeof tensor.dispose === 'function') try { tensor.dispose(); } catch (_) {}
       }
     }
 
@@ -1790,6 +1897,8 @@
     async function inferHseVitOnBox(canvasEl, box) {
       if (!hseVitSession || !ort || !box) return null;
       const t0 = performance.now();
+      let tensor = null;
+      let out = null;
       try {
         const actx = affectCanvas.getContext('2d', { willReadFrequently: true });
         const pad = Math.min(box.width, box.height) * 0.10;
@@ -1797,6 +1906,7 @@
         const sy = Math.max(0, box.y - pad);
         const sw = Math.min(canvasEl.width - sx, box.width + pad * 2);
         const sh = Math.min(canvasEl.height - sy, box.height + pad * 2);
+        if (sw < 8 || sh < 8) return null;
         actx.drawImage(canvasEl, sx, sy, sw, sh, 0, 0, 224, 224);
 
         const pixels = actx.getImageData(0, 0, 224, 224).data;
@@ -1807,14 +1917,18 @@
           chw[j + plane]     = (pixels[i + 1] / 255.0 - 0.456) / 0.224;
           chw[j + 2 * plane] = (pixels[i + 2] / 255.0 - 0.406) / 0.225;
         }
-        const tensor = new ort.Tensor('float32', chw, [1, 3, 224, 224]);
+        tensor = new ort.Tensor('float32', chw, [1, 3, 224, 224]);
         const feeds = {};
         feeds[hseVitSession.inputNames[0]] = tensor;
-        const out = await hseVitSession.run(feeds);
+        out = await hseVitSession.run(feeds);
         lastHseVitDurationMs = performance.now() - t0;
-        return decodeHseMtlOutput(out[hseVitSession.outputNames[0]].data);
+        const outTensor = out[hseVitSession.outputNames[0]];
+        return outTensor ? decodeHseMtlOutput(Array.from(outTensor.data)) : null;
       } catch (_) {
         return null;
+      } finally {
+        disposeOrtOutputs(out);
+        if (tensor && typeof tensor.dispose === 'function') try { tensor.dispose(); } catch (_) {}
       }
     }
 
@@ -3115,7 +3229,10 @@
       let mpBio = null;
       try {
         if (!isStaticPhoto && mpVideoLandmarker && sourceEl === video) {
-          const res = mpVideoLandmarker.detectForVideo(video, performance.now());
+          // MediaPipe VIDEO mode requires strictly monotonically increasing integer timestamps
+          const mpTs = Math.max(lastMpTs + 1, Math.round(performance.now()));
+          lastMpTs = mpTs;
+          const res = mpVideoLandmarker.detectForVideo(video, mpTs);
           if (res.faceLandmarks && res.faceLandmarks.length > 0) {
             mpPts = res.faceLandmarks[0];
             facs = extractFacsSignals(res.faceBlendshapes?.[0]?.categories);
@@ -3130,7 +3247,7 @@
               baseOptions: {
                 modelAssetPath:
                   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
-                delegate: 'GPU',
+                delegate: isLowMemDevice ? 'CPU' : mpDelegateUsed,
               },
               outputFaceBlendshapes: true,
               outputFacialTransformationMatrixes: true,
@@ -3152,34 +3269,49 @@
         box = boxFromMpLandmarks(mpPts, prepCanvas.width, prepCanvas.height);
       }
 
-      // Run all secondary CNN + 4 ONNX SOTA Multi-Task / FER+ verifiers on the cropped face in parallel!
+      // Run secondary CNN + ONNX verifiers SEQUENTIALLY to prevent shared-canvas race conditions,
+      // WASM single-thread heap contention, and mobile tab OOM crashes!
       if (box) {
         try {
-          const runAffectNow = isStaticPhoto || !cachedAffectNet || lastAffectNetDurationMs < 65 || (frameCounter % 2 === 1);
-          const runHseEnetNow = isStaticPhoto || !cachedHseEnet || lastHseEnetDurationMs < 85 || (frameCounter % 2 === 0);
-          const runHseVitNow = isStaticPhoto || !cachedHseVit || lastHseVitDurationMs < 110 || (frameCounter % 3 === 1);
-          const [xcRes, afRes, mbfRes, enetRes, ferRes, vitRes] = await Promise.all([
-            xceptionModel ? inferXceptionOnBox(prepCanvas, box) : Promise.resolve(null),
-            (affectNetModel && runAffectNow) ? inferAffectNetOnBox(prepCanvas, box) : Promise.resolve(cachedAffectNet),
-            hseMbfSession ? inferHseMbfOnBox(prepCanvas, box) : Promise.resolve(null),
-            (hseEnetSession && runHseEnetNow) ? inferHseEnetOnBox(prepCanvas, box) : Promise.resolve(cachedHseEnet),
-            ferPlusSession ? inferFerPlusOnBox(prepCanvas, box) : Promise.resolve(null),
-            (hseVitSession && runHseVitNow) ? inferHseVitOnBox(prepCanvas, box) : Promise.resolve(cachedHseVit),
-          ]);
-          cnn2 = xcRes;
-          if (afRes) {
-            cnn3 = afRes;
-            if (!isStaticPhoto) cachedAffectNet = afRes;
+          const runAffectNow = isStaticPhoto || !cachedAffectNet || (lastAffectNetDurationMs < 65 && frameCounter % 2 === 1);
+          const runHseEnetNow = isStaticPhoto || !cachedHseEnet || (lastHseEnetDurationMs < 95 && frameCounter % 2 === 0);
+          const runHseVitNow = isStaticPhoto || !cachedHseVit || (lastHseVitDurationMs < 130 && frameCounter % 3 === 1);
+
+          if (xceptionModel) {
+            cnn2 = await inferXceptionOnBox(prepCanvas, box);
           }
-          if (mbfRes) hseMbf = mbfRes;
-          if (enetRes) {
-            hseEnet = enetRes;
-            if (!isStaticPhoto) cachedHseEnet = enetRes;
+          if (hseMbfSession) {
+            hseMbf = await inferHseMbfOnBox(prepCanvas, box);
           }
-          if (ferRes) ferPlus = ferRes;
-          if (vitRes) {
-            hseVit = vitRes;
-            if (!isStaticPhoto) cachedHseVit = vitRes;
+          if (affectNetModel && runAffectNow) {
+            const afRes = await inferAffectNetOnBox(prepCanvas, box);
+            if (afRes) {
+              cnn3 = afRes;
+              if (!isStaticPhoto) cachedAffectNet = afRes;
+            }
+          } else if (cachedAffectNet) {
+            cnn3 = cachedAffectNet;
+          }
+          if (ferPlusSession && (isStaticPhoto || frameCounter % 2 === 1 || !cachedAffectNet)) {
+            ferPlus = await inferFerPlusOnBox(prepCanvas, box);
+          }
+          if (hseEnetSession && runHseEnetNow) {
+            const enetRes = await inferHseEnetOnBox(prepCanvas, box);
+            if (enetRes) {
+              hseEnet = enetRes;
+              if (!isStaticPhoto) cachedHseEnet = enetRes;
+            }
+          } else if (cachedHseEnet) {
+            hseEnet = cachedHseEnet;
+          }
+          if (hseVitSession && runHseVitNow) {
+            const vitRes = await inferHseVitOnBox(prepCanvas, box);
+            if (vitRes) {
+              hseVit = vitRes;
+              if (!isStaticPhoto) cachedHseVit = vitRes;
+            }
+          } else if (cachedHseVit) {
+            hseVit = cachedHseVit;
           }
         } catch (_) {}
       }
@@ -3412,7 +3544,10 @@
       }
 
       const now = performance.now();
-      const interval = (scanning || calibrating) ? 88 : 180;
+      // Safe adaptive cadence: ~7 FPS on desktop (~35 frames/5s), ~4.8 FPS on mobile (~24 frames/5s) to prevent overheating/OOM
+      const interval = isLowMemDevice
+        ? ((scanning || calibrating) ? 200 : 320)
+        : ((scanning || calibrating) ? 135 : 230);
       if (!inferBusy && now - lastInferTs >= interval) {
         inferBusy = true;
         lastInferTs = now;
@@ -3471,7 +3606,11 @@
           throw new Error('NO_CAMERA_API');
         }
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+          video: {
+            facingMode: 'user',
+            width: { ideal: isLowMemDevice ? 480 : 640, max: 640 },
+            height: { ideal: isLowMemDevice ? 360 : 480, max: 480 },
+          },
           audio: false,
         });
         video.srcObject = stream;
@@ -3481,14 +3620,11 @@
         btnStart.style.display = 'none';
         hudBottom.style.display = 'flex';
         liveMainText.textContent = vi
-          ? 'Đang khởi động 8 mô hình AI (20 biểu cảm)...'
-          : 'Warming up 8 AI models (20 expressions)...';
+          ? (isLowMemDevice ? 'Đang khởi động AI chế độ mượt an toàn...' : 'Đang khởi động các mô hình AI (20 biểu cảm)...')
+          : (isLowMemDevice ? 'Starting safe smooth AI mode...' : 'Warming up AI models (20 expressions)...');
         await ensureModelsLoaded();
         if (!stream) return false;
-        try {
-          await analyzeFrame(video, { isStaticPhoto: false });
-        } catch (_) {}
-        if (!stream) return false;
+        // Start throttled loop directly without extra blocking synchronous inference call
         loop();
         return true;
       } catch (err) {
@@ -3881,6 +4017,22 @@
     });
     window.addEventListener('beforeunload', stopCamera);
     window.addEventListener('pagehide', stopCamera);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && stream) stopCamera();
+    });
+    window.addEventListener('webglcontextlost', (e) => {
+      try { e.preventDefault(); } catch (_) {}
+      stopCamera();
+      showError(
+        vi
+          ? 'Trình duyệt vừa giải phóng bộ nhớ đồ họa (WebGL). Vui lòng bấm Quét lại hoặc dùng nút "Tải ảnh mặt" để phân tích mượt hơn.'
+          : 'Graphics memory (WebGL) was reset by the browser. Please tap Scan again or use "Upload Photo".'
+      );
+    }, true);
+    window.addEventListener('unhandledrejection', (e) => {
+      console.warn('FaceAI guarded rejection:', e.reason);
+      try { e.preventDefault(); } catch (_) {}
+    });
   </script>
 </body>
 </html>
