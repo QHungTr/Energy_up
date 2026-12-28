@@ -1,7 +1,7 @@
 name: angel
 description: "Angel — an emotional energy journal based on the Map of Consciousness (Power vs. Force by David R. Hawkins)."
 publish_to: "none"
-version: 1.0.2+53
+version: 1.0.3+54
 
 environment:
   sdk: ">=3.0.0 <4.0.0"
@@ -28,3 +28,5 @@ flutter:
   assets:
     - assets/logo.png
     - assets/chibi_doctor.png
+    - assets/chibi3d/chibi_3d.html
+    - assets/chibi3d/three/three.module.min.js

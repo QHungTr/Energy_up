@@ -292,8 +292,8 @@ class SettingsScreen extends StatelessWidget {
                                     ? 'Đã bật thông báo trên thiết bị thành công!'
                                     : 'Device notifications enabled!')
                                 : (vi
-                                    ? 'Trình duyệt chưa cấp quyền OS — thông báo nổi trong ứng dụng vẫn hoạt động đầy đủ.'
-                                    : 'OS permission not granted — in-app floating notifications remain active.'),
+                                    ? 'Thiết bị chưa cấp quyền thông báo (trên iPhone: Cài đặt → EnergyUp → Thông báo) — thông báo nổi trong ứng dụng vẫn hoạt động.'
+                                    : 'OS permission not granted (on iPhone: Settings → EnergyUp → Notifications) — in-app floating notifications remain active.'),
                           ),
                         ),
                       );

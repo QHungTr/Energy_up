@@ -8,6 +8,8 @@ class BrowserNotificationService {
 
   static bool get isSupported => false;
 
+  static Future<String> syncPermission() async => _mockPermission;
+
   static Future<String> requestPermission() async {
     _mockPermission = 'granted';
     return _mockPermission;

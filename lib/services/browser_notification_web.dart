@@ -24,6 +24,8 @@ class BrowserNotificationService {
     }
   }
 
+  static Future<String> syncPermission() async => permissionStatus;
+
   static Future<String> requestPermission() async {
     if (!isSupported) return 'unsupported';
     try {

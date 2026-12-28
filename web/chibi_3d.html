@@ -1056,7 +1056,8 @@
         return;
       }
       if (notifyParent) {
-        window.parent?.postMessage({ type: 'chibi_emote', emote: name }, '*');
+        try { window.parent?.postMessage({ type: 'chibi_emote', emote: name }, '*'); } catch (_) {}
+        try { window.webkit?.messageHandlers?.chibiEmote?.postMessage({ type: 'chibi_emote', emote: name }); } catch (_) {}
       }
     }
 

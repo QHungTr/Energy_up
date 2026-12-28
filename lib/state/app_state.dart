@@ -1675,6 +1675,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<String> syncDeviceNotificationPermission() async {
+    final status = await BrowserNotificationService.syncPermission();
+    notifyListeners();
+    return status;
+  }
+
   Future<String> requestDeviceNotificationPermission() async {
     final status = await BrowserNotificationService.requestPermission();
     notifyListeners();

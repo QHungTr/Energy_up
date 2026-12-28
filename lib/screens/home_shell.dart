@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -56,9 +57,18 @@ class _HomeShellState extends State<HomeShell>
         .animate(curved);
 
     // Warm check-in greeting & low-energy friend check after initial render
-    _startupGreetingTimer = Timer(const Duration(seconds: 4), () {
+    _startupGreetingTimer = Timer(const Duration(seconds: 4), () async {
       if (!mounted) return;
       final app = context.read<AppState>();
+      if (!kIsWeb &&
+          defaultTargetPlatform == TargetPlatform.iOS &&
+          app.deviceNotificationsEnabled) {
+        final perm = await app.syncDeviceNotificationPermission();
+        if (perm == 'default' && mounted) {
+          await app.requestDeviceNotificationPermission();
+        }
+      }
+      if (!mounted) return;
       app.triggerGreetingCheckInNotification(
         onBrowserClick: () {
           if (mounted) _startCheckIn();
