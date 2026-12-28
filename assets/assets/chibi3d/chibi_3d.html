@@ -158,15 +158,15 @@
       const h = Math.max(rawH || 1, 1);
       const aspect = w / h;
       camera.aspect = aspect;
-      // Pull camera back proportionally on narrow portrait viewports so pedestal & floating charm never crop
+      // Pull camera back proportionally on narrow portrait viewports so pedestal, floating charm & jump ahoge never crop
       const widthScale = aspect < 1.0 ? 1.0 / Math.max(aspect, 0.56) : 1.0;
-      baseCameraDist = 5.15 * widthScale + (aspect < 0.85 ? 0.35 : 0);
-      camera.position.set(0, 1.56, baseCameraDist / currentZoom);
-      camera.lookAt(0, h < 240 ? 1.24 : 1.18, 0);
+      baseCameraDist = 5.75 * widthScale + (aspect < 0.85 ? 0.35 : 0);
+      camera.position.set(0, 1.62, baseCameraDist / currentZoom);
+      camera.lookAt(0, h < 240 ? 1.28 : 1.24, 0);
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     }
-    let baseCameraDist = 5.15;
+    let baseCameraDist = 5.75;
     let targetZoom = 1.0;
     let currentZoom = 1.0;
     updateCameraFraming(stage.clientWidth, stage.clientHeight);
@@ -790,33 +790,44 @@
     const bodyGroup = new THREE.Group();
     root.add(bodyGroup);
 
-    // Articulated chunky chibi legs (thigh -> knee -> shin -> ankle -> laced TFT sneakers!)
+    // Seamless pelvis / shorts connector closing hip-to-vest gap completely
+    const pelvis = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.255, 0.26, 28), vestMat);
+    pelvis.scale.set(1.04, 1.0, 0.82);
+    pelvis.position.set(0, 0.50, 0);
+    pelvis.castShadow = true;
+    bodyGroup.add(pelvis);
+
+    // Articulated chunky chibi legs (thigh -> knee sphere -> shin -> ankle -> laced TFT sneakers!)
     function makeLeg(xSign) {
       const hip = new THREE.Group();
-      hip.position.set(xSign * 0.16, 0.44, 0);
+      hip.position.set(xSign * 0.145, 0.48, 0);
 
-      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.095, 0.10, 10, 20), vestMat);
+      const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.105, 0.14, 10, 20), vestMat);
       thigh.position.y = -0.10;
       thigh.castShadow = true;
       hip.add(thigh);
 
       const knee = new THREE.Group();
-      knee.position.set(0, -0.18, 0);
+      knee.position.set(0, -0.20, 0);
       hip.add(knee);
 
-      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.092, 0.08, 10, 20), vestMat);
-      shin.position.y = -0.09;
+      // Smooth rounded knee joint closing thigh-to-shin gap at any bend angle
+      const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.102, 16, 14), vestMat);
+      knee.add(kneeCap);
+
+      const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.098, 0.12, 10, 20), vestMat);
+      shin.position.y = -0.095;
       shin.castShadow = true;
       knee.add(shin);
 
       // Cute rolled pant cuff
-      const pantCuff = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.022, 10, 22), coatTrimMat);
+      const pantCuff = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.022, 10, 22), coatTrimMat);
       pantCuff.rotation.x = Math.PI / 2;
-      pantCuff.position.y = -0.14;
+      pantCuff.position.y = -0.165;
       knee.add(pantCuff);
 
       const ankle = new THREE.Group();
-      ankle.position.set(0, -0.18, 0.01);
+      ankle.position.set(0, -0.205, 0.01);
       knee.add(ankle);
 
       // Rounded chunky TFT sneaker
@@ -917,15 +928,16 @@
     coatBack.castShadow = true;
     coatPivot.add(coatBack);
 
-    // Smooth curved hem piping along bottom of lab coat
+    // Smooth curved hem piping strictly hugging the BACK/SIDE arc of the open coat (never crossing front!)
+    const coatHemPts = [];
+    for (let i = 0; i <= 24; i++) {
+      const theta = Math.PI * 0.28 + (Math.PI * 1.44 * i) / 24;
+      coatHemPts.push(new THREE.Vector3(Math.sin(theta) * 0.54, -0.455, Math.cos(theta) * 0.46 - 0.01));
+    }
     const coatHem = new THREE.Mesh(
-      new THREE.TorusGeometry(0.455, 0.018, 10, 44, Math.PI * 1.48),
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(coatHemPts), 36, 0.016, 10, false),
       coatTrimMat
     );
-    coatHem.rotation.x = Math.PI / 2;
-    coatHem.rotation.z = -Math.PI * 0.24;
-    coatHem.scale.set(1.16, 0.98, 1.0);
-    coatHem.position.set(0, -0.455, -0.01);
     coatPivot.add(coatHem);
 
     // Symmetrical rounded curved front coat panels, lapels & stitched pockets
@@ -1211,17 +1223,17 @@
       hairGroup.add(shine);
     }
 
-    // 7. Cute EnergyUp mint-and-gold doctor hairclip tucked neatly on right temple!
+    // 7. Cute EnergyUp mint-and-gold doctor hairclip sitting cleanly ON the OUTER surface of her hair bang!
     const clipGroup = new THREE.Group();
-    clipGroup.position.set(-0.42, 0.28, 0.42);
-    clipGroup.rotation.set(-0.18, -0.68, 0.42);
-    const clipBar = new THREE.Mesh(new THREE.CapsuleGeometry(0.022, 0.12, 8, 12), goldMat);
+    clipGroup.position.set(-0.46, 0.26, 0.48);
+    clipGroup.rotation.set(-0.18, -0.62, 0.42);
+    const clipBar = new THREE.Mesh(new THREE.CapsuleGeometry(0.025, 0.13, 8, 12), goldMat);
     clipBar.rotation.z = Math.PI / 2;
     clipGroup.add(clipBar);
-    const clipCrossV = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.072, 0.020), mintMat);
-    clipCrossV.position.set(0, 0, 0.022);
-    const clipCrossH = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.024, 0.020), mintMat);
-    clipCrossH.position.set(0, 0, 0.022);
+    const clipCrossV = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.082, 0.022), mintMat);
+    clipCrossV.position.set(0, 0, 0.026);
+    const clipCrossH = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.028, 0.022), mintMat);
+    clipCrossH.position.set(0, 0, 0.026);
     clipGroup.add(clipCrossV, clipCrossH);
     hairGroup.add(clipGroup);
 
@@ -1273,15 +1285,15 @@
       tearDrops.push(drop);
     }
 
-    // Floating white steam puffs when frustrated
+    // Floating cute cartoon steam puffs when frustrated (soft warm coral-white outline contrast)
     const steamPuffs = [];
     for (let i = 0; i < 4; i++) {
       const sMat = new THREE.MeshBasicMaterial({
-        color: 0xFFFFFF,
+        color: i % 2 === 0 ? 0xFFB8A8 : 0xFF8C7A,
         transparent: true,
         opacity: 0,
       });
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 12), sMat);
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 14), sMat);
       scene.add(puff);
       steamPuffs.push(puff);
     }
@@ -1302,27 +1314,52 @@
       if (name === 'wave') {
         waveTimer = 1.9;
         hopTimer = 0.55;
+        frustratedTimer = 0;
+        worriedTimer = 0;
+        cryTimer = 0;
       } else if (name === 'dance' || name === 'happy' || name === 'joy') {
         danceTimer = 3.1;
         hopTimer = 0.65;
+        waveTimer = 0;
         cryTimer = 0;
+        frustratedTimer = 0;
+        worriedTimer = 0;
       } else if (name === 'cry' || name === 'sad') {
         cryTimer = 3.8;
+        waveTimer = 0;
         danceTimer = 0;
+        loveTimer = 0;
+        surpriseTimer = 0;
+        frustratedTimer = 0;
+        worriedTimer = 0;
       } else if (name === 'frustrated' || name === 'angry') {
         frustratedTimer = 3.6;
         hopTimer = 0.35;
+        waveTimer = 0;
         danceTimer = 0;
+        loveTimer = 0;
+        surpriseTimer = 0;
         cryTimer = 0;
+        worriedTimer = 0;
       } else if (name === 'worried' || name === 'anxious') {
         worriedTimer = 3.6;
+        waveTimer = 0;
         danceTimer = 0;
+        loveTimer = 0;
+        surpriseTimer = 0;
+        frustratedTimer = 0;
+        cryTimer = 0;
       } else if (name === 'love') {
         loveTimer = 2.6;
         hopTimer = 0.45;
+        frustratedTimer = 0;
+        worriedTimer = 0;
+        cryTimer = 0;
       } else if (name === 'surprise') {
         surpriseTimer = 2.0;
         hopTimer = 0.45;
+        frustratedTimer = 0;
+        worriedTimer = 0;
       } else if (name === 'check') {
         checkTimer = 2.2;
       } else if (name === 'reset') {
@@ -1615,11 +1652,11 @@
       // Pedestal gentle magical rotation
       runePad.rotation.z = t * 0.25;
 
-      // Floating medical charm dual-halo orbit
+      // Floating medical charm dual-halo orbit (spaced cleanly away from waving/dancing hand)
       charmGroup.position.set(
-        0.76 + Math.cos(t * 1.4) * 0.08,
-        1.54 + Math.sin(t * 2.4) * 0.11,
-        0.24 + Math.sin(t * 1.4) * 0.10
+        0.96 + Math.cos(t * 1.4) * 0.08,
+        1.70 + Math.sin(t * 2.4) * 0.10,
+        0.18 + Math.sin(t * 1.4) * 0.08
       );
       charmGroup.rotation.y = t * 1.5;
       charmHalo.rotation.z = t * 2.2;
@@ -1807,8 +1844,9 @@
         pulseRingMat.opacity *= 0.88;
       }
 
-      // Orbiting 3D hearts & sparkles on joyful emotes
-      const showSparkles = waveTimer > 0 || danceTimer > 0 || loveTimer > 0 || mood === 'thinking' || mood === 'happy' || (isJoyEmotion && mood === 'speaking');
+      // Orbiting 3D hearts & sparkles on joyful emotes (strictly hidden on negative emotions!)
+      const showSparkles = !isFrustratedEmotion && !isSadEmotion && !isWorriedEmotion &&
+        (waveTimer > 0 || danceTimer > 0 || loveTimer > 0 || mood === 'thinking' || mood === 'happy' || (isJoyEmotion && mood === 'speaking'));
       sparkles.forEach((sp, i) => {
         const angle = t * 2.0 + (i * Math.PI * 2) / sparkles.length;
         const r = 0.88 + Math.sin(t * 2.4 + i) * 0.1;
@@ -1835,18 +1873,18 @@
         drop.material.opacity += (targetOp - drop.material.opacity) * Math.min(1, dt * 8);
       });
 
-      // Rising white steam puffs when frustrated
+      // Rising cute cartoon steam puffs when frustrated
       steamPuffs.forEach((puff, i) => {
         const cycle = (t * 1.15 + i * 0.25) % 1.0;
         const sideSign = i % 2 === 0 ? -1 : 1;
         puff.position.set(
-          sideSign * (0.48 + cycle * 0.22),
-          2.10 + cycle * 0.45,
-          0.08
+          sideSign * (0.58 + cycle * 0.24),
+          2.08 + cycle * 0.44,
+          0.16
         );
-        puff.scale.setScalar(0.65 + cycle * 0.95);
-        const targetOp = isFrustratedEmotion ? 0.72 * Math.sin(cycle * Math.PI) : 0.0;
-        puff.material.opacity += (targetOp - puff.material.opacity) * Math.min(1, dt * 8);
+        puff.scale.setScalar(0.75 + cycle * 1.05);
+        const targetOp = isFrustratedEmotion ? 0.88 * Math.sin(cycle * Math.PI) : 0.0;
+        puff.material.opacity += (targetOp - puff.material.opacity) * Math.min(1, dt * 10);
       });
 
       renderer.render(scene, camera);

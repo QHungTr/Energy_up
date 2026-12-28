@@ -65418,7 +65418,7 @@ q===$&&A.b()
 return A.fC(s,A.bp(A.agE(null,B.m7,q),r,1/0),B.aH)}}
 A.aBl.prototype={
 $1(a){var s,r,q,p=A.b2h()
-p.src="./chibi_3d.html?v=6"
+p.src="./chibi_3d.html?v=7"
 p.style.border="none"
 p.style.width="100%"
 p.style.height="100%"
