@@ -10,7 +10,8 @@ import '../theme/app_theme.dart';
 import '../widgets/paper_background.dart';
 
 class InsightsScreen extends StatefulWidget {
-  const InsightsScreen({super.key});
+  final bool embedded;
+  const InsightsScreen({super.key, this.embedded = false});
 
   @override
   State<InsightsScreen> createState() => _InsightsScreenState();
@@ -156,18 +157,15 @@ class _InsightsScreenState extends State<InsightsScreen> {
     }
     final bucketKeys = bucketMap.keys.toList()..sort((a, b) => b.compareTo(a));
 
-    return PaperBackground(
-      tint: const Color(0xFFF0E8DC),
-      blob: AppColors.lavenderLight,
-      child: SafeArea(
-        bottom: false,
-        child: ListView(
-          padding: EdgeInsets.only(
-              bottom: 24 + MediaQuery.paddingOf(context).bottom),
-          children: [
+    final contentChildren = <Widget>[
+      if (widget.embedded)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+          child: Divider(color: AppColors.lavender.withOpacity(0.18), height: 1),
+        ),
             // Header
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+              padding: EdgeInsets.fromLTRB(24, widget.embedded ? 8 : 16, 24, 12),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -185,7 +183,9 @@ class _InsightsScreenState extends State<InsightsScreen> {
                                 color: AppColors.lavender,
                                 letterSpacing: 1.2)),
                         Text(vi ? 'Xu hướng Năng lượng' : 'Energy Trends',
-                            style: AppText.serif(size: 26, color: AppColors.text)),
+                            style: AppText.serif(
+                                size: widget.embedded ? 22 : 26,
+                                color: AppColors.text)),
                         const SizedBox(height: 2),
                         Text(
                           vi
@@ -643,7 +643,25 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   style: AppText.sans(size: 12, color: AppColors.textSoft, height: 1.6)),
             ),
             ],
-          ],
+          ];
+
+    if (widget.embedded) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: contentChildren,
+      );
+    }
+
+    return PaperBackground(
+      tint: const Color(0xFFF0E8DC),
+      blob: AppColors.lavenderLight,
+      child: SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: EdgeInsets.only(
+              bottom: 24 + MediaQuery.paddingOf(context).bottom),
+          children: contentChildren,
         ),
       ),
     );

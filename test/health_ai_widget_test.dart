@@ -292,22 +292,28 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    // Verify merged Nhật ký hành trình sub-tabs switch cleanly
+    // Verify unified Nhật ký hành trình shows "Nhật ký năng lượng" directly (no top sub-tabs) and glowing day opens popup
     await tester.tap(
       find.descendant(of: find.byType(BottomNav), matching: find.text(viStrings.navJournal)),
     );
     await tester.pump(const Duration(milliseconds: 220));
-    await tester.tap(find.text('Hành trình').first);
-    await tester.pump(const Duration(milliseconds: 220));
+    expect(find.text('Nhật ký năng lượng'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    // Verify merged Năng lượng sub-tabs switch cleanly
+    // Verify unified Năng lượng renders Test Tube + inline Xu hướng directly (no top sub-tabs)
     await tester.tap(
       find.descendant(of: find.byType(BottomNav), matching: find.text(viStrings.navEnergy)),
     );
     await tester.pump(const Duration(milliseconds: 220));
-    await tester.tap(find.text('Xu hướng').first);
-    await tester.pump(const Duration(milliseconds: 220));
+    final energyScroll = find
+        .descendant(of: find.byType(EnergyScreen), matching: find.byType(Scrollable))
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Xu hướng Năng lượng'),
+      260,
+      scrollable: energyScroll,
+    );
+    expect(find.text('Xu hướng Năng lượng'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // Tap Symptoms and Health Q&A sub-tabs inside HealthAiScreen at 360px wide

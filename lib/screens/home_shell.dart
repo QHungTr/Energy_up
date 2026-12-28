@@ -15,10 +15,10 @@ import '../widgets/notification_banner.dart';
 import 'admin_dashboard_screen.dart';
 import 'check_in_flow.dart';
 import 'close_the_day.dart';
-import 'energy_hub_screen.dart';
+import 'energy_screen.dart';
 import 'friends_screen.dart';
 import 'health_ai_screen.dart';
-import 'journal_journey_screen.dart';
+import 'journey_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'today_screen.dart';
@@ -161,12 +161,12 @@ class _HomeShellState extends State<HomeShell>
         onEditCheckIn: (c) => _startCheckIn(edit: c),
         onStartMomentCheckIn: (slot) => _startCheckIn(timeOfDay: slot),
       ),
-      JournalJourneyScreen(
+      JourneyScreen(
         isActive: _index == 1,
         onStartCheckIn: () => _startCheckIn(),
         onEditCheckIn: (c) => _startCheckIn(edit: c),
       ),
-      EnergyHubScreen(
+      EnergyScreen(
         isActive: _index == 2,
         visitSeq: _energyVisitSeq,
       ),

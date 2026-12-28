@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import '../widgets/energy_chart.dart';
 import '../widgets/energy_funnel.dart';
 import '../widgets/paper_background.dart';
+import 'insights_screen.dart';
 
 class EnergyScreen extends StatefulWidget {
   final bool isActive;
@@ -911,6 +912,9 @@ class _EnergyScreenState extends State<EnergyScreen>
                   ),
                 ),
             ],
+
+            const InsightsScreen(embedded: true),
+            const SizedBox(height: 8),
 
             Container(
               margin: const EdgeInsets.fromLTRB(20, 0, 20, 8),
