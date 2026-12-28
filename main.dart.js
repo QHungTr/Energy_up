@@ -58388,12 +58388,18 @@ l=A.a([new A.aT(0,B.N,A.f(28,B.kE.h()>>>16&255,B.kE.h()>>>8&255,B.kE.h()&255),B.
 i=f.e&&!f.gby()
 return m.$1(A.yl(B.Or,A.F(g,A.cf(new A.al(B.UX,new A.cY(B.Lt,A.F(g,A.Q(A.a([new A.Qr(n,h.gYy(),j,i,g),A.a3(k,1)],o),B.o,B.h,B.l,0,g,g),B.aH,g,g,new A.B(B.a6,g,r,d,l,g,B.q),g,g,g,g,g,g,g),g),g),g,g),B.m,g,g,B.Lw,g,g,g,g,g,g,g),g,!1))}}
 A.aKJ.prototype={
-$0(){var s,r=this.a,q=r.c
-if(q==null)return
-s=A.aK(q,!1,t.i)
-s.a9f(new A.aKI(r))
-if(s.gby()&&s.dx)s.fu()},
-$S:0}
+$0(){var s=0,r=A.u(t.H),q,p=this,o,n,m
+var $async$$0=A.v(function(a,b){if(a===1)return A.q(b,r)
+for(;;)switch(s){case 0:n=p.a
+m=n.c
+if(m==null){s=1
+break}o=A.aK(m,!1,t.i)
+if(n.c==null){s=1
+break}o.a9f(new A.aKI(n))
+if(o.gby()&&o.dx)o.fu()
+case 1:return A.r(q,r)}})
+return A.t($async$$0,r)},
+$S:7}
 A.aKI.prototype={
 $0(){var s=this.a
 if(s.c!=null)s.yD()},
@@ -59834,7 +59840,7 @@ m=p.b
 if(m.e==null){s=1
 break}m=m.ab(t.J).f
 if(n==="granted")o=p.c?"\u0110\xe3 b\u1eadt th\xf4ng b\xe1o tr\xean thi\u1ebft b\u1ecb th\xe0nh c\xf4ng!":"Device notifications enabled!"
-else o=p.c?"Tr\xecnh duy\u1ec7t ch\u01b0a c\u1ea5p quy\u1ec1n OS \u2014 th\xf4ng b\xe1o n\u1ed5i trong \u1ee9ng d\u1ee5ng v\u1eabn ho\u1ea1t \u0111\u1ed9ng \u0111\u1ea7y \u0111\u1ee7.":"OS permission not granted \u2014 in-app floating notifications remain active."
+else o=p.c?"Thi\u1ebft b\u1ecb ch\u01b0a c\u1ea5p quy\u1ec1n th\xf4ng b\xe1o (tr\xean iPhone: C\xe0i \u0111\u1eb7t \u2192 EnergyUp \u2192 Th\xf4ng b\xe1o) \u2014 th\xf4ng b\xe1o n\u1ed5i trong \u1ee9ng d\u1ee5ng v\u1eabn ho\u1ea1t \u0111\u1ed9ng.":"OS permission not granted (on iPhone: Settings \u2192 EnergyUp \u2192 Notifications) \u2014 in-app floating notifications remain active."
 m.dK(A.dx(null,null,null,null,null,B.L,null,A.c(o,null,null,null,null,null,null,null,null),null,B.aQ,null,null,null,null,null,null,null,null,null,null))
 case 1:return A.r(q,r)}})
 return A.t($async$$0,r)},
@@ -65412,7 +65418,7 @@ q===$&&A.b()
 return A.fC(s,A.bp(A.agE(null,B.m7,q),r,1/0),B.aH)}}
 A.aBl.prototype={
 $1(a){var s,r,q,p=A.b2h()
-p.src="./chibi_3d.html?v=5"
+p.src="./chibi_3d.html?v=6"
 p.style.border="none"
 p.style.width="100%"
 p.style.height="100%"
