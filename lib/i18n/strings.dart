@@ -278,7 +278,7 @@ class Strings {
 
 final Strings enStrings = Strings(
   lang: Lang.en,
-  navToday: 'Today', navJournal: 'Journal', navEnergy: 'Energy', navInsights: 'Insights', navJourney: 'Journey', navHealthAi: 'Health AI', navFriends: 'Friends', navProfile: 'Profile', navSettings: 'Settings',
+  navToday: 'Today', navJournal: 'Journal & Journey', navEnergy: 'Energy', navInsights: 'Insights', navJourney: 'Journey', navHealthAi: 'Health AI', navFriends: 'Friends', navProfile: 'Profile', navSettings: 'Settings',
   greetingMorning: 'Good morning', greetingAfternoon: 'Good afternoon',
   greetingEvening: 'Good evening', greetingNight: 'Good night',
   greetingSub: 'How has your energy moved today?',
@@ -518,7 +518,7 @@ final Strings enStrings = Strings(
 
 final Strings viStrings = Strings(
   lang: Lang.vi,
-  navToday: 'Hôm nay', navJournal: 'Nhật ký', navEnergy: 'Năng lượng', navInsights: 'Xu hướng', navJourney: 'Hành trình', navHealthAi: 'Trợ lý AI', navFriends: 'Bạn bè', navProfile: 'Hồ sơ', navSettings: 'Cài đặt',
+  navToday: 'Hôm nay', navJournal: 'Nhật ký hành trình', navEnergy: 'Năng lượng', navInsights: 'Xu hướng', navJourney: 'Hành trình', navHealthAi: 'Trợ lý AI', navFriends: 'Bạn bè', navProfile: 'Hồ sơ', navSettings: 'Cài đặt',
   greetingMorning: 'Chào buổi sáng', greetingAfternoon: 'Chào buổi chiều',
   greetingEvening: 'Chào buổi tối', greetingNight: 'Chào buổi đêm',
   greetingSub: 'Năng lượng của bạn đã thay đổi như thế nào hôm nay?',

@@ -15,12 +15,10 @@ import '../widgets/notification_banner.dart';
 import 'admin_dashboard_screen.dart';
 import 'check_in_flow.dart';
 import 'close_the_day.dart';
-import 'energy_screen.dart';
+import 'energy_hub_screen.dart';
 import 'friends_screen.dart';
 import 'health_ai_screen.dart';
-import 'insights_screen.dart';
-import 'journal_screen.dart';
-import 'journey_screen.dart';
+import 'journal_journey_screen.dart';
 import 'profile_screen.dart';
 import 'settings_screen.dart';
 import 'today_screen.dart';
@@ -150,34 +148,33 @@ class _HomeShellState extends State<HomeShell>
         todayLogs.isNotEmpty &&
         effectiveTodayScore > 0 &&
         (effectiveTodayScore < 200 || effectiveTodayScore >= 350) &&
-        _index != 5 &&
+        _index != 3 &&
         _dismissedBubbleKey != bubbleKey;
 
     final screens = [
       TodayScreen(
         onStartCheckIn: () => _startCheckIn(),
         onCloseTheDay: _closeTheDay,
-        onOpenProfile: () => _goToTab(7),
-        onOpenSettings: () => _goToTab(8),
-        onOpenFriends: () => _goToTab(6),
+        onOpenProfile: () => _goToTab(5),
+        onOpenSettings: () => _goToTab(6),
+        onOpenFriends: () => _goToTab(4),
         onEditCheckIn: (c) => _startCheckIn(edit: c),
         onStartMomentCheckIn: (slot) => _startCheckIn(timeOfDay: slot),
       ),
-      JournalScreen(
+      JournalJourneyScreen(
+        isActive: _index == 1,
         onStartCheckIn: () => _startCheckIn(),
         onEditCheckIn: (c) => _startCheckIn(edit: c),
       ),
-      EnergyScreen(
+      EnergyHubScreen(
         isActive: _index == 2,
         visitSeq: _energyVisitSeq,
       ),
-      const InsightsScreen(),
-      JourneyScreen(isActive: _index == 4),
       const HealthAiScreen(),
-      FriendsScreen(isActive: _index == 6),
+      FriendsScreen(isActive: _index == 4),
       const ProfileScreen(),
       const SettingsScreen(),
-      if (app.isAdmin) AdminDashboardScreen(isActive: _index == 9),
+      if (app.isAdmin) AdminDashboardScreen(isActive: _index == 7),
     ];
 
     final safeIndex = _index.clamp(0, screens.length - 1);
@@ -203,7 +200,7 @@ class _HomeShellState extends State<HomeShell>
               latestCheckIn: todayLogs.last,
               doctorName: app.doctorDisplayName(isVi: vi),
               vi: vi,
-              onOpenCompanion: () => _goToTab(5),
+              onOpenCompanion: () => _goToTab(3),
               onDismiss: () => setState(() => _dismissedBubbleKey = bubbleKey),
             ),
           if (activeBanner != null)
@@ -217,7 +214,7 @@ class _HomeShellState extends State<HomeShell>
                 onPrimaryAction: () {
                   app.dismissBannerNotification();
                   if (activeBanner.isFriendLowEnergy) {
-                    _goToTab(6);
+                    _goToTab(4);
                   } else {
                     _startCheckIn();
                   }

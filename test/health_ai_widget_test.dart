@@ -214,7 +214,7 @@ void main() {
     expect(find.text('Health Q&A'), findsOneWidget);
 
     await tester.tap(find.text(enStrings.navProfile));
-    expect(tapped, 7);
+    expect(tapped, 5);
   });
 
   test('AppState Guest Mode grants immediate app access and clears cleanly on logout', () async {
@@ -280,8 +280,6 @@ void main() {
     for (final label in [
       viStrings.navJournal,
       viStrings.navEnergy,
-      viStrings.navInsights,
-      viStrings.navJourney,
       viStrings.navHealthAi,
       viStrings.navFriends,
       viStrings.navProfile,
@@ -293,6 +291,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 280));
       expect(tester.takeException(), isNull);
     }
+
+    // Verify merged Nhật ký hành trình sub-tabs switch cleanly
+    await tester.tap(
+      find.descendant(of: find.byType(BottomNav), matching: find.text(viStrings.navJournal)),
+    );
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.tap(find.text('Hành trình').first);
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(tester.takeException(), isNull);
+
+    // Verify merged Năng lượng sub-tabs switch cleanly
+    await tester.tap(
+      find.descendant(of: find.byType(BottomNav), matching: find.text(viStrings.navEnergy)),
+    );
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.tap(find.text('Xu hướng').first);
+    await tester.pump(const Duration(milliseconds: 220));
+    expect(tester.takeException(), isNull);
 
     // Tap Symptoms and Health Q&A sub-tabs inside HealthAiScreen at 360px wide
     await tester.tap(find.text(viStrings.navHealthAi));
@@ -337,11 +353,10 @@ void main() {
     expect(find.byType(DesktopNavSidebar), findsOneWidget);
     expect(find.byType(BottomNav), findsNothing);
 
-    // Switch through Energy (split dashboard) & HealthAi (split companion studio)
+    // Switch through merged Journal & Journey, Energy & Insights, and HealthAi tabs
     for (final label in [
+      viStrings.navJournal,
       viStrings.navEnergy,
-      viStrings.navInsights,
-      viStrings.navJourney,
       viStrings.navFriends,
       viStrings.navProfile,
       viStrings.navSettings,
@@ -1841,15 +1856,15 @@ void main() {
     // While scrubbing on Today, floating glass bubble duplicates the label "Hôm nay"
     expect(find.text(viStrings.navToday), findsNWidgets(2));
 
-    // Slide finger smoothly across tabs to Bạn bè (index 6)
+    // Slide finger smoothly across tabs to Bạn bè (index 4)
     await gesture.moveTo(friendsCenter);
     await tester.pump(const Duration(milliseconds: 80));
     expect(find.text(viStrings.navFriends), findsNWidgets(2));
 
-    // Release finger -> commits navigation to Bạn bè (index 6) and dismisses lens
+    // Release finger -> commits navigation to Bạn bè (index 4) and dismisses lens
     await gesture.up();
     await tester.pump(const Duration(milliseconds: 180));
-    expect(currentTab, 6);
+    expect(currentTab, 4);
     expect(find.text(viStrings.navFriends), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

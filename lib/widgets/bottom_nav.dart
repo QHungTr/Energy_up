@@ -229,10 +229,6 @@ class _BottomNavState extends State<BottomNav> {
           const Color(0xFFFBE8DB)),
       _Tab(s.navEnergy, Icons.trending_up, AppColors.teal,
           const Color(0xFFEAEFD8)),
-      _Tab(s.navInsights, Icons.insert_chart_outlined, AppColors.gold,
-          const Color(0xFFF5EFE0)),
-      _Tab(s.navJourney, Icons.map_outlined, AppColors.lavender2,
-          const Color(0xFFF4E6D2)),
       _Tab(
         s.navHealthAi,
         app.isGuest
@@ -264,8 +260,8 @@ class _BottomNavState extends State<BottomNav> {
     final clampedScale =
         media.textScaler.clamp(minScaleFactor: 0.90, maxScaleFactor: 1.10);
 
-    // 2 spacious rows of 5 tabs on mobile -> every tab gets ~72–84px width & crisp 11px text!
-    final int row1Count = twoRows ? 5 : tabs.length;
+    // 2 spacious rows of 4 tabs on mobile -> every tab gets ~88–98px width & crisp 11px text!
+    final int row1Count = twoRows ? 4 : tabs.length;
     final double dockHeight =
         twoRows ? (isVeryNarrow ? 102.0 : 108.0) : 64.0;
     final effectiveCount = tabs.length;
@@ -811,10 +807,6 @@ class DesktopNavSidebar extends StatelessWidget {
           const Color(0xFFFBE8DB)),
       _Tab(s.navEnergy, Icons.trending_up, AppColors.teal,
           const Color(0xFFEAEFD8)),
-      _Tab(s.navInsights, Icons.insert_chart_outlined, AppColors.gold,
-          const Color(0xFFF5EFE0)),
-      _Tab(s.navJourney, Icons.map_outlined, AppColors.lavender2,
-          const Color(0xFFF4E6D2)),
       _Tab(
         s.navHealthAi,
         app.isGuest
@@ -988,7 +980,7 @@ class DesktopNavSidebar extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           InkWell(
-            onTap: () => onTap(7),
+            onTap: () => onTap(5),
             borderRadius: BorderRadius.circular(14),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 10),
