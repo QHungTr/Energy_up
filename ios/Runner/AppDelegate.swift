@@ -286,7 +286,7 @@ private final class EnergyUpChibi3dPlatformView: NSObject, FlutterPlatformView, 
       }
     }
 
-    if let url = URL(string: "energyup://local/chibi_3d.html?v=5") {
+    if let url = URL(string: "energyup://local/chibi_3d.html?v=6") {
       wv.load(URLRequest(url: url))
     }
   }

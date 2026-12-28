@@ -50,7 +50,7 @@ class _Chibi3dViewState extends State<Chibi3dView> {
 
     ui_web.platformViewRegistry.registerViewFactory(_viewType, (int _) {
       final el = web.HTMLIFrameElement()
-        ..src = './chibi_3d.html?v=5'
+        ..src = './chibi_3d.html?v=6'
         ..style.border = 'none'
         ..style.width = '100%'
         ..style.height = '100%'
